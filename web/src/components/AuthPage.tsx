@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { apiLogin, apiRegister } from '../api'
 import { auth } from '../lib/auth'
-import { character } from '../lib/assets'
+import { asset, character } from '../lib/assets'
 import './auth.css'
 
 type Mode = 'login' | 'register'
@@ -70,6 +70,19 @@ export function AuthPage() {
               <span>画像、会话、审计记录都按账号隔离</span>
             </li>
           </ul>
+        </div>
+
+        <div className="auth-plate" aria-hidden="true">
+          <span className="auth-plate-glow" />
+          <img className="auth-plate-img" src={asset('illustrations/dish-stew.png')} alt="" />
+          <div className="auth-chit auth-chit-top">
+            <b>今日推荐</b>
+            红烧肉 · 90 分钟 · 难度 ★★★☆
+          </div>
+          <div className="auth-chit auth-chit-bottom">
+            <b>随口一问</b>
+            微波炉热鸡蛋为什么会炸
+          </div>
         </div>
       </div>
 

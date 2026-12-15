@@ -11,6 +11,8 @@
   position: relative;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: clamp(14px, 2.4vw, 40px);
   padding: 56px 56px 48px;
   background:
     radial-gradient(120% 90% at 12% 8%, #fdf1e4 0%, rgba(253, 241, 228, 0) 60%),
@@ -24,6 +26,96 @@
   position: relative;
   width: 100%;
   max-width: 520px;
+  min-width: 440px;
+  flex: 0 1 520px;
+}
+
+/* 右半边那一大块空白：一碗水彩菜 + 两张手写小条，撑住版面重心 */
+.auth-plate {
+  position: relative;
+  flex: 0 0 auto;
+  width: clamp(200px, 16.5vw, 300px);
+  pointer-events: none;
+  user-select: none;
+}
+
+.auth-plate-glow {
+  position: absolute;
+  inset: -14% -20% -8% -20%;
+  border-radius: 50%;
+  z-index: 0;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 248, 238, 0.55) 58%,
+    rgba(255, 248, 238, 0) 100%
+  );
+}
+
+.auth-plate-img {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  filter: drop-shadow(0 20px 26px rgba(120, 70, 40, 0.2));
+  animation: plate-float 9s ease-in-out infinite;
+}
+
+.auth-chit {
+  position: absolute;
+  z-index: 2;
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 253, 248, 0.95);
+  box-shadow: 0 12px 24px -18px rgba(90, 60, 40, 0.7);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.auth-chit b {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.auth-chit-top {
+  left: -14%;
+  top: 6%;
+  transform: rotate(-4.5deg);
+  animation: chit-breathe 7.5s ease-in-out infinite;
+}
+
+.auth-chit-bottom {
+  right: -12%;
+  bottom: 2%;
+  transform: rotate(3deg);
+  animation: chit-breathe 8.5s ease-in-out infinite reverse;
+}
+
+@keyframes plate-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+@keyframes chit-breathe {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -6px;
+  }
 }
 
 .auth-kicker {
@@ -253,6 +345,20 @@
   line-height: 1.6;
   color: #b3a08d;
   text-align: center;
+}
+
+/* 屏幕不够宽就先舍掉插画，别让标题被挤成三行 */
+@media (max-width: 1600px) {
+  .auth-plate {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-plate-img,
+  .auth-chit {
+    animation: none !important;
+  }
 }
 
 @media (max-width: 900px) {
