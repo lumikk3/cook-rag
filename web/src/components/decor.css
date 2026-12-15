@@ -135,6 +135,87 @@
   opacity: 0.5;
 }
 
+/* ---------------- 通用：每页底部两角的小件 ---------------- */
+.pg-decor {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.pg-decor > .k-item {
+  position: absolute;
+}
+
+.pg-a {
+  right: 10px;
+  bottom: 8px;
+  width: 92px;
+  opacity: 0.34;
+}
+
+.pg-b {
+  left: 10px;
+  bottom: 14px;
+  width: 66px;
+  opacity: 0.24;
+}
+
+/* 对话页有输入框占底,锅往上挪一点，别被输入区挡住 */
+.pg-chat .pg-a {
+  right: 14px;
+  bottom: 84px;
+  width: 84px;
+  opacity: 0.3;
+}
+
+.pg-chat .pg-b {
+  left: 6px;
+  bottom: 96px;
+  width: 54px;
+  opacity: 0.2;
+}
+
+/* 链路页是满屏滚动容器，边角留白少，压得更淡一些 */
+.pg-trace .pg-a {
+  opacity: 0.28;
+}
+
+.pg-trace .pg-b {
+  opacity: 0.18;
+}
+
+/* 掷骰页的卡片几乎占满宽度，两角小件挪进卡片内的空白底部 */
+.pg-spin .pg-a {
+  right: 58px;
+  bottom: 50px;
+  width: 84px;
+  opacity: 0.3;
+}
+
+.pg-spin .pg-b {
+  left: 58px;
+  bottom: 46px;
+  width: 62px;
+  opacity: 0.22;
+}
+
+/* 菜谱库是密排卡片，小件收到左侧分类栏的空白处，不压卡片 */
+.pg-library .pg-a {
+  right: 30px;
+  bottom: 18px;
+  width: 66px;
+  opacity: 0.24;
+}
+
+.pg-library .pg-b {
+  left: 62px;
+  bottom: 26px;
+  width: 52px;
+  opacity: 0.2;
+}
+
 @media (max-width: 1180px) {
   .chat-decor,
   .spin-decor-pot,
@@ -142,6 +223,18 @@
   .spin-roll-decor,
   .paper-decor-fork,
   .duo-page-decor {
+    display: none;
+  }
+}
+
+/* 窄屏收一半，给内容让位；超窄屏直接不要 */
+@media (max-width: 1180px) {
+  .pg-a {
+    width: 68px;
+    opacity: 0.28;
+  }
+
+  .pg-b {
     display: none;
   }
 }

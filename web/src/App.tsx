@@ -10,7 +10,7 @@ import { LibraryPage } from './components/LibraryPage'
 import { TastePage } from './components/TastePage'
 import { TracePage } from './components/TracePage'
 import { SpinPage } from './components/SpinPage'
-import { ChatDecor } from './components/Decor'
+import { ChatDecor, PageDecor } from './components/Decor'
 import { AuthPage } from './components/AuthPage'
 import { sessions, useSessions } from './sessions/store'
 import { useRunningIds } from './sessions/runtime'
@@ -263,7 +263,9 @@ export default function App() {
               </section>
             </>
           ) : (
-            <div className="messages">
+            <>
+              <PageDecor variant="chat" />
+              <div className="messages">
               {messages.map((m, i) =>
                 m.role === 'user' ? (
                   <div className="msg user" key={m.id}>
@@ -299,6 +301,7 @@ export default function App() {
                 ),
               )}
             </div>
+            </>
           )}
         </div>
 

@@ -45,3 +45,37 @@ export function ChatDecor() {
     </div>
   )
 }
+
+export type DecorVariant = 'chat' | 'trace' | 'library' | 'spin' | 'taste'
+
+// 每个页面一套「角落小件」：贴在页面底部两角，滚动到底才露全，不压内容。
+// 各页用不同组合，避免翻页时看到同一件东西。
+const VARIANT_ITEMS: Record<DecorVariant, { name: KitchenName; cls: string }[]> = {
+  chat: [
+    { name: 'pot', cls: 'pg-a' },
+    { name: 'spoon', cls: 'pg-b' },
+  ],
+  trace: [
+    { name: 'fork', cls: 'pg-a' },
+    { name: 'whisk', cls: 'pg-b' },
+  ],
+  library: [
+    { name: 'whisk', cls: 'pg-a' },
+    { name: 'spoon', cls: 'pg-b' },
+  ],
+  spin: [
+    { name: 'fork', cls: 'pg-a' },
+    { name: 'spoon', cls: 'pg-b' },
+  ],
+  taste: [{ name: 'fork', cls: 'pg-b' }],
+}
+
+export function PageDecor({ variant }: { variant: DecorVariant }) {
+  return (
+    <div className={`pg-decor pg-${variant}`} aria-hidden="true">
+      {VARIANT_ITEMS[variant].map((it) => (
+        <KitchenItem key={it.cls} name={it.name} className={it.cls} />
+      ))}
+    </div>
+  )
+}

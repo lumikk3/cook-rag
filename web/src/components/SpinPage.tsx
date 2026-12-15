@@ -4,7 +4,7 @@ import type { SpinQuestion } from '../api'
 import type { SpinResult } from '../types'
 import { ArrowLeftIcon, SparkIcon } from './Icons'
 import { character } from '../lib/assets'
-import { KitchenItem } from './Decor'
+import { KitchenItem, PageDecor } from './Decor'
 import { DishDrawer } from './DishDrawer'
 import './spin.css'
 
@@ -114,6 +114,7 @@ export function SpinPage({ onBack }: { onBack: () => void }) {
 
   return (
     <div className={`spin-page phase-${phase}`}>
+      <PageDecor variant="spin" />
       <header className="spin-top">
         <button type="button" className="icon-btn" onClick={onBack} aria-label="返回对话">
           <ArrowLeftIcon />

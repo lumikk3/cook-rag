@@ -27,6 +27,7 @@
 
 /* ============ 链路与审计日志页 ============ */
 .obs-page {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100vh;

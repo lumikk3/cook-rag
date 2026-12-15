@@ -1,5 +1,6 @@
 /* ============ 知识库目录页（#/library） ============ */
 .lib-page {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100vh;
