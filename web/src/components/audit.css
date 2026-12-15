@@ -1,0 +1,359 @@
+/* 审计面板：表格化 + 可展开的原始字段，刻意和「链路」区分开。 */
+
+.audit-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.audit-note {
+  display: flex;
+  gap: 10px;
+  padding: 11px 14px;
+  border: 1px solid #dfcfae;
+  border-left: 3px solid var(--gold);
+  border-radius: 10px;
+  background: #fdf7ea;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #6b5730;
+}
+
+.audit-note b {
+  flex: none;
+  color: #5a4318;
+}
+
+.audit-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.audit-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+}
+
+.audit-stat em {
+  font-family: var(--font-mono);
+  font-style: normal;
+  font-size: 20px;
+  color: var(--ink);
+}
+
+.audit-stat span {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.audit-stat.ok em {
+  color: var(--green);
+}
+
+.audit-stat.warn em {
+  color: #a9722a;
+}
+
+.audit-stat.err em {
+  color: var(--red);
+}
+
+.audit-stat.wide {
+  grid-column: 1 / -1;
+  gap: 6px;
+}
+
+.audit-toplabel {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: #a2917f;
+}
+
+.audit-topactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.audit-chip {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fdfaf5;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.audit-chip em {
+  font-family: var(--font-mono);
+  font-style: normal;
+  font-size: 10px;
+  color: #a2917f;
+}
+
+.audit-chip:hover {
+  border-color: var(--line-strong);
+}
+
+.audit-chip.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.audit-muted {
+  font-size: 11.5px;
+  color: #b3a08d;
+}
+
+.audit-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.audit-seg {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper-2);
+}
+
+.audit-seg button {
+  padding: 4px 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.audit-seg button.on {
+  background: var(--surface);
+  color: var(--accent-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(120, 70, 40, 0.1);
+}
+
+.audit-search {
+  flex: 1;
+  min-width: 180px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: #fffdf9;
+  font-size: 12.5px;
+  color: var(--ink);
+  outline: none;
+}
+
+.audit-search:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(180, 67, 31, 0.1);
+}
+
+.audit-refresh {
+  height: 32px;
+  padding: 0 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: #fffdf9;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.audit-refresh:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.audit-table {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.audit-row {
+  display: grid;
+  grid-template-columns: 116px 132px minmax(0, 1fr) 92px 74px 132px;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 9px 14px;
+  border: 0;
+  border-bottom: 1px solid #f0e6d7;
+  background: transparent;
+  text-align: left;
+  font-size: 12px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.audit-row.head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fbf5ec;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: #a2917f;
+  cursor: default;
+}
+
+.audit-row:not(.head):hover {
+  background: #fdf7ef;
+}
+
+.audit-item:last-child .audit-row {
+  border-bottom: 0;
+}
+
+.audit-time {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.audit-action {
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.audit-target {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.audit-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+}
+
+.audit-result em {
+  font-family: var(--font-mono);
+  font-style: normal;
+  font-size: 10px;
+  color: #a2917f;
+}
+
+.audit-result.ok {
+  color: var(--green);
+}
+
+.audit-result.denied {
+  color: #a9722a;
+}
+
+.audit-result.error {
+  color: var(--red);
+}
+
+.audit-row.denied {
+  box-shadow: inset 2px 0 0 #d8a24a;
+}
+
+.audit-row.error {
+  box-shadow: inset 2px 0 0 var(--red);
+}
+
+.audit-latency {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.audit-trace {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #a2917f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.audit-empty {
+  margin: 0;
+  padding: 22px 16px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.audit-detail {
+  padding: 10px 14px 14px;
+  border-bottom: 1px solid #f0e6d7;
+  background: #fcf8f1;
+  animation: audit-open 0.18s ease both;
+}
+
+@keyframes audit-open {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+
+.audit-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #a2917f;
+}
+
+.audit-detail pre {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #ece0cd;
+  border-radius: 9px;
+  background: #fffdf8;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: #5a4a3d;
+  overflow-x: auto;
+}
+
+@media (max-width: 880px) {
+  .audit-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .audit-row {
+    grid-template-columns: 88px minmax(0, 1fr) 76px;
+  }
+
+  .audit-row.head span:nth-child(3),
+  .audit-row.head span:nth-child(5),
+  .audit-row.head span:nth-child(6),
+  .audit-target,
+  .audit-latency,
+  .audit-trace {
+    display: none;
+  }
+}

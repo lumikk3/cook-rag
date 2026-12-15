@@ -1,0 +1,36 @@
+# 模型路由表（规格书 13.2）：任务 -> 档位。档位 -> 模型在 provider 配置里。
+routing:
+  tiers:
+    fast:
+      model: fast
+      max_context: 2048
+      temperature: 0.0
+    main:
+      model: main
+      max_context: 4096
+      temperature: 0.3
+    main_max:
+      model: main
+      max_context: 4096
+      temperature: 0.3
+    reasoning:
+      model: main
+      max_context: 8192
+      temperature: 0.3
+  tasks:
+    intent_screen: fast
+    candidate_score: fast
+    entity_extract: fast
+    query_rewrite: fast
+    answer_generate: main
+    meal_plan_reasoning: reasoning
+    session_summary: fast
+    doc_map: fast
+    embed: local
+    rerank: local
+  # 降级链：main_max -> main -> fast -> 模板兜底
+  fallback_chain: [main_max, main, fast]
+  circuit_breaker:
+    error_rate_threshold: 0.20
+    window_s: 30
+    half_open_probe: 0.05

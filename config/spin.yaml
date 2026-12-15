@@ -1,0 +1,78 @@
+# 「今天吃什么」题库与映射表。
+# 题库放在配置里，改文案/加选项不用动代码；关键词映射决定「用户点的选项」怎么落到菜谱上。
+spin:
+  picks: 3
+  # 3–5 轮就够：再问下去用户会烦，信息边际收益也很低
+  questions:
+    - id: taste
+      title: 今天嘴上想要点什么味道？
+      hint: 先定调子，后面才好配菜
+      options:
+        - {value: spicy, label: 来点辣的, emoji: "🌶️", desc: 出汗才算吃过饭}
+        - {value: sweet, label: 甜甜的, emoji: "🍯", desc: 糖醋、可乐、蜜汁那一挂}
+        - {value: sour, label: 酸口开胃, emoji: "🍋", desc: 醋溜、番茄、柠檬}
+        - {value: savory, label: 咸鲜家常, emoji: "🧂", desc: 不折腾，下饭就行}
+    - id: protein
+      title: 主料想吃哪一口？
+      hint: 决定了这顿的主角
+      options:
+        - {value: chicken, label: 鸡肉, emoji: "🍗", desc: 鸡腿鸡翅整鸡都算}
+        - {value: pork, label: 猪肉, emoji: "🥓", desc: 五花、排骨、里脊}
+        - {value: beef, label: 牛肉, emoji: "🥩", desc: 牛腩、牛柳、肥牛}
+        - {value: fish, label: 鱼虾蟹, emoji: "🦐", desc: 想吃点鲜的}
+        - {value: veg, label: 全素, emoji: "🥬", desc: 今天不想碰肉}
+    - id: veg
+      title: 配点什么蔬菜？
+      hint: 有菜才像一顿正经饭
+      options:
+        - {value: leafy, label: 绿叶菜, emoji: "🥬", desc: 青菜、菠菜、菜心}
+        - {value: mushroom, label: 菌菇, emoji: "🍄", desc: 香菇、口蘑、木耳}
+        - {value: root, label: 根茎类, emoji: "🥔", desc: 土豆、萝卜、山药}
+        - {value: tomato, label: 番茄茄子, emoji: "🍅", desc: 怎么烧都好吃}
+        - {value: any, label: 你看着办, emoji: "🎲", desc: 交给骰子}
+    - id: style
+      title: 想怎么个做法？
+      hint: 火候和锅具也得对得上
+      options:
+        - {value: stirfry, label: 快炒, emoji: "🔥", desc: 一口锅十分钟}
+        - {value: stew, label: 炖煮, emoji: "🍲", desc: 丢进去等它香}
+        - {value: steam, label: 清蒸, emoji: "♨️", desc: 少油、吃本味}
+        - {value: soup, label: 汤汤水水, emoji: "🥣", desc: 想喝口热的}
+    - id: time
+      title: 今天有多少耐心？
+      hint: 最后一问，马上开饭
+      options:
+        - {value: quick, label: 15 分钟内, emoji: "⏱️", desc: 饿到不行}
+        - {value: normal, label: 半小时左右, emoji: "🕕", desc: 正常做顿饭}
+        - {value: slow, label: 一小时以上, emoji: "🕰️", desc: 今天有心情慢慢来}
+        - {value: any, label: 无所谓, emoji: "🤷", desc: 好吃最重要}
+
+  # 关键词表：命中的是菜名 + 食材名 + 步骤文本
+  keywords:
+    taste:
+      spicy: [辣, 花椒, 豆瓣, 剁椒, 干辣椒, 小米椒, 咖喱, 胡椒, 泡椒, 香辣]
+      sweet: [糖, 冰糖, 可乐, 蜜, 甜, 拔丝, 糖醋]
+      sour: [醋, 酸, 番茄, 柠檬, 酸菜, 泡菜]
+      savory: [酱油, 蚝油, 生抽, 老抽, 蒸鱼豉油, 盐焗]
+    protein:
+      chicken: [鸡, 鸡腿, 鸡翅, 鸡胸, 三黄鸡, 土鸡]
+      pork: [猪, 五花, 排骨, 里脊, 肉末, 肉丝, 腊肉, 火腿]
+      beef: [牛, 牛腩, 牛柳, 肥牛, 牛肉]
+      fish: [鱼, 虾, 蟹, 蛤, 贝, 鱿鱼, 墨鱼, 海参, 花甲]
+      veg: []
+    veg:
+      leafy: [青菜, 菠菜, 生菜, 白菜, 油菜, 菜心, 芥蓝, 芹菜, 韭菜, 西兰花, 空心菜, 茼蒿, 娃娃菜]
+      mushroom: [菇, 木耳, 香菇, 口蘑, 金针菇, 杏鲍菇, 平菇]
+      root: [土豆, 萝卜, 山药, 藕, 南瓜, 芋, 红薯, 冬瓜, 丝瓜]
+      tomato: [番茄, 西红柿, 茄子, 青椒, 辣椒]
+    style:
+      stirfry: [炒, 爆, 熘, 干煸]
+      stew: [炖, 烧, 焖, 煲, 卤, 红烧]
+      steam: [蒸, 清蒸]
+      soup: [汤, 羹, 汆]
+
+  # 素菜判定：出现这些词就当荤菜
+  meat_words: [猪, 牛, 鸡, 鸭, 羊, 鱼, 虾, 蟹, 肉, 排骨, 培根, 香肠, 腊, 火腿, 蛤, 贝]
+  # 调味料/主食类不算「一道菜」，随机池里排除
+  exclude_categories: [tips, condiment, drink, semi-finished]
+  time_limits: {quick: 15, normal: 35, slow: 999}

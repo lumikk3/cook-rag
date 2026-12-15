@@ -1,0 +1,166 @@
+/* 菜谱配图：详情抽屉里的主图 + 缩略图切换 */
+
+.dish-hero {
+  margin: 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dish-hero-frame {
+  position: relative;
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  overflow: hidden;
+  background: linear-gradient(160deg, var(--paper-2), var(--surface));
+  box-shadow: var(--shadow-sm);
+  aspect-ratio: 4 / 3;
+}
+
+.dish-hero-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.45s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.dish-hero-frame:hover img {
+  transform: scale(1.03);
+}
+
+.dish-hero-frame::after {
+  content: "查看大图";
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: #fff;
+  background: rgba(36, 28, 22, 0.55);
+  backdrop-filter: blur(4px);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+.dish-hero-frame:hover::after {
+  opacity: 1;
+}
+
+.dish-hero figcaption {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+  padding-left: 2px;
+}
+
+/* 多图时的缩略图条 */
+.dish-thumbs {
+  display: flex;
+  gap: 8px;
+  margin: -6px 0 18px;
+  padding-bottom: 2px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.dish-thumb {
+  flex: 0 0 auto;
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--paper-2);
+  opacity: 0.62;
+  transition: opacity 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.dish-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.dish-thumb:hover {
+  opacity: 1;
+  transform: translateY(-1px);
+}
+
+.dish-thumb.active {
+  opacity: 1;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+/* 正文里零散出现的配图（原文弹窗、详情正文） */
+.md-figure {
+  margin: 10px 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.md-figure.inline {
+  margin: 8px 0;
+  max-width: 100%;
+}
+
+.md-figure img {
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--paper-2);
+  display: block;
+}
+
+.md-figure.block img {
+  width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+}
+
+.md-figure .md-figure-cap {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+/* 正文字内的链接/代码：小贴士里的教程链接、步骤里的单位写法 */
+.drawer-body a:not(.dish-hero-frame) {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  text-underline-offset: 2.5px;
+  overflow-wrap: anywhere;
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.drawer-body a:not(.dish-hero-frame):hover {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+}
+
+.drawer-body a:not(.dish-hero-frame)::after {
+  content: "↗";
+  font-size: 9.5px;
+  margin-left: 2px;
+  vertical-align: super;
+  opacity: 0.55;
+}
+
+.inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #f4ece0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}

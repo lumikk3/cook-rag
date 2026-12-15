@@ -1,0 +1,307 @@
+"""答案生成（P0）：LLM 用自己的话组织，模板只在离线/失败时兜底。
+
+两条硬约束：
+1. 喂给模型的是「菜名 / 用料 / 步骤 / 用时」这类人话事实，不是 score、dish_id、category 枚举；
+2. 「不裸抛检索结果」——候选只作为素材，最终由模型归纳成一段连贯回答。
+"""
+from __future__ import annotations
+
+import json
+import re
+
+from ..common.logging import get_logger
+from ..common.models import IntentResult, IntentType, ToolResult
+from ..settings import get_settings
+from .render import category_label, render_answer
+
+log = get_logger("orchestrator.answer")
+
+SYSTEM = """你是「尝尝咸淡」，一个懂中国家常菜的朋友。回答要求：
+1. 用简体中文口语，像在厨房里聊天，不要客服腔，不要写「根据您提供的资料」这类套话。
+2. 只依据下面给出的事实回答。事实里没有的，不要编；确实没有就直说没有。
+3. 绝对不要输出字段名、英文标识、相似度分数、dish_id、路径、方括号里的枚举值（例如 ['soup']）。
+4. 需要列举时用「1. 2. 3.」连续编号，最多 5 条；每条一两句，别堆砌；不要给每一条再套子编号。
+5. 开头先给一句结论（比如推荐哪道、或直接回答），再展开理由和要点。
+6. 如果用户有忌口或过敏，必须点明避开它，并给一个替代思路。
+7. 总长度控制在 120-320 字，除非用户明确要完整做法。"""
+
+
+def _amount(i: dict) -> str:
+    if i.get("amount") is None:
+        return (i.get("unit") or "适量").strip()
+    unit = (i.get("unit") or "").strip()
+    return f"{i['amount']} {unit}".strip()
+
+
+def _is_knowledge(r: dict) -> bool:
+    """tips/ 目录（厨具、常识、技巧）是知识文档，不是可推荐的菜。"""
+    if not r:
+        return False
+    if "tips" in (r.get("category") or []):
+        return True
+    return str(r.get("dish_id") or "").startswith("tips/")
+
+
+def _knowledge_facts(recipes: dict, dish_ids: list[str]) -> list[dict]:
+    """把知识文档（tips/learn、tips/advanced）整理成「主题 + 概述 + 要点」。"""
+    out: list[dict] = []
+    for did in dish_ids:
+        r = recipes.get(did)
+        if not r or not _is_knowledge(r):
+            continue
+        intro = str(r.get("intro") or "").strip()
+        tips = [str(t).strip() for t in (r.get("tips") or []) if str(t).strip()]
+        out.append({
+            "知识主题": r.get("display_name") or r.get("name") or did,
+            # tips 类文档正文基本都在 intro（tips 字段常为空），截断太短会丢掉
+            # 「不能加热带壳鸡蛋/金属容器」这类关键禁忌，故放宽到 2200 字
+            "概述": intro[:2200],
+            "要点": tips[:14],
+        })
+    return out
+
+
+def _dish_facts(recipes: dict, dish_ids: list[str], *, detail: bool = False) -> list[dict]:
+    out: list[dict] = []
+    for did in dish_ids:
+        r = recipes.get(did)
+        if not r or _is_knowledge(r):
+            # 知识文档走 _knowledge_facts，不能输出「主料未标注」这种垃圾事实
+            continue
+        item: dict = {
+            "菜名": r.get("display_name"),
+            "分类": category_label(r.get("category")),
+            "用时": f"{r['time_minutes']} 分钟" if r.get("time_minutes") else "未标注",
+            "难度": f"{r['difficulty']} 星" if r.get("difficulty") else "未标注",
+        }
+        ings = [i.get("name") for i in r.get("ingredients", []) if i.get("name")]
+        item["主料"] = "、".join(ings[:6]) if ings else "未标注"
+        steps = [s.get("action", "") for s in r.get("steps", []) if s.get("action")]
+        item["关键步骤"] = "；".join(steps[:3] if not detail else steps) if steps else "未标注"
+        if detail:
+            item["全部用料"] = [
+                f"{i['name']}：{_amount(i)}" for i in r.get("ingredients", []) if i.get("name")
+            ]
+            item["小贴士"] = (r.get("tips") or [])[:3]
+        else:
+            item["小贴士"] = (r.get("tips") or [])[:1]
+        out.append(item)
+    return out
+
+
+_REL_ZH = {
+    "USES": "用了", "NEEDS_TOOL": "需要工具", "BELONGS_TO": "属于分类",
+    "USES_TECHNIQUE": "用到技法", "HAS_FLAVOR": "口味", "SUBSTITUTE_OF": "可替代",
+    "ALIAS_OF": "是别名",
+}
+
+
+def _graph_evidence_block(graph_evidence: list[dict], dish_names: dict[str, str]) -> str:
+    """图证据：只写「A —关系→ B」，不写用量数字（用量只认原文片段）。"""
+    lines: list[str] = []
+    seen: set[str] = set()
+    for e in graph_evidence[:14]:
+        dish = dish_names.get(e.get("dish_id"), e.get("dish_id", ""))
+        rel = _REL_ZH.get(str(e.get("rel")), str(e.get("rel")))
+        tail = str(e.get("tail") or "")
+        if not dish or not tail:
+            continue
+        line = f"{dish} {rel} {tail}"
+        if line in seen:
+            continue
+        seen.add(line)
+        lines.append(f"- {line}（来源：{dish} 原文）")
+    if not lines:
+        return ""
+    return ("图证据（知识图谱里的关系，只说明「谁和谁有关」，不提供任何用量数字，"
+            "与原文片段冲突时一律以原文为准）：\n" + "\n".join(lines))
+
+
+def _community_block(communities: list[dict]) -> str:
+    rows = [c for c in (communities or []) if c.get("summary")][:3]
+    if not rows:
+        return ""
+    lines = [f"- {c.get('summary')}" for c in rows]
+    return ("社区摘要（只是这一片菜的概览，用于把握方向与排序，不作为事实依据，"
+            "不要引用里面的说法当结论）：\n" + "\n".join(lines))
+
+
+def build_user_prompt(*, query: str, intent: IntentResult, results: list,
+                      history_text: str, summary: str, profile_text: str,
+                      web: bool, note: str = "",
+                      graph_evidence: list[dict] | None = None,
+                      communities: list[dict] | None = None) -> str:
+    from ..tools.recipe import _load_recipes
+
+    recipes = _load_recipes()
+    blocks: list[str] = []
+    intent_label = {
+        IntentType.RECIPE_RECOMMEND: "请推荐菜",
+        IntentType.RECIPE_DETAIL: "请给这道菜的完整做法",
+        IntentType.KNOWLEDGE_QUERY: "请回答这个做菜知识问题",
+        IntentType.MEAL_PLAN: "请按配餐结果给出一日/一周安排",
+        IntentType.PORTION_CALC: "请给分量换算结论",
+        IntentType.INGREDIENT_SUBSTITUTE: "请给替代方案",
+        IntentType.PREFERENCE_UPDATE: "请确认已记下的偏好",
+    }.get(intent.type, "请回答")
+
+    facts: list[dict] = []
+    is_knowledge = intent.type == IntentType.KNOWLEDGE_QUERY
+    for r in results:
+        if not isinstance(r, ToolResult):
+            continue
+        if r.trace and r.trace.get("provider"):
+            # 联网结果：标题 / 链接 / 摘要，明确标注来源属性
+            facts.append({"网络结果": [
+                {"标题": x.get("title", ""), "链接": x.get("url", ""), "摘要": x.get("snippet", "")}
+                for x in (r.data or [])[:5]]})
+            continue
+        if isinstance(r.data, list) and r.data and isinstance(r.data[0], dict) and "dish_id" in r.data[0]:
+            ids = [d["dish_id"] for d in r.data if d.get("dish_id")]
+            if is_knowledge:
+                # 知识问题：tips/learn 正文是主事实；同批菜谱只作相关参考，不喧宾夺主
+                kf = _knowledge_facts(recipes, ids)
+                if kf:
+                    facts.extend(kf)
+                dish_ids = [i for i in ids if not _is_knowledge(recipes.get(i, {}))]
+                if dish_ids:
+                    facts.append({"相关菜谱（仅作参考，不能替代用法说明）":
+                                  _dish_facts(recipes, dish_ids, detail=False)})
+            else:
+                detail = intent.type == IntentType.RECIPE_DETAIL
+                facts.extend(_dish_facts(recipes, ids, detail=detail))
+        elif isinstance(r.data, dict) and r.data.get("dish_id"):
+            did = r.data["dish_id"]
+            if is_knowledge and _is_knowledge(recipes.get(did, {})):
+                facts.extend(_knowledge_facts(recipes, [did]))
+            else:
+                one = _dish_facts(recipes, [did], detail=True)
+                facts.append(one[0] if one else {"菜名": r.data.get("display_name", "")})
+        elif isinstance(r.data, dict):
+            facts.append({k: v for k, v in r.data.items() if k not in ("dish_id", "score")})
+        elif isinstance(r.data, list):
+            facts.append({"条目": [x for x in r.data if isinstance(x, (str, int, float))][:8]})
+
+    # 知识文档正文较长，给更大的事实预算；普通菜谱仍保持精简
+    fact_limit = 6000 if is_knowledge else 2400
+    if facts:
+        blocks.append("可用事实（只能从这里取材）：\n"
+                      + json.dumps(facts, ensure_ascii=False, indent=1)[:fact_limit])
+    else:
+        blocks.append("可用事实：无（本地菜谱库没有匹配内容）")
+
+    # 三段式证据：原文片段 → 图证据 → 社区摘要，优先级写死在提示里
+    if graph_evidence:
+        dish_names = {did: (r.get("display_name") or r.get("name") or did)
+                      for did, r in recipes.items()}
+        block = _graph_evidence_block(graph_evidence, dish_names)
+        if block:
+            blocks.append(block)
+    if communities:
+        block = _community_block(communities)
+        if block:
+            blocks.append(block)
+
+    if summary:
+        blocks.append(f"更早的对话摘要：{summary}")
+    if history_text:
+        blocks.append(f"最近对话（供理解追问和指代）：\n{history_text}")
+    if profile_text:
+        blocks.append(f"用户长期偏好（必须尊重）：{profile_text}")
+
+    head = f"用户这轮说：{query}\n任务：{intent_label}。"
+    if note:
+        head += f"\n重写要求：{note}"
+    if is_knowledge:
+        head += (
+            "\n这是用法/原理/技巧类问题：优先依据「知识主题/概述/要点」直接回答用户的操作问题，"
+            "把要点组织成可执行的步骤或注意事项，开头先给直接结论。"
+            "不要用「这些比较合适，按顺序挑一道」这类推荐口吻，也不要把菜谱当答案；"
+            "「相关菜谱」只是参考，不能替代用法说明。"
+            "如果知识要点不足以回答，就直说库里没有可靠的用法说明并建议换个问法，不要硬凑菜谱。"
+        )
+    if web:
+        head += ("\n注意：本地菜谱库没有可靠结果，下面的资料来自网络检索。"
+                 "回答里要自然地点明「这些是网上找的，未必准确」，并给出 2-3 条可执行要点。")
+        if _HEALTH.search(query):
+            head += ("\n这个问题涉及健康/过敏/疾病：网络资料只能当一般饮食常识参考，"
+                     "不要给医疗结论，也不要建议拿食物替代治疗，必要时提醒对方找医生确认。")
+    return head + "\n\n" + "\n\n".join(blocks)
+
+
+_SCORE = re.compile(r"(?:相关度|相似度|score)\s*[:：]?\s*0?\.\d+", re.I)
+_ID = re.compile(r"\b[a-z_]+/[^\s，。；、)]+")
+_BRACKET = re.compile(r"^\s*\[[^\]]*\]\s*$")
+# 健康/过敏类问题：联网结果只能当常识，不能当医疗结论
+_HEALTH = re.compile(r"(过敏|孕妇|哺乳|高血压|糖尿病|肾病|痛风|胆固醇|食疗|养生|药|忌口|能不能吃)")
+
+
+def sanitize(text: str) -> str:
+    """兜底清洗：去掉分数、dish_id、纯枚举行、markdown 粗体。"""
+    lines = []
+    for line in text.splitlines():
+        if _BRACKET.match(line):
+            continue
+        line = _SCORE.sub("", line)
+        line = _ID.sub("", line)
+        line = line.replace("**", "").replace("####", "")
+        line = re.sub(r"[ \t]{2,}", " ", line).rstrip()
+        if line.strip() in ("", "-", "•"):
+            lines.append("")
+        else:
+            lines.append(line)
+    out = "\n".join(lines)
+    return re.sub(r"\n{3,}", "\n\n", out).strip()
+
+
+_WEB_MARK = re.compile(r"(网络|网上|联网|网页|来自网)")
+
+
+def ensure_web_label(text: str) -> str:
+    """代码层兜底：只要这轮用的是网络资料，回答里必须有「来自网络、未必准确」的说明。
+
+    只靠提示词约束会漏（实测有 4 条负样本答成了本地推荐口吻），所以在拼装阶段强制补一句。
+    """
+    if not text:
+        return text
+    if _WEB_MARK.search(text[:120]):
+        return text
+    return "（下面这些是我从网上找的，未必准确，你先当个思路参考）\n\n" + text
+
+
+async def compose(*, query: str, intent: IntentResult, results: list, citations: list,
+                  history_text: str = "", summary: str = "", profile_text: str = "",
+                  web: bool = False, note: str = "",
+                  graph_evidence: list[dict] | None = None,
+                  communities: list[dict] | None = None) -> tuple[str, str]:
+    """返回 (答案文本, 生成方式)。生成方式写进链路，便于判断是否走了兜底。"""
+    s = get_settings()
+    if s.offline_mode:
+        text = render_answer(intent, results, query)
+        return (ensure_web_label(text) if web else text), "template"
+    try:
+        from ..llm.client import get_llm
+        prompt = build_user_prompt(query=query, intent=intent, results=results,
+                                   history_text=history_text, summary=summary,
+                                   profile_text=profile_text, web=web, note=note,
+                                   graph_evidence=graph_evidence,
+                                   communities=communities)
+        text = (await get_llm().generate(SYSTEM, prompt, temperature=0.5)).strip()
+        if text:
+            clean = sanitize(text)
+            return (ensure_web_label(clean) if web else clean), "llm"
+    except Exception as exc:  # noqa: BLE001
+        log.warning("answer_llm_failed_fallback_template", error=str(exc))
+    text = render_answer(intent, results, query)
+    return (ensure_web_label(text) if web else text), "template"
+
+
+def give_up_answer(query: str) -> str:
+    return ("抱歉，这个问题我查不到可靠资料——本地菜谱库没有对得上的内容，"
+            "联网检索这次也没拿到可用结果。\n\n"
+            "你可以换个说法，或者直接搜「菜名 + 做法」；"
+            "也可以告诉我手里有什么食材，我按食材帮你找。")
+
+
+def clarify_answer(question: str) -> str:
+    return question

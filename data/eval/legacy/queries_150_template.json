@@ -1,0 +1,602 @@
+[
+  {
+    "query": "老式锅包肉怎么做",
+    "gold_dish_id": "meat_dish/老式锅包肉/老式锅包肉"
+  },
+  {
+    "query": "茄子肉煎饼的做法",
+    "gold_dish_id": "staple/茄子肉煎饼/茄子肉煎饼"
+  },
+  {
+    "query": "教我做话梅煮毛豆",
+    "gold_dish_id": "vegetable_dish/话梅煮毛豆/话梅煮毛豆"
+  },
+  {
+    "query": "披萨饼皮步骤",
+    "gold_dish_id": "staple/披萨饼皮/披萨饼皮"
+  },
+  {
+    "query": "蛋炒饭怎么做",
+    "gold_dish_id": "staple/蛋炒饭"
+  },
+  {
+    "query": "可乐桶的做法",
+    "gold_dish_id": "drink/可乐桶"
+  },
+  {
+    "query": "教我做微波葱姜黑鳕鱼",
+    "gold_dish_id": "aquatic/微波葱姜黑鳕鱼"
+  },
+  {
+    "query": "炒滑蛋步骤",
+    "gold_dish_id": "vegetable_dish/炒滑蛋/炒滑蛋"
+  },
+  {
+    "query": "香干肉丝怎么做",
+    "gold_dish_id": "meat_dish/香干肉丝"
+  },
+  {
+    "query": "鲜肉烧卖的做法",
+    "gold_dish_id": "staple/鲜肉烧卖"
+  },
+  {
+    "query": "教我做响油鳝丝",
+    "gold_dish_id": "aquatic/响油鳝丝"
+  },
+  {
+    "query": "辣椒炒肉步骤",
+    "gold_dish_id": "meat_dish/辣椒炒肉"
+  },
+  {
+    "query": "奶茶怎么做",
+    "gold_dish_id": "drink/奶茶"
+  },
+  {
+    "query": "水油焖蔬菜的做法",
+    "gold_dish_id": "vegetable_dish/水油焖蔬菜"
+  },
+  {
+    "query": "教我做豉汁蒸白鱔",
+    "gold_dish_id": "meat_dish/豉汁蒸白鱔/豉汁蒸白鱔"
+  },
+  {
+    "query": "蒜苔炒肉末步骤",
+    "gold_dish_id": "meat_dish/蒜苔炒肉末"
+  },
+  {
+    "query": "番茄牛肉蛋花汤怎么做",
+    "gold_dish_id": "soup/番茄牛肉蛋花汤"
+  },
+  {
+    "query": "菠萝咖啡特调的做法",
+    "gold_dish_id": "drink/菠萝咖啡特调/菠萝咖啡特调"
+  },
+  {
+    "query": "教我做简易红烧肉",
+    "gold_dish_id": "meat_dish/红烧肉/简易红烧肉"
+  },
+  {
+    "query": "冬瓜茶步骤",
+    "gold_dish_id": "drink/冬瓜茶"
+  },
+  {
+    "query": "空气炸锅照烧鸡饭怎么做",
+    "gold_dish_id": "staple/空气炸锅照烧鸡饭/空气炸锅照烧鸡饭"
+  },
+  {
+    "query": "黄油煎虾的做法",
+    "gold_dish_id": "aquatic/黄油煎虾/黄油煎虾"
+  },
+  {
+    "query": "教我做糖醋鲤鱼",
+    "gold_dish_id": "aquatic/糖醋鲤鱼/糖醋鲤鱼"
+  },
+  {
+    "query": "咖喱肥牛步骤",
+    "gold_dish_id": "meat_dish/咖喱肥牛/咖喱肥牛"
+  },
+  {
+    "query": "口水鸡怎么做",
+    "gold_dish_id": "meat_dish/口水鸡/口水鸡"
+  },
+  {
+    "query": "油醋爆蛋的做法",
+    "gold_dish_id": "vegetable_dish/油醋爆蛋"
+  },
+  {
+    "query": "教我做罗宋汤",
+    "gold_dish_id": "soup/罗宋汤"
+  },
+  {
+    "query": "阳朔啤酒鱼步骤",
+    "gold_dish_id": "aquatic/阳朔啤酒鱼/阳朔啤酒鱼"
+  },
+  {
+    "query": "炒凉粉怎么做",
+    "gold_dish_id": "staple/炒凉粉/炒凉粉"
+  },
+  {
+    "query": "印度葫芦丸子的做法",
+    "gold_dish_id": "vegetable_dish/印度葫芦丸子"
+  },
+  {
+    "query": "教我做太阳蛋",
+    "gold_dish_id": "breakfast/太阳蛋"
+  },
+  {
+    "query": "糖醋汁步骤",
+    "gold_dish_id": "condiment/糖醋汁"
+  },
+  {
+    "query": "红烧鸡翅怎么做",
+    "gold_dish_id": "meat_dish/红烧鸡翅"
+  },
+  {
+    "query": "香菇滑鸡的做法",
+    "gold_dish_id": "meat_dish/香菇滑鸡/香菇滑鸡"
+  },
+  {
+    "query": "教我做干锅花菜",
+    "gold_dish_id": "vegetable_dish/干锅花菜/干锅花菜"
+  },
+  {
+    "query": "鲣鱼海苔玉米饭步骤",
+    "gold_dish_id": "staple/鲣鱼海苔玉米饭/鲣鱼海苔玉米饭"
+  },
+  {
+    "query": "耙耙柑茶怎么做",
+    "gold_dish_id": "drink/耙耙柑茶/耙耙柑茶"
+  },
+  {
+    "query": "蒜香黄油虾的做法",
+    "gold_dish_id": "aquatic/蒜香黄油虾/蒜香黄油虾"
+  },
+  {
+    "query": "教我做排骨苦瓜汤",
+    "gold_dish_id": "soup/排骨苦瓜汤/排骨苦瓜汤"
+  },
+  {
+    "query": "印度土豆花菜步骤",
+    "gold_dish_id": "vegetable_dish/印度土豆花菜"
+  },
+  {
+    "query": "小炒鸡肝怎么做",
+    "gold_dish_id": "meat_dish/小炒鸡肝/小炒鸡肝"
+  },
+  {
+    "query": "榄菜肉末四季豆的做法",
+    "gold_dish_id": "vegetable_dish/榄菜肉末四季豆/榄菜肉末四季豆"
+  },
+  {
+    "query": "教我做金针菇日本豆腐煲",
+    "gold_dish_id": "vegetable_dish/金针菇日本豆腐煲"
+  },
+  {
+    "query": "芋泥雪媚娘步骤",
+    "gold_dish_id": "dessert/芋泥雪媚娘/芋泥雪媚娘"
+  },
+  {
+    "query": "炒馍怎么做",
+    "gold_dish_id": "staple/炒馍"
+  },
+  {
+    "query": "淄博烧烤的做法",
+    "gold_dish_id": "meat_dish/淄博烧烤/淄博烧烤"
+  },
+  {
+    "query": "教我做蒲烧茄子",
+    "gold_dish_id": "vegetable_dish/蒲烧茄子"
+  },
+  {
+    "query": "日式咖喱饭步骤",
+    "gold_dish_id": "staple/日式咖喱饭/日式咖喱饭"
+  },
+  {
+    "query": "水煮牛肉怎么做",
+    "gold_dish_id": "meat_dish/水煮牛肉/水煮牛肉"
+  },
+  {
+    "query": "煮锅蒸米饭的做法",
+    "gold_dish_id": "staple/米饭/煮锅蒸米饭"
+  },
+  {
+    "query": "教我做乡村啤酒鸭",
+    "gold_dish_id": "meat_dish/乡村啤酒鸭"
+  },
+  {
+    "query": "鸡蛋火腿炒黄瓜步骤",
+    "gold_dish_id": "vegetable_dish/鸡蛋火腿炒黄瓜"
+  },
+  {
+    "query": "豆角焖面怎么做",
+    "gold_dish_id": "staple/豆角焖面/豆角焖面"
+  },
+  {
+    "query": "吐司果酱的做法",
+    "gold_dish_id": "breakfast/吐司果酱"
+  },
+  {
+    "query": "教我做凉拌木耳",
+    "gold_dish_id": "vegetable_dish/凉拌木耳/凉拌木耳"
+  },
+  {
+    "query": "勾芡香菇汤步骤",
+    "gold_dish_id": "soup/勾芡香菇汤/勾芡香菇汤"
+  },
+  {
+    "query": "韩式拌饭怎么做",
+    "gold_dish_id": "staple/韩式拌饭/韩式拌饭"
+  },
+  {
+    "query": "炸酱面的做法",
+    "gold_dish_id": "staple/炸酱面"
+  },
+  {
+    "query": "教我做蚝油生菜",
+    "gold_dish_id": "vegetable_dish/蚝油生菜"
+  },
+  {
+    "query": "韭菜炒蛋步骤",
+    "gold_dish_id": "vegetable_dish/韭菜炒蛋/韭菜炒蛋"
+  },
+  {
+    "query": "豉汁排骨怎么做",
+    "gold_dish_id": "meat_dish/豉汁排骨"
+  },
+  {
+    "query": "芥末黄油罗氏虾的做法",
+    "gold_dish_id": "aquatic/芥末黄油罗氏虾/芥末黄油罗氏虾"
+  },
+  {
+    "query": "教我做枝竹羊腩煲",
+    "gold_dish_id": "meat_dish/枝竹羊腩煲/枝竹羊腩煲"
+  },
+  {
+    "query": "皮蛋豆腐步骤",
+    "gold_dish_id": "vegetable_dish/皮蛋豆腐"
+  },
+  {
+    "query": "白菜猪肉炖粉条怎么做",
+    "gold_dish_id": "meat_dish/白菜猪肉炖粉条"
+  },
+  {
+    "query": "凉拌豆腐的做法",
+    "gold_dish_id": "vegetable_dish/凉拌豆腐"
+  },
+  {
+    "query": "教我做日式肥牛丼饭",
+    "gold_dish_id": "staple/日式肥牛丼饭/日式肥牛丼饭"
+  },
+  {
+    "query": "乾隆白菜步骤",
+    "gold_dish_id": "vegetable_dish/乾隆白菜/乾隆白菜"
+  },
+  {
+    "query": "咸肉菜饭怎么做",
+    "gold_dish_id": "staple/咸肉菜饭"
+  },
+  {
+    "query": "意式香肠北非蛋的做法",
+    "gold_dish_id": "breakfast/意式香肠北非蛋"
+  },
+  {
+    "query": "教我做白灼菜心",
+    "gold_dish_id": "vegetable_dish/白灼菜心/白灼菜心"
+  },
+  {
+    "query": "麻辣香锅步骤",
+    "gold_dish_id": "meat_dish/麻辣香锅"
+  },
+  {
+    "query": "长岛冰茶怎么做",
+    "gold_dish_id": "drink/长岛冰茶"
+  },
+  {
+    "query": "蒜蓉空心菜的做法",
+    "gold_dish_id": "vegetable_dish/蒜蓉空心菜/蒜蓉空心菜"
+  },
+  {
+    "query": "教我做速冻汤圆",
+    "gold_dish_id": "semi-finished/速冻汤圆/速冻汤圆"
+  },
+  {
+    "query": "葱油拌面步骤",
+    "gold_dish_id": "staple/葱油拌面"
+  },
+  {
+    "query": "蒜香酱油怎么做",
+    "gold_dish_id": "condiment/蒜香酱油"
+  },
+  {
+    "query": "西红柿牛腩的做法",
+    "gold_dish_id": "meat_dish/西红柿牛腩/西红柿牛腩"
+  },
+  {
+    "query": "教我做速冻馄饨",
+    "gold_dish_id": "semi-finished/速冻馄饨"
+  },
+  {
+    "query": "杀猪菜步骤",
+    "gold_dish_id": "meat_dish/杀猪菜"
+  },
+  {
+    "query": "黑椒牛柳怎么做",
+    "gold_dish_id": "meat_dish/黑椒牛柳/黑椒牛柳"
+  },
+  {
+    "query": "肉蛋盖饭的做法",
+    "gold_dish_id": "staple/肉蛋盖饭"
+  },
+  {
+    "query": "教我做巴基斯坦牛肉咖喱",
+    "gold_dish_id": "meat_dish/巴基斯坦牛肉咖喱/巴基斯坦牛肉咖喱"
+  },
+  {
+    "query": "照烧鸡腿饭步骤",
+    "gold_dish_id": "staple/照烧鸡腿饭"
+  },
+  {
+    "query": "炸薯条怎么做",
+    "gold_dish_id": "semi-finished/炸薯条/炸薯条"
+  },
+  {
+    "query": "梅菜扣肉的做法",
+    "gold_dish_id": "meat_dish/梅菜扣肉/梅菜扣肉"
+  },
+  {
+    "query": "教我做蛋煎糍粑",
+    "gold_dish_id": "breakfast/蛋煎糍粑"
+  },
+  {
+    "query": "炒茄子步骤",
+    "gold_dish_id": "vegetable_dish/炒茄子"
+  },
+  {
+    "query": "荔枝肉怎么做",
+    "gold_dish_id": "meat_dish/荔枝肉/荔枝肉"
+  },
+  {
+    "query": "茄子炖土豆的做法",
+    "gold_dish_id": "vegetable_dish/茄子炖土豆"
+  },
+  {
+    "query": "教我做葱煎豆腐",
+    "gold_dish_id": "vegetable_dish/葱煎豆腐"
+  },
+  {
+    "query": "萝卜炖羊排步骤",
+    "gold_dish_id": "meat_dish/萝卜炖羊排"
+  },
+  {
+    "query": "葱油怎么做",
+    "gold_dish_id": "condiment/葱油"
+  },
+  {
+    "query": "水煮玉米的做法",
+    "gold_dish_id": "breakfast/水煮玉米"
+  },
+  {
+    "query": "教我做猪皮冻",
+    "gold_dish_id": "meat_dish/猪皮冻/猪皮冻"
+  },
+  {
+    "query": "蒸箱鸡蛋羹步骤",
+    "gold_dish_id": "vegetable_dish/鸡蛋羹/蒸箱鸡蛋羹"
+  },
+  {
+    "query": "台式卤肉饭怎么做",
+    "gold_dish_id": "meat_dish/台式卤肉饭/台式卤肉饭"
+  },
+  {
+    "query": "小龙虾的做法",
+    "gold_dish_id": "aquatic/小龙虾/小龙虾"
+  },
+  {
+    "query": "教我做红烧鱼头",
+    "gold_dish_id": "aquatic/红烧鱼头"
+  },
+  {
+    "query": "银耳莲子粥步骤",
+    "gold_dish_id": "soup/银耳莲子粥/银耳莲子粥"
+  },
+  {
+    "query": "龟苓膏怎么做",
+    "gold_dish_id": "dessert/龟苓膏/龟苓膏"
+  },
+  {
+    "query": "微波炉蒸蛋的做法",
+    "gold_dish_id": "breakfast/微波炉蒸蛋"
+  },
+  {
+    "query": "教我做凉拌鸡丝",
+    "gold_dish_id": "meat_dish/凉拌鸡丝/凉拌鸡丝"
+  },
+  {
+    "query": "生汆丸子汤步骤",
+    "gold_dish_id": "soup/生汆丸子汤"
+  },
+  {
+    "query": "河南蒸面条怎么做",
+    "gold_dish_id": "staple/河南蒸面条/河南蒸面条"
+  },
+  {
+    "query": "百香果橙子特调的做法",
+    "gold_dish_id": "drink/百香果橙子特调/百香果橙子特调"
+  },
+  {
+    "query": "教我做商芝肉",
+    "gold_dish_id": "meat_dish/商芝肉"
+  },
+  {
+    "query": "印度奶茶步骤",
+    "gold_dish_id": "drink/印度奶茶"
+  },
+  {
+    "query": "老干妈拌面怎么做",
+    "gold_dish_id": "staple/老干妈拌面"
+  },
+  {
+    "query": "炒年糕的做法",
+    "gold_dish_id": "staple/炒年糕"
+  },
+  {
+    "query": "教我做青椒土豆炒肉",
+    "gold_dish_id": "meat_dish/青椒土豆炒肉/青椒土豆炒肉"
+  },
+  {
+    "query": "土豆炖排骨步骤",
+    "gold_dish_id": "meat_dish/土豆炖排骨/土豆炖排骨"
+  },
+  {
+    "query": "炒方便面怎么做",
+    "gold_dish_id": "staple/炒方便面/炒方便面"
+  },
+  {
+    "query": "醪糟小汤圆的做法",
+    "gold_dish_id": "staple/醪糟小汤圆"
+  },
+  {
+    "query": "教我做金针菇汤",
+    "gold_dish_id": "soup/金针菇汤"
+  },
+  {
+    "query": "青椒酿步骤",
+    "gold_dish_id": "meat_dish/青椒酿/青椒酿"
+  },
+  {
+    "query": "葱烧海参怎么做",
+    "gold_dish_id": "aquatic/葱烧海参/葱烧海参"
+  },
+  {
+    "query": "中式馅饼的做法",
+    "gold_dish_id": "staple/中式馅饼/中式馅饼"
+  },
+  {
+    "query": "教我做朱雀汤",
+    "gold_dish_id": "soup/朱雀汤/朱雀汤"
+  },
+  {
+    "query": "腐乳肉步骤",
+    "gold_dish_id": "meat_dish/腐乳肉"
+  },
+  {
+    "query": "热干面怎么做",
+    "gold_dish_id": "staple/热干面"
+  },
+  {
+    "query": "小米辣炒肉的做法",
+    "gold_dish_id": "meat_dish/小米辣炒肉"
+  },
+  {
+    "query": "教我做菌菇炖乳鸽",
+    "gold_dish_id": "soup/菌菇炖乳鸽/菌菇炖乳鸽"
+  },
+  {
+    "query": "田螺酿步骤",
+    "gold_dish_id": "meat_dish/田螺酿/田螺酿"
+  },
+  {
+    "query": "手抓饼怎么做",
+    "gold_dish_id": "breakfast/手抓饼"
+  },
+  {
+    "query": "金汤力的做法",
+    "gold_dish_id": "drink/金汤力/金汤力"
+  },
+  {
+    "query": "教我做完美水煮蛋",
+    "gold_dish_id": "breakfast/完美水煮蛋"
+  },
+  {
+    "query": "微波炉腊肠煲仔饭步骤",
+    "gold_dish_id": "staple/微波炉腊肠煲仔饭/微波炉腊肠煲仔饭"
+  },
+  {
+    "query": "酸梅汤怎么做",
+    "gold_dish_id": "drink/酸梅汤/酸梅汤"
+  },
+  {
+    "query": "烤蛋挞的做法",
+    "gold_dish_id": "dessert/烤蛋挞/烤蛋挞"
+  },
+  {
+    "query": "教我做红烧猪蹄",
+    "gold_dish_id": "meat_dish/红烧猪蹄/红烧猪蹄"
+  },
+  {
+    "query": "烤茄子步骤",
+    "gold_dish_id": "vegetable_dish/烤茄子/烤茄子"
+  },
+  {
+    "query": "酸辣蕨根粉怎么做",
+    "gold_dish_id": "staple/酸辣蕨根粉"
+  },
+  {
+    "query": "无厨师机蜂蜜面包的做法",
+    "gold_dish_id": "dessert/无厨师机蜂蜜面包/无厨师机蜂蜜面包"
+  },
+  {
+    "query": "教我做烙饼",
+    "gold_dish_id": "staple/烙饼/烙饼"
+  },
+  {
+    "query": "泰国手标红茶步骤",
+    "gold_dish_id": "drink/泰国手标红茶/泰国手标红茶"
+  },
+  {
+    "query": "清蒸南瓜怎么做",
+    "gold_dish_id": "vegetable_dish/清蒸南瓜"
+  },
+  {
+    "query": "烤鱼的做法",
+    "gold_dish_id": "aquatic/混合烤鱼/烤鱼"
+  },
+  {
+    "query": "教我做红烧鱼",
+    "gold_dish_id": "aquatic/红烧鱼"
+  },
+  {
+    "query": "蒸卤面步骤",
+    "gold_dish_id": "staple/蒸卤面"
+  },
+  {
+    "query": "溏心蛋怎么做",
+    "gold_dish_id": "breakfast/溏心蛋"
+  },
+  {
+    "query": "麻婆豆腐的做法",
+    "gold_dish_id": "meat_dish/麻婆豆腐/麻婆豆腐"
+  },
+  {
+    "query": "教我做金钱蛋",
+    "gold_dish_id": "vegetable_dish/金钱蛋"
+  },
+  {
+    "query": "简易版炒糖色步骤",
+    "gold_dish_id": "condiment/简易版炒糖色"
+  },
+  {
+    "query": "牛油火锅底料怎么做",
+    "gold_dish_id": "semi-finished/牛油火锅底料"
+  },
+  {
+    "query": "可乐炒饭的做法",
+    "gold_dish_id": "staple/可乐炒饭"
+  },
+  {
+    "query": "教我做草莓冰淇淋",
+    "gold_dish_id": "dessert/草莓冰淇淋/草莓冰淇淋"
+  },
+  {
+    "query": "炒意大利面步骤",
+    "gold_dish_id": "staple/炒意大利面/炒意大利面"
+  },
+  {
+    "query": "腊八粥怎么做",
+    "gold_dish_id": "soup/腊八粥"
+  },
+  {
+    "query": "烤箱版巴斯克芝士蛋糕的做法",
+    "gold_dish_id": "dessert/烤箱版巴斯克芝士蛋糕/烤箱版巴斯克芝士蛋糕"
+  }
+]

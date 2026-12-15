@@ -1,0 +1,89 @@
+{
+ "ts": "2026-12-15_0408",
+ "schema": "graph-v2",
+ "args": {
+  "rebuild": false,
+  "only": "community",
+  "skip_llm": true,
+  "skip_verify": false
+ },
+ "community": {
+  "n_l0": 24,
+  "n_l1": 20,
+  "n_l2": 8,
+  "modularity": 0.2977,
+  "gamma": null,
+  "max_share": 0.9344,
+  "n_common": 7,
+  "common": [
+   "姜",
+   "油",
+   "生抽",
+   "白糖",
+   "盐",
+   "葱",
+   "蒜"
+  ]
+ },
+ "summaries": {
+  "stats": {
+   "llm_calls": 0,
+   "cache_hits": 0,
+   "degraded": 52,
+   "violations": 46
+  },
+  "n_l1": 20,
+  "n_l2": 8,
+  "l1_llm": 0,
+  "l2_llm": 0
+ },
+ "vectors": {
+  "available": true,
+  "path": "E:\\项目二\\cook-rag\\data\\index\\community_vectors.npz",
+  "n": 28
+ },
+ "verify": {
+  "provenance": {
+   "check": "provenance",
+   "total_edges": 5001,
+   "by_relation": {
+    "USES": 3033,
+    "BELONGS_TO": 374,
+    "USES_TECHNIQUE": 969,
+    "HAS_FLAVOR": 537,
+    "SUBSTITUTE_OF": 12,
+    "NEEDS_TOOL": 76
+   },
+   "edges_without_source": 0,
+   "evidence_sample_match": "20/20",
+   "substitute_sample_match": "12/12",
+   "tips_in_graph": 0,
+   "relation_types_outside_whitelist": [],
+   "pass": true
+  },
+  "summaries": {
+   "check": "summaries",
+   "community_id_stable": true,
+   "n_l0": 24,
+   "n_l1": 20,
+   "n_l2": 8,
+   "modularity": 0.2977,
+   "gamma": null,
+   "max_community_share": 0.9344,
+   "n_common_ingredients": 7,
+   "violating_summaries": 30,
+   "degraded_summaries": 5,
+   "summaries_by_level": {
+    "L2": 8,
+    "L1": 19,
+    "L0": 8
+   },
+   "llm_summaries": {
+    "L1": 0,
+    "L2": 0
+   },
+   "pass": false
+  }
+ },
+ "elapsed_s": 27.3
+}

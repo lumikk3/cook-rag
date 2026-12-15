@@ -1,0 +1,171 @@
+{"query": "冷吃兔怎么做", "gold_ids": ["meat_dish/冷吃兔"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "反沙芋头怎么做", "gold_ids": ["dessert/反沙芋头/反沙芋头"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "黄油鸡怎么做", "gold_ids": ["meat_dish/黄油鸡"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "香辣鸡爪煲怎么做", "gold_ids": ["meat_dish/香辣鸡爪煲/香辣鸡爪煲"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "蒸箱鸡蛋羹怎么做", "gold_ids": ["vegetable_dish/鸡蛋羹/蒸箱鸡蛋羹"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "苏格兰蛋怎么做", "gold_ids": ["breakfast/苏格兰蛋/苏格兰蛋"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "水煮牛肉怎么做", "gold_ids": ["meat_dish/水煮牛肉/水煮牛肉"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "韩式拌饭怎么做", "gold_ids": ["staple/韩式拌饭/韩式拌饭"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "海边落日怎么做", "gold_ids": ["drink/海边落日/海边落日"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "油醋爆蛋怎么做", "gold_ids": ["vegetable_dish/油醋爆蛋"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "南派红烧肉怎么做", "gold_ids": ["meat_dish/红烧肉/南派红烧肉"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "牛油火锅底料怎么做", "gold_ids": ["semi-finished/牛油火锅底料"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "乡村啤酒鸭怎么做", "gold_ids": ["meat_dish/乡村啤酒鸭"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "红柚蛋糕怎么做", "gold_ids": ["dessert/红柚蛋糕/红柚蛋糕"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "豆豉鲮鱼油麦菜怎么做", "gold_ids": ["meat_dish/豆豉鲮鱼油麦菜/豆豉鲮鱼油麦菜"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "温泉蛋怎么做", "gold_ids": ["breakfast/温泉蛋/温泉蛋"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "可乐炒饭怎么做", "gold_ids": ["staple/可乐炒饭"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "炸串酱料怎么做", "gold_ids": ["condiment/炸串酱料"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "西红柿炒鸡蛋怎么做", "gold_ids": ["vegetable_dish/西红柿炒鸡蛋"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "家常日本豆腐怎么做", "gold_ids": ["vegetable_dish/家常日本豆腐"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "小龙虾怎么做", "gold_ids": ["aquatic/小龙虾/小龙虾"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "炒青菜怎么做", "gold_ids": ["vegetable_dish/炒青菜"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "辣椒炒肉怎么做", "gold_ids": ["meat_dish/辣椒炒肉"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "凉皮怎么做", "gold_ids": ["semi-finished/凉皮"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "尖叫牛蛙怎么做", "gold_ids": ["meat_dish/尖叫牛蛙/尖叫牛蛙"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "香菇滑鸡怎么做", "gold_ids": ["meat_dish/香菇滑鸡/香菇滑鸡"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "奶油蘑菇汤怎么做", "gold_ids": ["soup/奶油蘑菇汤"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "昂刺鱼豆腐汤怎么做", "gold_ids": ["soup/昂刺鱼豆腐汤/昂刺鱼豆腐汤"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "芋泥雪媚娘怎么做", "gold_ids": ["dessert/芋泥雪媚娘/芋泥雪媚娘"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "肉蟹煲怎么做", "gold_ids": ["aquatic/肉蟹煲"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "小炒藕丁怎么做", "gold_ids": ["vegetable_dish/小炒藕丁/小炒藕丁"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "腐乳肉怎么做", "gold_ids": ["meat_dish/腐乳肉"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "烤蛋挞怎么做", "gold_ids": ["dessert/烤蛋挞/烤蛋挞"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "奶茶怎么做", "gold_ids": ["drink/奶茶"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "空气炸锅羊排怎么做", "gold_ids": ["semi-finished/空气炸锅羊排/空气炸锅羊排"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "蛋煎糍粑怎么做", "gold_ids": ["breakfast/蛋煎糍粑"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "炒馍怎么做", "gold_ids": ["staple/炒馍"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "印度烤饼怎么做", "gold_ids": ["staple/印度烤饼"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "炒年糕怎么做", "gold_ids": ["staple/炒年糕"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "芝麻烧饼怎么做", "gold_ids": ["staple/烧饼/芝麻烧饼"], "answerable": true, "difficulty": "easy", "kind": "explicit"}
+{"query": "有盐量和味精量，想做个什么菜", "gold_ids": ["meat_dish/冷吃兔"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有鸡腿肉和酸奶，想做个什么菜", "gold_ids": ["meat_dish/黄油鸡"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有一斤鸡爪和香叶，想做个什么菜", "gold_ids": ["meat_dish/香辣鸡爪煲/香辣鸡爪煲"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有鸡蛋和食用盐，想做个什么菜", "gold_ids": ["vegetable_dish/鸡蛋羹/蒸箱鸡蛋羹"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有鸡蛋和手抓饼，想做个什么菜", "gold_ids": ["breakfast/苏格兰蛋/苏格兰蛋"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有牛肉和豆芽，想做个什么菜", "gold_ids": ["meat_dish/水煮牛肉/水煮牛肉"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有米饭和鸡蛋，想做个什么菜", "gold_ids": ["staple/韩式拌饭/韩式拌饭"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有红石榴糖浆和橙汁，想做个什么菜", "gold_ids": ["drink/海边落日/海边落日"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有鸡蛋和小米辣，想做个什么菜", "gold_ids": ["vegetable_dish/油醋爆蛋"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有猪五花肉：和油：，想做个什么菜", "gold_ids": ["meat_dish/红烧肉/南派红烧肉"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有鸭肉和啤酒，想做个什么菜", "gold_ids": ["meat_dish/乡村啤酒鸭"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有鸡蛋和面粉，想做个什么菜", "gold_ids": ["dessert/红柚蛋糕/红柚蛋糕"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有油麦菜和鲮鱼罐头，想做个什么菜", "gold_ids": ["meat_dish/豆豉鲮鱼油麦菜/豆豉鲮鱼油麦菜"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有米饭和可乐，想做个什么菜", "gold_ids": ["staple/可乐炒饭"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有干辣椒面和孜然粉，想做个什么菜", "gold_ids": ["condiment/炸串酱料"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有西红柿和鸡蛋，想做个什么菜", "gold_ids": ["vegetable_dish/西红柿炒鸡蛋"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有日本豆腐和青椒，想做个什么菜", "gold_ids": ["vegetable_dish/家常日本豆腐"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有小龙虾和香叶，想做个什么菜", "gold_ids": ["aquatic/小龙虾/小龙虾"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有青菜和蒜瓣，想做个什么菜", "gold_ids": ["vegetable_dish/炒青菜"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有青椒的数量和肉量，想做个什么菜", "gold_ids": ["meat_dish/辣椒炒肉"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有牛蛙肉块和泡姜，想做个什么菜", "gold_ids": ["meat_dish/尖叫牛蛙/尖叫牛蛙"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有大鸡腿和干香菇，想做个什么菜", "gold_ids": ["meat_dish/香菇滑鸡/香菇滑鸡"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有白蘑菇和洋葱，想做个什么菜", "gold_ids": ["soup/奶油蘑菇汤"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有豆腐和香葱，想做个什么菜", "gold_ids": ["soup/昂刺鱼豆腐汤/昂刺鱼豆腐汤"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有荔浦芋头和紫薯粉，想做个什么菜", "gold_ids": ["dessert/芋泥雪媚娘/芋泥雪媚娘"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有肉蟹和土豆，想做个什么菜", "gold_ids": ["aquatic/肉蟹煲"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有大葱和小米辣，想做个什么菜", "gold_ids": ["vegetable_dish/小炒藕丁/小炒藕丁"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有带皮五花肉和红腐乳，想做个什么菜", "gold_ids": ["meat_dish/腐乳肉"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有蛋挞皮和鸡蛋，想做个什么菜", "gold_ids": ["dessert/烤蛋挞/烤蛋挞"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "有袋泡红茶和奶粉，想做个什么菜", "gold_ids": ["drink/奶茶"], "answerable": true, "difficulty": "medium", "kind": "scenario"}
+{"query": "想吃有肉的硬菜，扎实一点的", "gold_ids": ["meat_dish/冷吃兔", "meat_dish/黄油鸡", "meat_dish/香辣鸡爪煲/香辣鸡爪煲"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "meat_dish"}
+{"query": "来点硬菜，管饱那种", "gold_ids": ["meat_dish/冷吃兔", "meat_dish/黄油鸡", "meat_dish/香辣鸡爪煲/香辣鸡爪煲"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "meat_dish"}
+{"query": "想吃肉，来点扎实的", "gold_ids": ["meat_dish/冷吃兔", "meat_dish/黄油鸡", "meat_dish/香辣鸡爪煲/香辣鸡爪煲"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "meat_dish"}
+{"query": "整两个荤菜，下饭", "gold_ids": ["meat_dish/冷吃兔", "meat_dish/黄油鸡", "meat_dish/香辣鸡爪煲/香辣鸡爪煲"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "meat_dish"}
+{"query": "想吃大块肉", "gold_ids": ["meat_dish/冷吃兔", "meat_dish/黄油鸡", "meat_dish/香辣鸡爪煲/香辣鸡爪煲"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "meat_dish"}
+{"query": "想吃点素的，清淡", "gold_ids": ["vegetable_dish/鸡蛋羹/蒸箱鸡蛋羹", "vegetable_dish/油醋爆蛋", "vegetable_dish/西红柿炒鸡蛋"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "vegetable_dish"}
+{"query": "来个素菜，清爽点的", "gold_ids": ["vegetable_dish/鸡蛋羹/蒸箱鸡蛋羹", "vegetable_dish/油醋爆蛋", "vegetable_dish/西红柿炒鸡蛋"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "vegetable_dish"}
+{"query": "不想吃肉，炒个青菜", "gold_ids": ["vegetable_dish/鸡蛋羹/蒸箱鸡蛋羹", "vegetable_dish/油醋爆蛋", "vegetable_dish/西红柿炒鸡蛋"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "vegetable_dish"}
+{"query": "来点全素的菜", "gold_ids": ["vegetable_dish/鸡蛋羹/蒸箱鸡蛋羹", "vegetable_dish/油醋爆蛋", "vegetable_dish/西红柿炒鸡蛋"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "vegetable_dish"}
+{"query": "想喝汤，暖胃的", "gold_ids": ["soup/奶油蘑菇汤", "soup/昂刺鱼豆腐汤/昂刺鱼豆腐汤", "soup/银耳莲子粥/银耳莲子粥"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "soup"}
+{"query": "来个汤，简单的", "gold_ids": ["soup/奶油蘑菇汤", "soup/昂刺鱼豆腐汤/昂刺鱼豆腐汤", "soup/银耳莲子粥/银耳莲子粥"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "soup"}
+{"query": "想煲个汤", "gold_ids": ["soup/奶油蘑菇汤", "soup/昂刺鱼豆腐汤/昂刺鱼豆腐汤", "soup/银耳莲子粥/银耳莲子粥"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "soup"}
+{"query": "想吃主食，面或者饭", "gold_ids": ["staple/韩式拌饭/韩式拌饭", "staple/可乐炒饭", "staple/炒馍"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "staple"}
+{"query": "来碗面", "gold_ids": ["staple/韩式拌饭/韩式拌饭", "staple/可乐炒饭", "staple/炒馍"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "staple"}
+{"query": "想吃米饭类的", "gold_ids": ["staple/韩式拌饭/韩式拌饭", "staple/可乐炒饭", "staple/炒馍"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "staple"}
+{"query": "想吃甜品", "gold_ids": ["dessert/反沙芋头/反沙芋头", "dessert/红柚蛋糕/红柚蛋糕", "dessert/芋泥雪媚娘/芋泥雪媚娘"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "dessert"}
+{"query": "来点甜点", "gold_ids": ["dessert/反沙芋头/反沙芋头", "dessert/红柚蛋糕/红柚蛋糕", "dessert/芋泥雪媚娘/芋泥雪媚娘"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "dessert"}
+{"query": "想做个蛋糕", "gold_ids": ["dessert/反沙芋头/反沙芋头", "dessert/红柚蛋糕/红柚蛋糕", "dessert/芋泥雪媚娘/芋泥雪媚娘"], "answerable": true, "difficulty": "hard", "kind": "abstract", "category": "dessert"}
+{"query": "韩式炸鸡怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "惠灵顿牛排怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "泰式冬阴功汤怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "日式亲子丼怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "法式洋葱汤怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "墨西哥卷饼怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "越南河粉怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "西班牙海鲜饭怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "印度飞饼怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "土耳其烤肉怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "意式千层面怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "美式汉堡怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "英式炸鱼薯条怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "韩式部队锅怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "日式寿喜烧怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "泰式青咖喱怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "新加坡叻沙怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "马来椰浆饭怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "俄式罗宋汤罐头怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "希腊沙拉怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "葡式蛋挞液怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "德式香肠怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "瑞士芝士锅怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "墨西哥塔可怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "夏威夷波奇饭怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "韩式辣炒年糕怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "日式茶碗蒸怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "法式焦糖布丁怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "土耳其软糖怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "荷兰松饼怎么做", "gold_ids": [], "answerable": false, "difficulty": "hard", "kind": "no_answer"}
+{"query": "蛏抱鸡蛋咋做", "gold_ids": ["aquatic/蛏抱蛋/蛏抱蛋"], "answerable": true, "difficulty": "hard", "kind": "paraphrase", "note": "原菜名：蛏抱蛋"}
+{"query": "燕麦蛋饼怎么整", "gold_ids": ["breakfast/燕麦鸡蛋饼"], "answerable": true, "difficulty": "hard", "kind": "paraphrase", "note": "原菜名：燕麦鸡蛋饼"}
+{"query": "山西炒番茄酱家常做法", "gold_ids": ["condiment/山西炒西红柿酱"], "answerable": true, "difficulty": "hard", "kind": "paraphrase", "note": "原菜名：山西炒西红柿酱"}
+{"query": "马铃薯炖排骨昨做", "gold_ids": ["meat_dish/土豆炖排骨/土豆炖排骨"], "answerable": true, "difficulty": "hard", "kind": "paraphrase", "note": "原菜名：土豆炖排骨"}
+{"query": "西红柿红酱怎么做来着", "gold_ids": ["meat_dish/番茄红酱"], "answerable": true, "difficulty": "hard", "kind": "paraphrase", "note": "原菜名：番茄红酱"}
+{"query": "柿子椒酿咋做", "gold_ids": ["meat_dish/青椒酿/青椒酿"], "answerable": true, "difficulty": "hard", "kind": "paraphrase", "note": "原菜名：青椒酿"}
+{"query": "豇豆焖面怎么整", "gold_ids": ["staple/豆角焖面/豆角焖面"], "answerable": true, "difficulty": "hard", "kind": "paraphrase", "note": "原菜名：豆角焖面"}
+{"query": "卷心菜炒鸡蛋粉丝家常做法", "gold_ids": ["vegetable_dish/包菜炒鸡蛋粉丝/包菜炒鸡蛋粉丝"], "answerable": true, "difficulty": "hard", "kind": "paraphrase", "note": "原菜名：包菜炒鸡蛋粉丝"}
+{"query": "干锅菜花昨做", "gold_ids": ["vegetable_dish/干锅花菜/干锅花菜"], "answerable": true, "difficulty": "hard", "kind": "paraphrase", "note": "原菜名：干锅花菜"}
+{"query": "炒小白菜怎么做来着", "gold_ids": ["vegetable_dish/炒青菜"], "answerable": true, "difficulty": "hard", "kind": "paraphrase", "note": "原菜名：炒青菜"}
+{"query": "太阳鸡蛋咋做", "gold_ids": ["breakfast/太阳蛋"], "answerable": true, "difficulty": "hard", "kind": "paraphrase", "note": "原菜名：太阳蛋"}
+{"query": "韩国麻药蛋怎么整", "gold_ids": ["breakfast/韩国麻药鸡蛋"], "answerable": true, "difficulty": "hard", "kind": "paraphrase", "note": "原菜名：韩国麻药鸡蛋"}
+{"query": "番茄牛腩家常做法", "gold_ids": ["meat_dish/西红柿牛腩/西红柿牛腩"], "answerable": true, "difficulty": "hard", "kind": "paraphrase", "note": "原菜名：西红柿牛腩"}
+{"query": "瘦肉马铃薯片昨做", "gold_ids": ["meat_dish/瘦肉土豆片/瘦肉土豆片"], "answerable": true, "difficulty": "hard", "kind": "paraphrase", "note": "原菜名：瘦肉土豆片"}
+{"query": "西红柿牛肉蛋花汤怎么做来着", "gold_ids": ["soup/番茄牛肉蛋花汤"], "answerable": true, "difficulty": "hard", "kind": "paraphrase", "note": "原菜名：番茄牛肉蛋花汤"}
+{"query": "虎皮柿子椒咋做", "gold_ids": ["vegetable_dish/虎皮青椒/虎皮青椒"], "answerable": true, "difficulty": "hard", "kind": "paraphrase", "note": "原菜名：虎皮青椒"}
+{"query": "黄焖鸡怎么做才不腥，焯水那一步和直接下锅比有什么区别，还有别的去腥办法吗", "gold_ids": ["meat_dish/黄焖鸡"], "answerable": true, "difficulty": "hard", "kind": "complex", "note": "复杂问句：多子问题/对比，考词级晚交互"}
+{"query": "宫保鸡丁怎么做才能不柴，和饭店那种口感差在哪，火候到底怎么控制", "gold_ids": ["meat_dish/宫保鸡丁/宫保鸡丁"], "answerable": true, "difficulty": "hard", "kind": "complex", "note": "复杂问句：多子问题/对比，考词级晚交互"}
+{"query": "麻婆豆腐的做法里豆腐要不要先焯水，焯了和不焯分别有什么影响，另外花椒什么时候下", "gold_ids": ["meat_dish/麻婆豆腐/麻婆豆腐"], "answerable": true, "difficulty": "hard", "kind": "complex", "note": "复杂问句：多子问题/对比，考词级晚交互"}
+{"query": "糖醋排骨怎么调汁才挂得住，先炸还是先炖哪个顺序更对，还有收汁火候怎么把握", "gold_ids": ["meat_dish/糖醋排骨/糖醋排骨"], "answerable": true, "difficulty": "hard", "kind": "complex", "note": "复杂问句：多子问题/对比，考词级晚交互"}
+{"query": "水煮肉片的肉片怎么处理才嫩，和直接下锅比差在哪，另外最后泼的油要多热", "gold_ids": ["meat_dish/水煮肉片"], "answerable": true, "difficulty": "hard", "kind": "complex", "note": "复杂问句：多子问题/对比，考词级晚交互"}
+{"query": "回锅肉怎么做才不腻，先煮后炒和直接炒哪个更香，还有肉片要切多厚", "gold_ids": ["meat_dish/回锅肉/回锅肉"], "answerable": true, "difficulty": "hard", "kind": "complex", "note": "复杂问句：多子问题/对比，考词级晚交互"}
+{"query": "可乐鸡翅怎么收汁不糊，大火和小火哪个更容易出亮色，另外要不要提前腌", "gold_ids": ["meat_dish/可乐鸡翅"], "answerable": true, "difficulty": "hard", "kind": "complex", "note": "复杂问句：多子问题/对比，考词级晚交互"}
+{"query": "清蒸鲈鱼到底蒸几分钟，大火和小火分别要多久，还有蒸完盘里的水要不要倒掉", "gold_ids": ["aquatic/清蒸鲈鱼/清蒸鲈鱼"], "answerable": true, "difficulty": "hard", "kind": "complex", "note": "复杂问句：多子问题/对比，考词级晚交互"}
+{"query": "小炒肉怎么炒才够香，先煸和直接下锅哪个更地道，另外下锅顺序有讲究吗", "gold_ids": ["meat_dish/小炒肉"], "answerable": true, "difficulty": "hard", "kind": "complex", "note": "复杂问句：多子问题/对比，考词级晚交互"}
+{"query": "酸辣土豆丝为什么老是粘锅，先焯水和直接炒哪个更脆，还有醋要什么时候放", "gold_ids": ["vegetable_dish/酸辣土豆丝"], "answerable": true, "difficulty": "hard", "kind": "complex", "note": "复杂问句：多子问题/对比，考词级晚交互"}
+{"query": "紫菜蛋花汤想做得清爽一点，蛋花怎么拉得又细又散，还有要不要勾芡", "gold_ids": ["soup/紫菜蛋花汤"], "answerable": true, "difficulty": "hard", "kind": "complex", "note": "复杂问句：多子问题/对比，考词级晚交互"}
+{"query": "葱油拌面的葱油怎么熬才香，小火慢熬和大火快炸哪个更对，另外面条选哪种", "gold_ids": ["staple/葱油拌面"], "answerable": true, "difficulty": "hard", "kind": "complex", "note": "复杂问句：多子问题/对比，考词级晚交互"}
+{"query": "有冰糖，但不要啤酒，能做什么", "gold_ids": ["aquatic/油焖大虾/油焖大虾", "aquatic/酱炖蟹", "breakfast/茶叶蛋", "drink/冬瓜茶", "meat_dish/台式卤肉饭/台式卤肉饭", "meat_dish/广式萝卜牛腩/广式萝卜牛腩", "meat_dish/枝竹羊腩煲/枝竹羊腩煲", "meat_dish/柱候牛腩/柱候牛腩"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "有料酒，但不要老抽，能做什么", "gold_ids": ["aquatic/微波葱姜黑鳕鱼", "aquatic/油焖大虾/油焖大虾", "aquatic/混合烤鱼/烤鱼", "aquatic/清蒸鲈鱼/清蒸鲈鱼", "aquatic/白灼虾/白灼虾", "aquatic/糖醋鲤鱼/糖醋鲤鱼", "aquatic/芥末黄油罗氏虾/芥末黄油罗氏虾", "aquatic/葱油桂鱼/葱油桂鱼"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "有五香粉，但不要料酒，能做什么", "gold_ids": ["condiment/油泼辣子/油泼辣子", "condiment/炸串酱料", "meat_dish/台式卤肉饭/台式卤肉饭", "meat_dish/梅菜扣肉/梅菜扣肉", "meat_dish/糖醋排骨/糖醋排骨", "staple/炒馍", "staple/蒸卤面", "vegetable_dish/陕北熬豆角"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "有猪肉，但不要番茄酱，能做什么", "gold_ids": ["meat_dish/冬瓜酿肉/冬瓜酿肉", "meat_dish/小酥肉", "meat_dish/田螺酿/田螺酿", "meat_dish/肉饼炖蛋", "meat_dish/蚂蚁上树", "meat_dish/青椒土豆炒肉/青椒土豆炒肉", "meat_dish/黄瓜炒肉", "staple/老友猪肉粉/老友猪肉粉"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "有土豆，但不要花椒，能做什么", "gold_ids": ["aquatic/肉蟹煲", "meat_dish/咖喱肥牛/咖喱肥牛", "meat_dish/新疆大盘鸡/新疆大盘鸡", "meat_dish/瘦肉土豆片/瘦肉土豆片", "meat_dish/青椒土豆炒肉/青椒土豆炒肉", "meat_dish/黄焖鸡", "staple/利提巧卡", "staple/日式咖喱饭/日式咖喱饭"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "有小米辣，但不要白糖，能做什么", "gold_ids": ["aquatic/葱油桂鱼/葱油桂鱼", "meat_dish/乡村啤酒鸭", "meat_dish/柱候牛腩/柱候牛腩", "meat_dish/黄瓜炒肉", "vegetable_dish/凉拌莴笋/凉拌莴笋", "vegetable_dish/小炒藕丁/小炒藕丁", "vegetable_dish/手撕包菜/手撕包菜", "vegetable_dish/榄菜肉末四季豆/榄菜肉末四季豆"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "有八角，但不要白糖，能做什么", "gold_ids": ["aquatic/小龙虾/小龙虾", "aquatic/混合烤鱼/烤鱼", "breakfast/茶叶蛋", "meat_dish/乡村啤酒鸭", "meat_dish/台式卤肉饭/台式卤肉饭", "meat_dish/啤酒鸭/啤酒鸭", "meat_dish/广式萝卜牛腩/广式萝卜牛腩", "meat_dish/杀猪菜"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "有盐量，但不要淀粉，能做什么", "gold_ids": ["meat_dish/冷吃兔", "meat_dish/辣椒炒肉", "meat_dish/黄瓜炒肉", "soup/生汆丸子汤", "vegetable_dish/茄子炖土豆", "vegetable_dish/葱煎豆腐"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "有小米椒，但不要酱油，能做什么", "gold_ids": ["condiment/油泼辣子/油泼辣子", "meat_dish/姜炒鸡/姜炒鸡", "meat_dish/小炒肉", "meat_dish/小米辣炒肉", "meat_dish/梅菜扣肉/梅菜扣肉", "meat_dish/酱排骨/酱排骨", "meat_dish/香辣鸡爪煲/香辣鸡爪煲", "vegetable_dish/素炒豆角"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "有冰糖，但不要洋葱，能做什么", "gold_ids": ["aquatic/油焖大虾/油焖大虾", "aquatic/酱炖蟹", "breakfast/茶叶蛋", "drink/冬瓜茶", "meat_dish/台式卤肉饭/台式卤肉饭", "meat_dish/啤酒鸭/啤酒鸭", "meat_dish/广式萝卜牛腩/广式萝卜牛腩", "meat_dish/柱候牛腩/柱候牛腩"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "有冰糖，但不要豆瓣酱，能做什么", "gold_ids": ["aquatic/油焖大虾/油焖大虾", "aquatic/肉蟹煲", "breakfast/茶叶蛋", "drink/冬瓜茶", "meat_dish/台式卤肉饭/台式卤肉饭", "meat_dish/广式萝卜牛腩/广式萝卜牛腩", "meat_dish/枝竹羊腩煲/枝竹羊腩煲", "meat_dish/柱候牛腩/柱候牛腩"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "有白糖，但不要生抽，能做什么", "gold_ids": ["aquatic/糖醋鲤鱼/糖醋鲤鱼", "aquatic/红烧鱼", "aquatic/红烧鲤鱼", "breakfast/韩国麻药鸡蛋", "condiment/草莓酱/草莓酱", "condiment/蔗糖糖浆/蔗糖糖浆", "dessert/反沙芋头/反沙芋头", "dessert/奥利奥冰淇淋/奥利奥冰淇淋"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "有胡萝卜，但不要米饭，能做什么", "gold_ids": ["dessert/胡萝卜甜糕", "meat_dish/咖喱肥牛/咖喱肥牛", "meat_dish/番茄红酱", "meat_dish/老式锅包肉/老式锅包肉", "soup/排骨山药玉米汤/排骨山药玉米汤", "soup/罗宋汤", "staple/扬州炒饭/扬州炒饭", "staple/日式咖喱饭/日式咖喱饭"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "有洋葱，但不要番茄酱，能做什么", "gold_ids": ["aquatic/咖喱炒蟹", "aquatic/干煎阿根廷红虾/干煎阿根廷红虾", "aquatic/混合烤鱼/烤鱼", "aquatic/白灼虾/白灼虾", "aquatic/蛏抱蛋/蛏抱蛋", "condiment/葱油", "meat_dish/卤菜/卤菜", "meat_dish/咖喱肥牛/咖喱肥牛"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "有料酒，但不要生抽，能做什么", "gold_ids": ["aquatic/微波葱姜黑鳕鱼", "aquatic/油焖大虾/油焖大虾", "aquatic/混合烤鱼/烤鱼", "aquatic/清蒸鲈鱼/清蒸鲈鱼", "aquatic/白灼虾/白灼虾", "aquatic/糖醋鲤鱼/糖醋鲤鱼", "aquatic/葱油桂鱼/葱油桂鱼", "aquatic/酱炖蟹"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "有小米椒，但不要老抽，能做什么", "gold_ids": ["aquatic/红烧鱼", "condiment/油泼辣子/油泼辣子", "meat_dish/小炒黄牛肉/小炒黄牛肉", "meat_dish/小米辣炒肉", "meat_dish/香辣鸡爪煲/香辣鸡爪煲", "vegetable_dish/烤茄子/烤茄子"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "有味精，但不要花椒，能做什么", "gold_ids": ["aquatic/红烧鱼", "meat_dish/回锅肉/回锅肉", "meat_dish/鱼香茄子/鱼香茄子", "soup/白萝卜丝清汤", "soup/金针菇汤", "staple/滕州菜煎饼", "vegetable_dish/炒土豆和胡萝卜蒸菜"], "answerable": true, "difficulty": "hard", "kind": "constraint", "note": "图通道约束样本：含 A 不含 B"}
+{"query": "微波炉怎么加热食物比较安全", "gold_ids": ["tips/learn/微波炉"], "answerable": true, "difficulty": "easy", "kind": "knowledge", "note": "T40 知识文档召回：用法/禁忌"}
+{"query": "微波炉加热鸡蛋为什么会爆炸", "gold_ids": ["tips/learn/微波炉"], "answerable": true, "difficulty": "medium", "kind": "knowledge", "note": "T40 知识文档召回：禁忌原因"}
+{"query": "空气炸锅怎么用，需要预热吗", "gold_ids": ["tips/learn/空气炸锅"], "answerable": true, "difficulty": "easy", "kind": "knowledge", "note": "T40 知识文档召回：设备用法"}
+{"query": "高压锅和电饭煲有什么区别，炖肉用哪个", "gold_ids": ["tips/learn/高压力锅"], "answerable": true, "difficulty": "medium", "kind": "knowledge", "note": "T40 知识文档召回：设备选择"}
+{"query": "炒菜的油温几成热怎么判断", "gold_ids": ["tips/advanced/油温判断技巧"], "answerable": true, "difficulty": "medium", "kind": "knowledge", "note": "T40 知识文档召回：经验判断"}
+{"query": "焯水是干什么的，绿叶菜要焯水吗", "gold_ids": ["tips/learn/学习焯水"], "answerable": true, "difficulty": "medium", "kind": "knowledge", "note": "T40 知识文档召回：烹饪原理"}
+{"query": "炒和煎有什么区别，热锅凉油是什么意思", "gold_ids": ["tips/learn/学习炒与煎"], "answerable": true, "difficulty": "medium", "kind": "knowledge", "note": "T40 知识文档召回：技法区别"}
+{"query": "腌制肉类的时候要注意什么", "gold_ids": ["tips/learn/学习腌"], "answerable": true, "difficulty": "easy", "kind": "knowledge", "note": "T40 知识文档召回：腌制要点"}

@@ -1,0 +1,46 @@
+{"query": "冷吃兔怎么做", "gold_ids": ["meat_dish/冷吃兔"], "answerable": true}
+{"query": "反沙芋头怎么做", "gold_ids": ["dessert/反沙芋头/反沙芋头"], "answerable": true}
+{"query": "黄油鸡怎么做", "gold_ids": ["meat_dish/黄油鸡"], "answerable": true}
+{"query": "香辣鸡爪煲怎么做", "gold_ids": ["meat_dish/香辣鸡爪煲/香辣鸡爪煲"], "answerable": true}
+{"query": "蒸箱鸡蛋羹怎么做", "gold_ids": ["vegetable_dish/鸡蛋羹/蒸箱鸡蛋羹"], "answerable": true}
+{"query": "苏格兰蛋怎么做", "gold_ids": ["breakfast/苏格兰蛋/苏格兰蛋"], "answerable": true}
+{"query": "水煮牛肉怎么做", "gold_ids": ["meat_dish/水煮牛肉/水煮牛肉"], "answerable": true}
+{"query": "韩式拌饭怎么做", "gold_ids": ["staple/韩式拌饭/韩式拌饭"], "answerable": true}
+{"query": "海边落日怎么做", "gold_ids": ["drink/海边落日/海边落日"], "answerable": true}
+{"query": "油醋爆蛋怎么做", "gold_ids": ["vegetable_dish/油醋爆蛋"], "answerable": true}
+{"query": "南派红烧肉怎么做", "gold_ids": ["meat_dish/红烧肉/南派红烧肉"], "answerable": true}
+{"query": "牛油火锅底料怎么做", "gold_ids": ["semi-finished/牛油火锅底料"], "answerable": true}
+{"query": "乡村啤酒鸭怎么做", "gold_ids": ["meat_dish/乡村啤酒鸭"], "answerable": true}
+{"query": "红柚蛋糕怎么做", "gold_ids": ["dessert/红柚蛋糕/红柚蛋糕"], "answerable": true}
+{"query": "豆豉鲮鱼油麦菜怎么做", "gold_ids": ["meat_dish/豆豉鲮鱼油麦菜/豆豉鲮鱼油麦菜"], "answerable": true}
+{"query": "温泉蛋怎么做", "gold_ids": ["breakfast/温泉蛋/温泉蛋"], "answerable": true}
+{"query": "可乐炒饭怎么做", "gold_ids": ["staple/可乐炒饭"], "answerable": true}
+{"query": "炸串酱料怎么做", "gold_ids": ["condiment/炸串酱料"], "answerable": true}
+{"query": "西红柿炒鸡蛋怎么做", "gold_ids": ["vegetable_dish/西红柿炒鸡蛋"], "answerable": true}
+{"query": "家常日本豆腐怎么做", "gold_ids": ["vegetable_dish/家常日本豆腐"], "answerable": true}
+{"query": "想吃有肉的硬菜，扎实一点的", "gold_ids": ["meat_dish/冷吃兔", "meat_dish/黄油鸡", "meat_dish/香辣鸡爪煲/香辣鸡爪煲"], "answerable": true, "category": "meat_dish"}
+{"query": "来点硬菜，管饱那种", "gold_ids": ["meat_dish/冷吃兔", "meat_dish/黄油鸡", "meat_dish/香辣鸡爪煲/香辣鸡爪煲"], "answerable": true, "category": "meat_dish"}
+{"query": "想吃肉，来点扎实的", "gold_ids": ["meat_dish/冷吃兔", "meat_dish/黄油鸡", "meat_dish/香辣鸡爪煲/香辣鸡爪煲"], "answerable": true, "category": "meat_dish"}
+{"query": "想吃点素的，清淡", "gold_ids": ["vegetable_dish/鸡蛋羹/蒸箱鸡蛋羹", "vegetable_dish/油醋爆蛋", "vegetable_dish/西红柿炒鸡蛋"], "answerable": true, "category": "vegetable_dish"}
+{"query": "来个素菜，清爽点的", "gold_ids": ["vegetable_dish/鸡蛋羹/蒸箱鸡蛋羹", "vegetable_dish/油醋爆蛋", "vegetable_dish/西红柿炒鸡蛋"], "answerable": true, "category": "vegetable_dish"}
+{"query": "不想吃肉，炒个青菜", "gold_ids": ["vegetable_dish/鸡蛋羹/蒸箱鸡蛋羹", "vegetable_dish/油醋爆蛋", "vegetable_dish/西红柿炒鸡蛋"], "answerable": true, "category": "vegetable_dish"}
+{"query": "韩式炸鸡怎么做", "gold_ids": [], "answerable": false}
+{"query": "惠灵顿牛排怎么做", "gold_ids": [], "answerable": false}
+{"query": "泰式冬阴功汤怎么做", "gold_ids": [], "answerable": false}
+{"query": "日式亲子丼怎么做", "gold_ids": [], "answerable": false}
+{"query": "法式洋葱汤怎么做", "gold_ids": [], "answerable": false}
+{"query": "墨西哥卷饼怎么做", "gold_ids": [], "answerable": false}
+{"query": "越南河粉怎么做", "gold_ids": [], "answerable": false}
+{"query": "西班牙海鲜饭怎么做", "gold_ids": [], "answerable": false}
+{"query": "印度飞饼怎么做", "gold_ids": [], "answerable": false}
+{"query": "土耳其烤肉怎么做", "gold_ids": [], "answerable": false}
+{"query": "意式千层面怎么做", "gold_ids": [], "answerable": false}
+{"query": "美式汉堡怎么做", "gold_ids": [], "answerable": false}
+{"query": "英式炸鱼薯条怎么做", "gold_ids": [], "answerable": false}
+{"query": "韩式部队锅怎么做", "gold_ids": [], "answerable": false}
+{"query": "日式寿喜烧怎么做", "gold_ids": [], "answerable": false}
+{"query": "泰式青咖喱怎么做", "gold_ids": [], "answerable": false}
+{"query": "新加坡叻沙怎么做", "gold_ids": [], "answerable": false}
+{"query": "马来椰浆饭怎么做", "gold_ids": [], "answerable": false}
+{"query": "俄式罗宋汤罐头怎么做", "gold_ids": [], "answerable": false}
+{"query": "希腊沙拉怎么做", "gold_ids": [], "answerable": false}

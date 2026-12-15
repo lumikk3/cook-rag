@@ -1,0 +1,528 @@
+/* 侧栏视觉：整体收窄层级，用留白和一条分隔线分区，不再给每个入口套卡片。
+   全部规则都挂在 .sidebar 下，只覆盖侧栏，不影响其他页面复用同名类。
+   字号基线：正文 13.5px / 次级 11.5px / 元信息 10.5px（2026-12 整体上调 1px）。 */
+
+.app .sidebar {
+  gap: 10px;
+  padding: 16px 12px 12px;
+  background: transparent;
+}
+
+/* ---------- 品牌 ---------- */
+.sidebar .brand {
+  gap: 9px;
+  padding: 0 2px;
+}
+
+.sidebar .brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  border-color: #eedccd;
+  background: linear-gradient(155deg, #fdf1e7, #f7e3d5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.sidebar .brand-text {
+  gap: 2px;
+}
+
+.sidebar .brand-text strong {
+  font-size: 19px;
+  letter-spacing: 0.03em;
+}
+
+.sidebar .brand-text span {
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: #a2917f;
+}
+
+/* ---------- 新对话 ---------- */
+.sidebar .new-chat-btn {
+  height: 38px;
+  padding: 0 12px;
+  gap: 7px;
+  border-radius: 10px;
+  border: 1px solid #ecd6c6;
+  background: linear-gradient(180deg, #fdf4ec, #f8e8dc);
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: 0 1px 2px rgba(120, 70, 40, 0.05);
+}
+
+.sidebar .new-chat-btn:hover {
+  border-color: #ddb9a2;
+  background: linear-gradient(180deg, #fdf6f0, #f4dfd0);
+}
+
+.sidebar .new-chat-btn svg {
+  color: var(--accent);
+}
+
+/* ---------- 分区标题 ---------- */
+.sidebar .side-head {
+  padding: 0 4px 2px;
+}
+
+.sidebar .side-label {
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: #a2917f;
+}
+
+.sidebar .side-count {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #b3a08d;
+}
+
+/* ---------- 历史会话 ---------- */
+.sidebar .history-section {
+  gap: 4px;
+  min-height: 96px;
+}
+
+.sidebar .history-list {
+  gap: 0;
+  padding-right: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: #d9c7b1 transparent;
+}
+
+.sidebar .history-list::-webkit-scrollbar,
+.sidebar .dish-results::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar .history-list::-webkit-scrollbar-thumb,
+.sidebar .dish-results::-webkit-scrollbar-thumb {
+  background: #dbc9b4;
+  border-radius: 999px;
+}
+
+.sidebar .history-list::-webkit-scrollbar-thumb:hover,
+.sidebar .dish-results::-webkit-scrollbar-thumb:hover {
+  background: #cbb49b;
+}
+
+.sidebar .history-list::-webkit-scrollbar-track,
+.sidebar .dish-results::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar .history-group-label {
+  padding: 10px 8px 3px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: #b3a08d;
+}
+
+.sidebar .history-group:first-child .history-group-label {
+  padding-top: 2px;
+}
+
+.sidebar .history-item {
+  border-radius: 8px;
+  margin-bottom: 1px;
+}
+
+.sidebar .history-item:hover {
+  background: #efe4d5;
+}
+
+.sidebar .history-item.active {
+  background: #f5e6d8;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.sidebar .history-main {
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  align-items: center;
+}
+
+.sidebar .history-icon {
+  width: 14px;
+  height: 14px;
+  opacity: 0.75;
+}
+
+.sidebar .history-text {
+  gap: 0;
+}
+
+.sidebar .history-title {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.sidebar .history-item:hover .history-title {
+  color: var(--ink);
+}
+
+.sidebar .history-item.active .history-title {
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+
+/* 会话 id 只在悬停时露出来，平时让每一行保持单行干净 */
+.sidebar .history-no {
+  display: none;
+}
+
+.sidebar .gen-dot {
+  width: 13px;
+  height: 13px;
+  border-width: 1.5px;
+  border-color: #e6c6b4;
+  border-top-color: var(--accent);
+}
+
+.sidebar .history-del {
+  width: 24px;
+  margin: 3px 2px;
+  border-radius: 6px;
+  color: #b3a08d;
+}
+
+/* ---------- 底部：功能入口 + 两个折叠区 ---------- */
+.sidebar .side-bottom {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 62vh;
+  gap: 1px;
+  padding: 8px 2px 2px 0;
+  border-top: 1px solid var(--line);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #d9c7b1 transparent;
+}
+
+.sidebar .side-bottom::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar .side-bottom::-webkit-scrollbar-thumb {
+  background: #dbc9b4;
+  border-radius: 999px;
+}
+
+.sidebar .side-bottom::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar .side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* trace.css 给的是「卡片」形态，这里在侧栏内改成安静的列表行 */
+.sidebar .trace-nav-btn {
+  height: 34px;
+  padding: 0 8px;
+  gap: 9px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.sidebar .trace-nav-btn:hover {
+  background: #efe4d5;
+  color: var(--ink);
+}
+
+.sidebar .trace-nav-btn svg {
+  color: #b09a86;
+  transition: color 0.15s ease;
+}
+
+.sidebar .trace-nav-btn:hover svg {
+  color: var(--accent);
+}
+
+/* 「今天吃什么」入口：唯一带一点色彩的导航行，用一只小骰子当记号 */
+.sidebar .trace-nav-btn.play-entry {
+  color: var(--accent-ink);
+  background: linear-gradient(90deg, #fdf0e4, rgba(253, 240, 228, 0));
+}
+
+.sidebar .trace-nav-btn.play-entry:hover {
+  background: linear-gradient(90deg, #fbe4d2, rgba(251, 228, 210, 0.35));
+}
+
+.sidebar .trace-nav-btn.play-entry svg {
+  color: var(--accent);
+}
+
+.sidebar .trace-nav-btn.play-entry .nav-new {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  color: #fff;
+  background: var(--accent);
+}
+
+.sidebar .fold-head {
+  height: 32px;
+  padding: 0 8px;
+  gap: 7px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.sidebar .fold-head:hover {
+  background: #efe4d5;
+  color: var(--ink);
+}
+
+.sidebar .fold-head > span:not(.status-dot) {
+  flex: 1;
+  min-width: 0;
+}
+
+.sidebar .fold-head em {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #b3a08d;
+}
+
+.sidebar .fold-head em.all-ok {
+  color: var(--green);
+}
+
+.sidebar .fold-head svg {
+  opacity: 0.7;
+  color: #a2917f;
+}
+
+.sidebar .fold-head:hover svg {
+  opacity: 0.9;
+}
+
+.sidebar .status-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c9b8a5;
+}
+
+.sidebar .status-dot.ok {
+  background: var(--green);
+  box-shadow: 0 0 0 3px rgba(76, 107, 60, 0.12);
+}
+
+.sidebar .status-dot.bad {
+  background: var(--red);
+  box-shadow: 0 0 0 3px rgba(163, 32, 26, 0.1);
+}
+
+.sidebar .fold-block.open > .fold-head {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* 折叠区展开后左侧一条细线，视觉上把内容挂在标题下面 */
+.sidebar .fold-body {
+  gap: 6px;
+  margin: 2px 0 6px 11px;
+  padding: 4px 0 2px 9px;
+  border-left: 1px solid #e9dbc9;
+}
+
+.sidebar .fold-entry {
+  height: 28px;
+  margin: 0 0 2px 11px;
+  padding: 0 6px 0 9px;
+  border: 0;
+  border-left: 1px solid transparent;
+  border-radius: 0 6px 6px 0;
+  background: none;
+  color: #a58b76;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+}
+
+.sidebar .fold-entry:hover {
+  background: #efe4d5;
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.sidebar .fold-entry span {
+  color: var(--accent);
+  opacity: 0.8;
+  transition: transform 0.16s ease;
+}
+
+.sidebar .fold-entry:hover span {
+  transform: translateX(2px);
+}
+
+/* ---------- 搜索与结果 ---------- */
+.sidebar .search-box {
+  height: 34px;
+  padding: 0 9px;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fffdf9;
+}
+
+.sidebar .search-box svg {
+  opacity: 0.6;
+}
+
+.sidebar .search-box input {
+  font-size: 14px;
+}
+
+.sidebar .dish-results {
+  gap: 0;
+  max-height: 210px;
+  scrollbar-width: thin;
+  scrollbar-color: #d9c7b1 transparent;
+}
+
+.sidebar .dish-results button {
+  padding: 6px 8px;
+  gap: 8px;
+  border-radius: 6px;
+  align-items: center;
+}
+
+.sidebar .dish-results button:hover {
+  background: #f2e8db;
+}
+
+.sidebar .dish-name {
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.sidebar .dish-results button:hover .dish-name {
+  color: var(--ink);
+}
+
+.sidebar .dish-cat {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: #bda994;
+  text-transform: lowercase;
+}
+
+.sidebar .dish-empty {
+  padding: 6px 8px;
+  font-size: 13px;
+  color: #b3a08d;
+}
+
+/* ---------- 服务状态 ---------- */
+.sidebar .probe-list {
+  gap: 3px;
+}
+
+.sidebar .probe-list li {
+  font-size: 13px;
+  gap: 6px;
+  color: var(--ink-2);
+}
+
+.sidebar .probe-list i {
+  width: 5px;
+  height: 5px;
+}
+
+.sidebar .probe-list li em {
+  font-size: 10.5px;
+  color: #b3a08d;
+}
+
+.sidebar .embed-line {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: #b3a08d;
+}
+
+.sidebar .tag {
+  font-size: 10.5px;
+  padding: 0 4px;
+}
+
+/* ---------- 底部用户条（登录后显示） ---------- */
+.sidebar .side-user {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 6px;
+  padding: 8px 8px 8px 9px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 10px 10px;
+  background: transparent;
+}
+
+.sidebar .side-user .avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(150deg, #c86a3c, #b4431f);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.sidebar .side-user .u-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.sidebar .side-user .u-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar .side-user .u-sub {
+  font-size: 10.5px;
+  color: #a2917f;
+}
+
+.sidebar .side-user .u-out {
+  flex: none;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fffdf9;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.sidebar .side-user .u-out:hover {
+  border-color: #ddb9a2;
+  color: var(--accent-ink);
+  background: #fdf4ec;
+}

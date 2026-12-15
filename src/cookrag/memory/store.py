@@ -1,0 +1,75 @@
+"""会话记忆存储（规格书 T9）：Redis 优先，不可用时降级为进程内字典并记录 degraded。"""
+from __future__ import annotations
+
+import json
+import time
+from collections import defaultdict, deque
+
+from ..common.logging import get_logger
+from ..settings import get_settings
+
+log = get_logger("memory")
+
+
+class SessionStore:
+    def __init__(self, redis_url: str | None = None) -> None:
+        self._url = redis_url or get_settings().redis_url
+        self._local: dict[str, deque] = defaultdict(lambda: deque(maxlen=50))
+        self._degraded = False
+        self._redis = None
+
+    async def _client(self):
+        if self._degraded:
+            return None
+        if self._redis is not None:
+            return self._redis
+        try:
+            from redis.asyncio import Redis
+            self._redis = Redis.from_url(self._url)
+            await self._redis.ping()
+            return self._redis
+        except Exception as exc:  # noqa: BLE001
+            log.warning("session_store_redis_unavailable_degraded", error=str(exc))
+            self._degraded = True
+            self._redis = None
+            return None
+
+    async def append(self, session_id: str, role: str, content: str,
+                     meta: dict | None = None) -> None:
+        msg = {"role": role, "content": content, "ts": time.time(), "meta": meta or {}}
+        r = await self._client()
+        if r is None:
+            self._local[session_id].append(msg)
+            return
+        await r.rpush(f"session:{session_id}", json.dumps(msg, ensure_ascii=False))
+        await r.ltrim(f"session:{session_id}", -50, -1)
+
+    async def get(self, session_id: str, limit: int = 20) -> list[dict]:
+        r = await self._client()
+        if r is None:
+            return list(self._local[session_id])[-limit:]
+        raw = await r.lrange(f"session:{session_id}", -limit, -1)
+        out = []
+        for b in raw:
+            try:
+                out.append(json.loads(b))
+            except json.JSONDecodeError:
+                continue
+        return out
+
+    async def clear(self, session_id: str) -> None:
+        r = await self._client()
+        if r is None:
+            self._local[session_id].clear()
+            return
+        await r.delete(f"session:{session_id}")
+
+
+_STORE: SessionStore | None = None
+
+
+def get_session_store() -> SessionStore:
+    global _STORE
+    if _STORE is None:
+        _STORE = SessionStore()
+    return _STORE

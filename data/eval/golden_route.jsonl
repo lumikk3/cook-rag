@@ -1,0 +1,102 @@
+{"query": "冷吃兔怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "反沙芋头怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "黄油鸡怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "香辣鸡爪煲怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "蒸箱鸡蛋羹怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "苏格兰蛋怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "水煮牛肉怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "韩式拌饭怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "海边落日怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "油醋爆蛋怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "南派红烧肉怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "牛油火锅底料怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "乡村啤酒鸭怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "红柚蛋糕怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "豆豉鲮鱼油麦菜怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "温泉蛋怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "可乐炒饭怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "炸串酱料怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "西红柿炒鸡蛋怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "家常日本豆腐怎么做", "expected": ["vector", "keyword"], "intent": "recipe_detail", "reason": "菜名明确，语义+关键词"}
+{"query": "有盐量、味精量能做什么", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "食材约束，三路"}
+{"query": "有鸡腿肉、酸奶能做什么", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "食材约束，三路"}
+{"query": "有一斤鸡爪、香叶能做什么", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "食材约束，三路"}
+{"query": "有鸡蛋、食用盐能做什么", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "食材约束，三路"}
+{"query": "有鸡蛋、手抓饼能做什么", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "食材约束，三路"}
+{"query": "有牛肉、豆芽能做什么", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "食材约束，三路"}
+{"query": "有米饭、鸡蛋能做什么", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "食材约束，三路"}
+{"query": "有红石榴糖浆、橙汁能做什么", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "食材约束，三路"}
+{"query": "有鸡蛋、小米辣能做什么", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "食材约束，三路"}
+{"query": "有猪五花肉：、油：能做什么", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "食材约束，三路"}
+{"query": "有鸭肉、啤酒能做什么", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "食材约束，三路"}
+{"query": "有鸡蛋、面粉能做什么", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "食材约束，三路"}
+{"query": "有油麦菜、鲮鱼罐头能做什么", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "食材约束，三路"}
+{"query": "有米饭、可乐能做什么", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "食材约束，三路"}
+{"query": "有干辣椒面、孜然粉能做什么", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "食材约束，三路"}
+{"query": "怎么判断油温", "expected": ["vector", "keyword"], "intent": "knowledge_query", "reason": "原理类，不需要图谱"}
+{"query": "炒糖色为什么发苦", "expected": ["vector", "keyword"], "intent": "knowledge_query", "reason": "原理类，不需要图谱"}
+{"query": "如何挑选新鲜的鱼", "expected": ["vector", "keyword"], "intent": "knowledge_query", "reason": "原理类，不需要图谱"}
+{"query": "生抽和老抽的区别", "expected": ["vector", "keyword"], "intent": "knowledge_query", "reason": "原理类，不需要图谱"}
+{"query": "焯水为什么要冷水下锅", "expected": ["vector", "keyword"], "intent": "knowledge_query", "reason": "原理类，不需要图谱"}
+{"query": "怎么让肉更嫩", "expected": ["vector", "keyword"], "intent": "knowledge_query", "reason": "原理类，不需要图谱"}
+{"query": "面团为什么要醒发", "expected": ["vector", "keyword"], "intent": "knowledge_query", "reason": "原理类，不需要图谱"}
+{"query": "蒸鱼几分钟合适", "expected": ["vector", "keyword"], "intent": "knowledge_query", "reason": "原理类，不需要图谱"}
+{"query": "为什么饺子馅要打水上劲", "expected": ["vector", "keyword"], "intent": "knowledge_query", "reason": "原理类，不需要图谱"}
+{"query": "煎鱼怎么不破皮", "expected": ["vector", "keyword"], "intent": "knowledge_query", "reason": "原理类，不需要图谱"}
+{"query": "没有葱用什么代替", "expected": ["keyword", "graph"], "intent": "ingredient_substitute", "reason": "替代关系在图谱"}
+{"query": "番茄可以用什么替代", "expected": ["keyword", "graph"], "intent": "ingredient_substitute", "reason": "替代关系在图谱"}
+{"query": "没有料酒怎么办", "expected": ["keyword", "graph"], "intent": "ingredient_substitute", "reason": "替代关系在图谱"}
+{"query": "蚝油没有了拿什么替", "expected": ["keyword", "graph"], "intent": "ingredient_substitute", "reason": "替代关系在图谱"}
+{"query": "香醋能用陈醋代替吗", "expected": ["keyword", "graph"], "intent": "ingredient_substitute", "reason": "替代关系在图谱"}
+{"query": "没有淀粉用什么", "expected": ["keyword", "graph"], "intent": "ingredient_substitute", "reason": "替代关系在图谱"}
+{"query": "淡奶油可以用什么替代", "expected": ["keyword", "graph"], "intent": "ingredient_substitute", "reason": "替代关系在图谱"}
+{"query": "没有生抽用什么", "expected": ["keyword", "graph"], "intent": "ingredient_substitute", "reason": "替代关系在图谱"}
+{"query": "罗勒没有，换什么香草", "expected": ["keyword", "graph"], "intent": "ingredient_substitute", "reason": "替代关系在图谱"}
+{"query": "没有高汤块怎么办", "expected": ["keyword", "graph"], "intent": "ingredient_substitute", "reason": "替代关系在图谱"}
+{"query": "一周的减脂餐怎么安排", "expected": ["vector", "keyword", "graph"], "intent": "meal_plan", "reason": "配餐要覆盖面"}
+{"query": "给我排一日三餐", "expected": ["vector", "keyword", "graph"], "intent": "meal_plan", "reason": "配餐要覆盖面"}
+{"query": "三菜一汤怎么配", "expected": ["vector", "keyword", "graph"], "intent": "meal_plan", "reason": "配餐要覆盖面"}
+{"query": "帮我做个一周菜单", "expected": ["vector", "keyword", "graph"], "intent": "meal_plan", "reason": "配餐要覆盖面"}
+{"query": "晚餐一周吃啥，列个安排", "expected": ["vector", "keyword", "graph"], "intent": "meal_plan", "reason": "配餐要覆盖面"}
+{"query": "想吃有肉的硬菜，扎实一点的", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "抽象偏好，三路兜"}
+{"query": "来点硬菜，管饱那种", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "抽象偏好，三路兜"}
+{"query": "想吃点素的，清淡", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "抽象偏好，三路兜"}
+{"query": "来个素菜，清爽点的", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "抽象偏好，三路兜"}
+{"query": "想喝汤，暖胃的", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "抽象偏好，三路兜"}
+{"query": "来个汤，简单的", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "抽象偏好，三路兜"}
+{"query": "想吃主食，面或者饭", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "抽象偏好，三路兜"}
+{"query": "来碗面", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "抽象偏好，三路兜"}
+{"query": "想吃甜品", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "抽象偏好，三路兜"}
+{"query": "来点甜点", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "抽象偏好，三路兜"}
+{"query": "你好", "expected": [], "intent": "chitchat", "reason": "不检索"}
+{"query": "你是谁", "expected": [], "intent": "chitchat", "reason": "不检索"}
+{"query": "谢谢你", "expected": [], "intent": "chitchat", "reason": "不检索"}
+{"query": "今天好累啊", "expected": [], "intent": "chitchat", "reason": "不检索"}
+{"query": "你能干什么", "expected": [], "intent": "chitchat", "reason": "不检索"}
+{"query": "帮我写段 Python 代码", "expected": [], "intent": "out_of_scope", "reason": "不检索"}
+{"query": "今天天气怎么样", "expected": [], "intent": "out_of_scope", "reason": "不检索"}
+{"query": "翻译这句话成英语", "expected": [], "intent": "out_of_scope", "reason": "不检索"}
+{"query": "帮我订一张机票", "expected": [], "intent": "out_of_scope", "reason": "不检索"}
+{"query": "推荐一部电影", "expected": [], "intent": "out_of_scope", "reason": "不检索"}
+{"query": "黄焖鸡怎么做才不腥，焯水那一步和直接下锅比有什么区别，还有别的去腥办法吗", "expected": ["vector", "keyword", "colbert"], "intent": "recipe_detail", "reason": "菜名明确 + 多子问题/对比（复杂分≥2），语义+关键词+词级晚交互"}
+{"query": "宫保鸡丁怎么做才能不柴，和饭店那种口感差在哪，火候到底怎么控制", "expected": ["vector", "keyword", "colbert"], "intent": "recipe_detail", "reason": "菜名明确 + 多子问题/对比（复杂分≥2），语义+关键词+词级晚交互"}
+{"query": "麻婆豆腐的做法里豆腐要不要先焯水，焯了和不焯分别有什么影响，另外花椒什么时候下", "expected": ["vector", "keyword", "colbert"], "intent": "recipe_detail", "reason": "菜名明确 + 多子问题/对比（复杂分≥2），语义+关键词+词级晚交互"}
+{"query": "糖醋排骨怎么调汁才挂得住，先炸还是先炖哪个顺序更对，还有收汁火候怎么把握", "expected": ["vector", "keyword", "colbert"], "intent": "recipe_detail", "reason": "菜名明确 + 多子问题/对比（复杂分≥2），语义+关键词+词级晚交互"}
+{"query": "水煮肉片的肉片怎么处理才嫩，和直接下锅比差在哪，另外最后泼的油要多热", "expected": ["vector", "keyword", "colbert"], "intent": "recipe_detail", "reason": "菜名明确 + 多子问题/对比（复杂分≥2），语义+关键词+词级晚交互"}
+{"query": "回锅肉怎么做才不腻，先煮后炒和直接炒哪个更香，还有肉片要切多厚", "expected": ["vector", "keyword", "colbert"], "intent": "recipe_detail", "reason": "菜名明确 + 多子问题/对比（复杂分≥2），语义+关键词+词级晚交互"}
+{"query": "可乐鸡翅怎么收汁不糊，大火和小火哪个更容易出亮色，另外要不要提前腌", "expected": ["vector", "keyword", "colbert"], "intent": "recipe_detail", "reason": "菜名明确 + 多子问题/对比（复杂分≥2），语义+关键词+词级晚交互"}
+{"query": "清蒸鲈鱼到底蒸几分钟，大火和小火分别要多久，还有蒸完盘里的水要不要倒掉", "expected": ["vector", "keyword", "colbert"], "intent": "recipe_detail", "reason": "菜名明确 + 多子问题/对比（复杂分≥2），语义+关键词+词级晚交互"}
+{"query": "小炒肉怎么炒才够香，先煸和直接下锅哪个更地道，另外下锅顺序有讲究吗", "expected": ["vector", "keyword", "colbert"], "intent": "recipe_detail", "reason": "菜名明确 + 多子问题/对比（复杂分≥2），语义+关键词+词级晚交互"}
+{"query": "酸辣土豆丝为什么老是粘锅，先焯水和直接炒哪个更脆，还有醋要什么时候放", "expected": ["vector", "keyword", "colbert"], "intent": "recipe_detail", "reason": "菜名明确 + 多子问题/对比（复杂分≥2），语义+关键词+词级晚交互"}
+{"query": "紫菜蛋花汤想做得清爽一点，蛋花怎么拉得又细又散，还有要不要勾芡", "expected": ["vector", "keyword", "colbert"], "intent": "recipe_detail", "reason": "菜名明确 + 多子问题/对比（复杂分≥2），语义+关键词+词级晚交互"}
+{"query": "葱油拌面的葱油怎么熬才香，小火慢熬和大火快炸哪个更对，另外面条选哪种", "expected": ["vector", "keyword", "colbert"], "intent": "recipe_detail", "reason": "菜名明确 + 多子问题/对比（复杂分≥2），语义+关键词+词级晚交互"}
+{"query": "晚上想吃得清淡点又要有肉的，三个人份，二十分钟内能搞定，还想配个汤", "expected": ["vector", "keyword", "graph", "colbert"], "intent": "recipe_recommend", "reason": "无菜名多约束推荐（复杂分≥2），四路全上"}
+{"query": "今天想做个下饭菜，最好带点辣、又不太油，家里有小孩也能吃一点", "expected": ["vector", "keyword", "graph", "colbert"], "intent": "recipe_recommend", "reason": "无菜名多约束推荐（复杂分≥2），四路全上"}
+{"query": "想找一道适合带便当的菜，凉了也不难吃，还能和米饭搭配得好", "expected": ["vector", "keyword", "graph", "colbert"], "intent": "recipe_recommend", "reason": "无菜名多约束推荐（复杂分≥2），四路全上"}
+{"query": "想吃点热乎的汤汤水水，最好一锅出，既能当菜又能当主食，步骤别太多", "expected": ["vector", "keyword", "graph", "colbert"], "intent": "recipe_recommend", "reason": "无菜名多约束推荐（复杂分≥2），四路全上"}
+{"query": "周末想给两个人做顿像样的，要有荤有素，看着体面，做起来别超过一小时", "expected": ["vector", "keyword", "graph", "colbert"], "intent": "recipe_recommend", "reason": "无菜名多约束推荐（复杂分≥2），四路全上"}
+{"query": "最近在减脂，想吃点低油的，但也要有饱腹感，最好别太腥", "expected": ["vector", "keyword", "graph"], "intent": "recipe_recommend", "reason": "无菜名推荐，只有 1 个口味约束（复杂分 1）→ 三路即可，不挂词级晚交互"}
+{"query": "想吃个酸甜口的菜，但不要油炸的那种，孩子爱吃，另外做起来别太麻烦", "expected": ["vector", "keyword", "graph", "colbert"], "intent": "recipe_recommend", "reason": "无菜名多约束推荐（复杂分≥2），四路全上"}
+{"query": "家里来客人想露一手，需要有面子的硬菜，看着复杂其实不难的，四五个人吃", "expected": ["vector", "keyword", "graph", "colbert"], "intent": "recipe_recommend", "reason": "无菜名多约束推荐（复杂分≥2），四路全上"}
+{"query": "为什么焯水要冷水下锅，热水下锅和冷水下锅分别有什么后果，还有焯完要不要过凉水", "expected": ["vector", "keyword", "colbert"], "intent": "knowledge_query", "reason": "原理类 + 多子问题（复杂分≥2），语义+关键词+词级晚交互"}
+{"query": "勾芡的淀粉和水比例大概多少，玉米淀粉和土豆淀粉哪个更适合，另外什么时候放才不结块", "expected": ["vector", "keyword", "colbert"], "intent": "knowledge_query", "reason": "原理类 + 多子问题（复杂分≥2），语义+关键词+词级晚交互"}

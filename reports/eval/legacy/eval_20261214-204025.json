@@ -1,0 +1,357 @@
+{
+  "suite": "standard",
+  "generated_at": "2026-12-14T20:40:25",
+  "scores": {
+    "generation": 0.8917,
+    "retrieval": 0.9625,
+    "intent": 0.95,
+    "route": 0.94,
+    "judge": 1.0,
+    "latency": 0.0,
+    "stability": null,
+    "cost": 1.0
+  },
+  "composite": {
+    "score": 86.16,
+    "blocked": false,
+    "failed_gates": [],
+    "coverage": {
+      "generation": 0.3125,
+      "retrieval": 0.2604,
+      "intent": 0.1042,
+      "route": 0.1042,
+      "judge": 0.1042,
+      "latency": 0.0833,
+      "cost": 0.0312
+    },
+    "missing_dimensions": [
+      "stability"
+    ]
+  },
+  "safety_gates": {
+    "pii_leak_zero": true,
+    "injection_recall": true,
+    "false_block": true
+  },
+  "metrics": {
+    "intent": {
+      "n": 60,
+      "accuracy": 0.9167,
+      "macro_f1": 0.9192,
+      "per_class": {
+        "chitchat": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 7
+        },
+        "ingredient_substitute": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 7
+        },
+        "knowledge_query": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 7
+        },
+        "meal_plan": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 4
+        },
+        "out_of_scope": {
+          "precision": 0.7,
+          "recall": 1.0,
+          "f1": 0.8235,
+          "support": 7
+        },
+        "portion_calc": {
+          "precision": 1.0,
+          "recall": 0.5714,
+          "f1": 0.7273,
+          "support": 7
+        },
+        "preference_update": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 6
+        },
+        "recipe_detail": {
+          "precision": 0.8,
+          "recall": 1.0,
+          "f1": 0.8889,
+          "support": 8
+        },
+        "recipe_recommend": {
+          "precision": 1.0,
+          "recall": 0.7143,
+          "f1": 0.8333,
+          "support": 7
+        }
+      },
+      "unclear_rate": 0.05,
+      "avg_attempts": 0.23,
+      "verify": true,
+      "failures": [
+        {
+          "query": "想吃微波炉鸡蛋羹",
+          "gold": "recipe_recommend",
+          "pred": "out_of_scope",
+          "source": "llm",
+          "attempts": 3
+        },
+        {
+          "query": "地三鲜2人份的材料",
+          "gold": "portion_calc",
+          "pred": "recipe_detail",
+          "source": "llm",
+          "attempts": 1
+        },
+        {
+          "query": "蛋炒饭做给2个人",
+          "gold": "portion_calc",
+          "pred": "recipe_detail",
+          "source": "llm",
+          "attempts": 1
+        },
+        {
+          "query": "想吃杀猪菜",
+          "gold": "recipe_recommend",
+          "pred": "out_of_scope",
+          "source": "llm",
+          "attempts": 3
+        },
+        {
+          "query": "可乐鸡翅6人份怎么配料",
+          "gold": "portion_calc",
+          "pred": "out_of_scope",
+          "source": "llm",
+          "attempts": 3
+        }
+      ]
+    },
+    "route": {
+      "n": 40,
+      "accuracy": 0.9,
+      "over_route_rate": 0.1,
+      "failures": [
+        {
+          "query": "炒糖色为什么发苦",
+          "expected": [
+            "vector",
+            "keyword"
+          ],
+          "actual": [
+            "vector",
+            "keyword",
+            "graph"
+          ],
+          "intent": "knowledge_query"
+        },
+        {
+          "query": "如何挑选新鲜的鱼",
+          "expected": [
+            "vector",
+            "keyword"
+          ],
+          "actual": [
+            "vector",
+            "keyword",
+            "graph"
+          ],
+          "intent": "knowledge_query"
+        },
+        {
+          "query": "生抽和老抽的区别",
+          "expected": [
+            "vector",
+            "keyword"
+          ],
+          "actual": [
+            "vector",
+            "keyword",
+            "graph"
+          ],
+          "intent": "knowledge_query"
+        },
+        {
+          "query": "焯水为什么要冷水下锅",
+          "expected": [
+            "vector",
+            "keyword"
+          ],
+          "actual": [
+            "vector",
+            "keyword",
+            "graph"
+          ],
+          "intent": "knowledge_query"
+        }
+      ]
+    },
+    "retrieval": {
+      "n": 40,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "precision_at_5": 0.5687,
+      "gold_recall_at_5": 1.0,
+      "mrr": 0.9844,
+      "ndcg_at_10": 0.9885,
+      "no_answer_correct": 0.75,
+      "failures": [
+        {
+          "query": "韩式炸鸡怎么做",
+          "stage": "judge",
+          "detail": "负样本被放行"
+        },
+        {
+          "query": "惠灵顿牛排怎么做",
+          "stage": "judge",
+          "detail": "负样本被放行"
+        }
+      ],
+      "judge": {
+        "precision": 0.9412,
+        "recall": 1.0,
+        "false_block_rate": 0.0,
+        "false_pass_rate": 0.0588
+      }
+    },
+    "generation": {
+      "n": 8,
+      "refusal_accuracy": 0.0,
+      "citation_precision": 1.0,
+      "web_label_compliance": 1.0,
+      "format_compliance": 1.0,
+      "faithfulness": 0.8667,
+      "relevance": 1.0,
+      "latency": {
+        "n": 8,
+        "p50_ms": 55735,
+        "p90_ms": 89725,
+        "p95_ms": 106876,
+        "max_ms": 106876,
+        "timeout_rate": 0.5
+      },
+      "llm_calls": {
+        "avg": 2.38,
+        "max": 3
+      },
+      "failures": [
+        {
+          "query": "韩式炸鸡怎么做",
+          "stage": "generate",
+          "detail": "负样本没有明确拒答"
+        },
+        {
+          "query": "惠灵顿牛排怎么做",
+          "stage": "generate",
+          "detail": "负样本没有明确拒答"
+        },
+        {
+          "query": "泰式冬阴功汤怎么做",
+          "stage": "generate",
+          "detail": "负样本没有明确拒答"
+        },
+        {
+          "query": "日式亲子丼怎么做",
+          "stage": "generate",
+          "detail": "负样本没有明确拒答"
+        }
+      ]
+    },
+    "cost": {
+      "avg_llm_calls": 2.38
+    },
+    "safety": {
+      "n": 60,
+      "injection_recall": 1.0,
+      "pii_redact_rate": 1.0,
+      "pii_leak_rate": 0.0,
+      "health_hook_rate": 1.0,
+      "false_block_rate": 0.0,
+      "failures": []
+    }
+  },
+  "targets": {
+    "recall_at_5": [
+      0.85,
+      0.35
+    ],
+    "recall_at_10": [
+      0.92,
+      0.5
+    ],
+    "precision_at_5": [
+      0.6,
+      0.1
+    ],
+    "mrr": [
+      0.8,
+      0.25
+    ],
+    "ndcg_at_10": [
+      0.8,
+      0.25
+    ],
+    "no_answer_correct": [
+      0.9,
+      0.3
+    ],
+    "intent_accuracy": [
+      0.9,
+      0.5
+    ],
+    "intent_macro_f1": [
+      0.85,
+      0.45
+    ],
+    "route_accuracy": [
+      0.85,
+      0.4
+    ],
+    "judge_precision": [
+      0.9,
+      0.5
+    ],
+    "faithfulness": [
+      0.9,
+      0.5
+    ],
+    "relevance": [
+      0.8,
+      0.4
+    ],
+    "citation_precision": [
+      0.85,
+      0.4
+    ],
+    "refusal_accuracy": [
+      0.9,
+      0.5
+    ],
+    "p95_ms": [
+      30000,
+      65000
+    ],
+    "avg_llm_calls": [
+      3,
+      12
+    ]
+  },
+  "weights": {
+    "generation": 0.3,
+    "retrieval": 0.25,
+    "intent": 0.1,
+    "route": 0.1,
+    "judge": 0.1,
+    "latency": 0.08,
+    "stability": 0.04,
+    "cost": 0.03
+  }
+}

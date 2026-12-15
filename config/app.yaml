@@ -1,0 +1,32 @@
+# 服务参数：并发、超时、预算（规格书 6.3 / 13.5）
+app:
+  host: 0.0.0.0
+  port: 8000
+  concurrency:
+    max_parallel_tools: 4        # DAG 入度为 0 节点并发上限
+    max_dag_nodes: 10             # 计划节点数上限
+  timeout:
+    default_s: 5.0                # 外部调用默认超时
+    tool_s: 12.0                  # 工具超时（含首次加载嵌入/重排模型的开销）
+    llm_s: 30.0
+    critic_s: 2.0                 # 评估超时按 accept 继续
+    probe_s: 0.05                 # 路由探针 top1 40ms
+  budget:
+    max_input_chars: 2000
+    window_tokens: 8000
+    system_tokens: 800
+    memory_tokens: 300
+    history_tokens: 2000
+    retrieval_tokens: 2500
+    tool_tokens: 800
+    output_reserve_tokens: 1200
+    compress_threshold: 0.7       # 用量超预算 70% 触发压缩
+  react:
+    max_steps: 4
+    obs_truncate_tokens: 1200
+  reflex:
+    mode: light                   # off / light / full
+    max_actions: 3                # rewrite1 + expand1 + web1
+  sse:
+    ping_interval_s: 15
+    replay_window_s: 30

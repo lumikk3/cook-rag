@@ -1,0 +1,565 @@
+"""检索管道编排（规格书 9.2 / 16.2）：并行三路 → 融合 → 重排 → 兜底。"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import time
+from dataclasses import dataclass, field
+
+from ..common.logging import get_logger
+from ..common.models import Filters, Hit
+from ..llm.embed import EmbeddingProvider
+from ..settings import Settings, get_settings
+from .channels import KeywordRetriever, VectorRetriever
+from .fusion import rrf_merge
+from .rerank import Reranker, get_reranker, rerank
+
+log = get_logger("pipeline")
+
+
+@dataclass
+class RetrievalResult:
+    hits: list[Hit]
+    channel_counts: dict[str, int] = field(default_factory=dict)
+    latency_ms: dict[str, float] = field(default_factory=dict)
+    degraded: bool = False
+    evidence: list[dict] = field(default_factory=list)
+    channels: list[str] = field(default_factory=list)
+    filtered_out: int = 0
+    filters_relaxed: bool = False
+    notes: list[str] = field(default_factory=list)
+    # ---- 图通道（方案 5.5）：字段加在 RetrievalResult 上，不动 Hit 契约 ----
+    graph_mode: str = "off"
+    graph_evidence: list[dict] = field(default_factory=list)
+    graph_stats: dict = field(default_factory=dict)
+    pinned: list[str] = field(default_factory=list)
+
+
+class RetrievalPipeline:
+    def __init__(self, settings: Settings, embedder: EmbeddingProvider,
+                 reranker: Reranker | None = None) -> None:
+        self.s = settings
+        self.cfg = settings.retrieval_cfg
+        self.embedder = embedder
+        self.reranker = reranker or get_reranker(settings)
+        self.vec = VectorRetriever(settings, embedder)
+        self.kw = KeywordRetriever(settings)
+        self._text_cache: dict[str, str] | None = None
+        self._meta_cache: dict[str, dict] | None = None
+
+    async def retrieve(self, query: str, filters: Filters | None = None,
+                       channels: list[str] | None = None,
+                       include_knowledge: bool = False,
+                       vegetarian: bool = False,
+                       rerank_query: str | None = None,
+                       graph_mode: str = "local",
+                       extra_terms: list[str] | None = None) -> RetrievalResult:
+        f = filters or Filters()
+        cfg_channels = self.cfg.get("channels", [])
+        enabled = {c["name"]: c for c in cfg_channels if c.get("enabled", True)}
+        # A/B 与线上排障开关：COLBERT_ENABLED=0 时整条晚交互通道摘掉（不动 yaml）
+        if os.environ.get("COLBERT_ENABLED", "1").strip() in ("0", "false", "False"):
+            enabled.pop("colbert", None)
+        if channels:
+            enabled = {k: v for k, v in enabled.items() if k in set(channels)}
+        if not enabled:
+            enabled = {c["name"]: c for c in cfg_channels if c.get("enabled", True)}
+
+        async def _run(name: str, top_k: int, flt: Filters):
+            t0 = time.perf_counter()
+
+            async def call() -> list[Hit]:
+                if name == "vector":
+                    return await self.vec.search(query, flt, top_k)
+                if name == "keyword":
+                    return await self.kw.search(query, flt, top_k)
+                return []  # graph 走 graph_store，不在这里
+
+            try:
+                hits = await asyncio.wait_for(call(), timeout=3.0)
+            except TimeoutError:
+                log.warning("channel_timeout_degraded", channel=name)
+                hits = []
+            return name, hits, (time.perf_counter() - t0) * 1000
+
+        results = await asyncio.gather(*[
+            _run(n, int(c["top_k"]), f) for n, c in enabled.items()
+            if n not in ("colbert", "graph")
+        ])
+        channel_hits: dict[str, list[Hit]] = {}
+        latency: dict[str, float] = {}
+        counts: dict[str, int] = {}
+        for name, hits, ms in results:
+            channel_hits[name] = hits
+            latency[name] = round(ms, 1)
+            counts[name] = len(hits)
+
+        weights = {n: float(c.get("weight", 1.0)) for n, c in enabled.items()
+                   if n not in ("colbert", "graph")}
+        k = int(self.cfg.get("fusion", {}).get("k", 60))
+        merged = rrf_merge(channel_hits, weights, k)
+
+        # ---- 图通道（GraphRAG）：实体链接 → 局部/全局，产出候选并集 + 证据 ----
+        # DECISION: 图不参与 RRF 打分（避免「图命中既进候选又抬分」的双重计权），
+        # 而是走 pinned 保底：满足硬约束的菜必须出现在前 5。
+        notes: list[str] = []
+        graph_evidence: list[dict] = []
+        graph_stats: dict = {}
+        pinned: list[str] = []
+        used_graph_mode = "off"
+        graph_pool: list[Hit] = []
+        if "graph" in enabled and graph_mode != "off":
+            used_graph_mode, graph_evidence, graph_stats, pinned, graph_pool = \
+                await self._graph_stage(query, f, graph_mode, extra_terms)
+            if graph_stats.get("link_ms") is not None:
+                latency["graph"] = round(
+                    float(graph_stats.get("link_ms") or 0)
+                    + float(graph_stats.get("local_ms") or 0)
+                    + float(graph_stats.get("global_ms") or 0), 1)
+            counts["graph"] = len(graph_pool)
+            if graph_stats.get("notes"):
+                notes.extend(graph_stats["notes"])
+            # 图候选并入候选池（去重），排在有排名的命中之后
+            seen = {(h.dish_id, h.chunk_id) for h in merged}
+            for h in graph_pool:
+                if (h.dish_id, h.chunk_id) not in seen:
+                    merged.append(h)
+                    seen.add((h.dish_id, h.chunk_id))
+        if "colbert" in enabled:
+            pre = int(enabled["colbert"].get("top_k", 300))
+            t_cb = time.perf_counter()
+            cb_hits = await asyncio.to_thread(
+                self._colbert_rank, query, merged, pre, enabled["colbert"].get("weight", 1.1))
+            latency["colbert"] = round((time.perf_counter() - t_cb) * 1000, 1)
+            if cb_hits is None:
+                counts["colbert"] = 0
+                notes.append("colbert 索引缺失或不可用，本轮跳过词级晚交互")
+            else:
+                channel_hits["colbert"] = cb_hits
+                counts["colbert"] = len(cb_hits)
+                weights["colbert"] = float(enabled["colbert"].get("weight", 1.1))
+                merged = rrf_merge(channel_hits, weights, k)  # 带上 colbert 重新融合
+                notes.append(f"colbert 在 {pre} 条粗筛候选上做 MaxSim，入融合 {len(cb_hits)} 条")
+
+        # ---- 结构化过滤后置：Milvus 集合里没有 category/time 字段，统一按语料元数据过滤 ----
+        filtered, dropped = await asyncio.to_thread(
+            self._post_filter, merged, f, include_knowledge, vegetarian)
+        relaxed = False
+        if len(filtered) < 5 and f.include_ingredients:
+            # 食材条件太死（抽取到的词不在语料里）时只保留类别/忌口条件再放一遍
+            soft = Filters(category=f.category, exclude_ingredients=f.exclude_ingredients,
+                           max_time_minutes=f.max_time_minutes,
+                           max_difficulty=f.max_difficulty, tenant_id=f.tenant_id)
+            filtered, dropped2 = await asyncio.to_thread(
+                self._post_filter, merged, soft, include_knowledge, vegetarian)
+            dropped = dropped2
+            relaxed = True
+
+        # 取候选文本供重排。pinned（图约束解出来的菜）必须进重排池，
+        # 否则它们排在 merged 尾部、被 [:15] 截掉，pinned 保底就成了空话。
+        pool = filtered
+        if pinned:
+            pin_hits = [h for h in filtered if h.dish_id in set(pinned)][:6]
+            pin_ids = {h.dish_id for h in pin_hits}
+            pool = pin_hits + [h for h in filtered if h.dish_id not in pin_ids]
+        # 知识类问题候选更杂（菜谱 + tips/learn 文档），多取一些文本和重排候选，
+        # 避免真正的用法文档在 cross-encoder 阶段因候选截断而落选。
+        fetch_limit = 24 if include_knowledge else 18
+        texts = await self._fetch_texts([h.dish_id for h in pool[:fetch_limit]])
+        rerank_cfg = self.cfg.get("rerank", {})
+        final, degraded_rerank = rerank(
+            rerank_query or query, pool, texts, self.reranker,
+            enabled=bool(rerank_cfg.get("enabled", True)),
+            top_n=int(rerank_cfg.get("top_n", 5)),
+            min_score=float(self.cfg.get("guard", {}).get("min_rerank_score", 0.25)),
+            mmr_lambda=float(self.cfg.get("mmr", {}).get("lambda", 0.7)),
+            candidate_mult=4 if include_knowledge else 3,
+        )
+        # 不足 5 条时用融合顺序补齐：候选交给 LLM 准入判定，而不是在检索层直接判死
+        if len(final) < 5:
+            chosen_ids = {h.dish_id for h in final}
+            for h in pool:
+                if h.dish_id in chosen_ids:
+                    continue
+                final.append(h)
+                if len(final) >= 5:
+                    break
+
+        # ---- pinned 保底：满足硬约束的菜至少进前 5（方案 5.5）----
+        pinned_min = int(self.cfg.get("graph", {}).get("pinned_min", 2))
+        if pinned and final:
+            want = [d for d in pinned if d in {h.dish_id for h in pool}][:max(pinned_min, 1)]
+            have = {h.dish_id for h in final if h.dish_id in set(pinned)}
+            for did in want:
+                if len(have) >= pinned_min:
+                    break
+                if did in have:
+                    continue
+                hit = next((h for h in pool if h.dish_id == did), None)
+                if hit is None:
+                    continue
+                if len(final) < 5:
+                    final.append(hit)
+                else:
+                    # 换掉最后一条非 pinned 的候选，保住约束菜的位次
+                    for idx in range(len(final) - 1, -1, -1):
+                        if final[idx].dish_id not in set(pinned):
+                            final[idx] = hit
+                            break
+                have.add(did)
+
+        # 空结果兜底：放宽过滤重试一次（规格 9.4）
+        if not final:
+            log.info("empty_result_retry", query=query[:30])
+            retry_f = Filters(tenant_id=f.tenant_id)
+            results = await asyncio.gather(*[
+                _run(n, int(c["top_k"]), retry_f) for n, c in enabled.items()
+            ])
+            merged = rrf_merge({n: h for n, h, _ in results}, weights, k)
+            final = merged[: int(rerank_cfg.get("top_n", 5))]
+            degraded_rerank = True
+
+        # 知识实体锚定（仅知识通道）：query 明确点了设备/技法名却被菜谱语义压过时保底
+        if include_knowledge:
+            final = self._anchor_knowledge(query, pool, final, pinned)
+
+        return RetrievalResult(
+            hits=final, channel_counts=counts, latency_ms=latency,
+            degraded=degraded_rerank,
+            evidence=[{"dish_id": h.dish_id, "score": round(h.score, 4),
+                       "channel": h.channel} for h in final],
+            channels=list(enabled.keys()), filtered_out=dropped, filters_relaxed=relaxed,
+            notes=notes, graph_mode=used_graph_mode,
+            graph_evidence=graph_evidence, graph_stats=graph_stats, pinned=pinned,
+        )
+
+    # ---- 图通道：链接 → 局部/全局 → 候选与证据 ----
+    async def _graph_stage(self, query: str, f: Filters, graph_mode: str,
+                           extra_terms: list[str] | None) -> tuple[str, list[dict], dict, list[str], list[Hit]]:
+        from .graph_global import global_retrieve, has_overview_intent
+        from .graph_link import link_timed
+        from .graph_local import local_retrieve
+        from .graph_store import get_graph_store
+        gc = self.cfg.get("graph", {})
+        notes: list[str] = []
+        stats: dict = {}
+        evidence: list[dict] = []
+        pinned: list[str] = []
+        pool: list[Hit] = []
+        try:
+            store = get_graph_store(self.s)
+        except Exception as exc:  # noqa: BLE001
+            return "off", [], {"notes": [f"图后端不可用: {str(exc)[:60]}"]}, [], []
+        stats["backend"] = getattr(store, "backend", "memory")
+        if stats["backend"] == "memory":
+            notes.append("graph_backend=memory（Neo4j 不可用，已切内存后端）")
+        terms = [*(f.include_ingredients or []), *(extra_terms or [])]
+        try:
+            linked, link_ms = await link_timed(query, self.s, store,
+                                               extra_terms=f.include_ingredients or extra_terms)
+        except Exception as exc:  # noqa: BLE001
+            linked, link_ms = None, 0.0
+            notes.append(f"实体链接失败: {str(exc)[:60]}")
+        stats["link_ms"] = link_ms
+        stats["link"] = linked.to_trace() if linked else {}
+        overview = has_overview_intent(query)
+        no_anchor = linked is None or (linked.empty and not terms)
+        if no_anchor and not (overview and graph_mode in ("global", "hybrid")):
+            # 既没实体也没有概览意图，图通道跑起来只会空转
+            stats["notes"] = notes + ["没有可链接的实体、也不是概览问句，图通道本轮跳过"]
+            return "off", [], stats, [], []
+
+        if graph_mode in ("local", "hybrid") and not no_anchor:
+            t0 = time.perf_counter()
+            try:
+                lr = await asyncio.to_thread(
+                    local_retrieve, store, f, linked, gc,
+                    int(gc.get("local_top_k", 50)))
+            except Exception as exc:  # noqa: BLE001
+                lr = None
+                notes.append(f"图局部检索失败: {str(exc)[:60]}")
+            stats["local_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+            if lr is not None:
+                evidence.extend(lr.evidence)
+                pinned = list(lr.pinned)
+                stats["local"] = {"candidates": len(lr.dish_scores),
+                                  "triples": len(lr.evidence),
+                                  "pinned": len(pinned)}
+                for did, score in list(lr.dish_scores.items())[:15]:
+                    pool.append(Hit(dish_id=did, channel="graph", kind="triple",
+                                    score=float(score)))
+
+        if graph_mode in ("global", "hybrid"):
+            t0 = time.perf_counter()
+            try:
+                gr = await asyncio.to_thread(global_retrieve, query, store, self.s,
+                                             int(gc.get("global_top_k", 8)))
+            except Exception as exc:  # noqa: BLE001
+                gr = None
+                notes.append(f"图全局检索失败: {str(exc)[:60]}")
+            stats["global_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+            if gr is not None:
+                stats["global"] = {"communities": len(gr.communities),
+                                   "dishes": len(gr.dishes)}
+                stats["communities"] = gr.communities[:3]
+                notes.extend(gr.notes)
+                for did, score in gr.dishes:
+                    pool.append(Hit(dish_id=did, channel="graph", kind="community",
+                                    score=float(score)))
+                for did, _score in gr.dishes[:3]:
+                    if did not in pinned:
+                        pinned.append(did)
+
+        # 证据预算：按整条截断（不截半句），超出就丢尾部
+        evidence = self._trim_evidence(evidence,
+                                       int(gc.get("evidence_token_budget", 1200)) * 1.33)
+        stats["evidence_chars"] = sum(len(e.get("evidence") or "") for e in evidence)
+        stats["notes"] = notes
+        return graph_mode, evidence, stats, pinned, pool
+
+    @staticmethod
+    def _trim_evidence(rows: list[dict], budget_chars: float) -> list[dict]:
+        out: list[dict] = []
+        used = 0.0
+        for r in sorted(rows, key=lambda x: (-float(x.get("score") or 0), x.get("dish_id") or "")):
+            n = len(r.get("evidence") or "") + 24
+            if used + n > budget_chars:
+                continue
+            used += n
+            out.append(r)
+        return out
+
+    # ---- ColBERT：在粗筛候选上做 token 级 MaxSim ----
+    def _colbert_rank(self, query: str, merged: list[Hit], pre: int,
+                      weight: float) -> list[Hit] | None:
+        try:
+            from .colbert import get_colbert
+            ch = get_colbert(self.s, self.embedder)
+            if ch is None or not ch.available:
+                return None
+            pool = [h for h in merged[:pre] if h.chunk_id]
+            if not pool:
+                return None
+            by_id = {h.chunk_id: h for h in pool}
+            ranked = ch.rank(query, list(by_id.keys()))
+            if not ranked:
+                return None
+            out: list[Hit] = []
+            for cid, score in ranked[: int(self.cfg.get("colbert", {}).get("top_k", 50))]:
+                base = by_id[cid]
+                out.append(Hit(dish_id=base.dish_id, chunk_id=cid,
+                               channel="colbert", score=float(score)))
+            return out
+        except Exception as exc:  # noqa: BLE001
+            log.warning("colbert_channel_failed", error=str(exc)[:160])
+            return None
+
+    # ---- 元数据过滤 ----
+    def _meta(self) -> dict[str, dict]:
+        if self._meta_cache is not None:
+            return self._meta_cache
+        out: dict[str, dict] = {}
+        path = self.s.processed_dir / "recipes.jsonl"
+        if path.exists():
+            with path.open(encoding="utf-8") as fh:
+                for line in fh:
+                    try:
+                        r = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    ings = r.get("ingredients") or []
+                    cats = list(r.get("category") or [])
+                    is_knowledge = "tips" in cats
+                    out[r["dish_id"]] = {
+                        "name": r.get("display_name") or r.get("name") or "",
+                        "category": cats,
+                        "time": r.get("time_minutes"),
+                        "difficulty": r.get("difficulty"),
+                        "ingredients": " ".join(
+                            str(i.get("name", "")) + " " + str(i.get("raw", "")) for i in ings),
+                        "steps": " ".join(str(s.get("action", "")) for s in r.get("steps") or []),
+                        # 知识文档（tips/learn、tips/advanced）没有用料步骤，
+                        # 重排文本必须用概述+要点，否则 cross-encoder 看到空文本会把它压到菜谱后面
+                        "intro": str(r.get("intro") or ""),
+                        "knowledge": " ".join(str(t) for t in (r.get("tips") or [])),
+                        "is_knowledge": is_knowledge,
+                        "is_dish": (not is_knowledge)
+                        and bool(r.get("steps") or r.get("ingredients")),
+                    }
+        self._meta_cache = out
+        return out
+
+    _MEAT = None
+
+    def _post_filter(self, hits: list[Hit], f: Filters, include_knowledge: bool,
+                     vegetarian: bool) -> tuple[list[Hit], int]:
+        meta = self._meta()
+        if self._MEAT is None:
+            import re as _re
+            type(self)._MEAT = _re.compile(
+                r"(猪|牛|羊|鸡(?!蛋)|鸭|鹅|鱼|虾|蟹|贝|蛤|肉|排骨|培根|火腿|腊肠|香肠|内脏|肝|肚|鱿|墨鱼)")
+        meat_re = type(self)._MEAT
+        out: list[Hit] = []
+        dropped = 0
+        seen: set[str] = set()
+        for h in hits:
+            if h.dish_id in seen:
+                continue
+            m = meta.get(h.dish_id)
+            if not m:
+                dropped += 1
+                continue
+            if not include_knowledge and not m["is_dish"]:
+                dropped += 1
+                continue
+            if vegetarian and meat_re.search(m["ingredients"] + " " + m["steps"]):
+                dropped += 1
+                continue
+            if f.category and not (set(f.category) & set(m["category"])):
+                dropped += 1
+                continue
+            if f.max_time_minutes and m["time"] and m["time"] > f.max_time_minutes:
+                dropped += 1
+                continue
+            if f.max_difficulty and m["difficulty"] and m["difficulty"] > f.max_difficulty:
+                dropped += 1
+                continue
+            if f.exclude_ingredients and any(
+                    ex and ex in m["ingredients"] for ex in f.exclude_ingredients):
+                dropped += 1
+                continue
+            if f.include_ingredients and not any(
+                    ing and ing in m["ingredients"] for ing in f.include_ingredients):
+                dropped += 1
+                continue
+            seen.add(h.dish_id)
+            out.append(h)
+        return out, dropped
+
+
+    def _load_text_cache(self) -> dict[str, str]:
+        if self._text_cache is not None:
+            return self._text_cache
+        out: dict[str, str] = {}
+        path = self.s.processed_dir / "chunks.jsonl"
+        if path.exists():
+            with path.open(encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        c = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    did = c.get("dish_id")
+                    if did and did not in out:
+                        out[did] = c.get("text", "")
+        self._text_cache = out
+        return out
+
+    async def _fetch_texts(self, dish_ids: list[str]) -> dict[str, str]:
+        if not dish_ids:
+            return {}
+        # DECISION: 重排文本优先用「菜名 + 用料 + 前两步」拼出来的结构化文本。
+        # 单用 chunks.jsonl 首块（简介+难度+卡路里）时，交叉编码器看不到用料，
+        # 「有肉的菜」这种问句打分几乎全平，重排等于没排。
+
+        def _compose() -> dict[str, str]:
+            meta = self._meta()
+            cache = self._load_text_cache()
+            out: dict[str, str] = {}
+            for did in dish_ids:
+                m = meta.get(did)
+                if m:
+                    if m.get("is_knowledge"):
+                        # 知识文档：标题 + 概述 + 要点，让重排模型能判断「微波炉怎么用」这类问题
+                        text = (f"{m['name']}；{m.get('intro', '')[:300]}；"
+                                f"要点：{m.get('knowledge', '')[:600]}")
+                    else:
+                        # 控制长度：交叉编码器的耗时随 token 数线性上升，
+                        # 菜名 + 前几个用料 + 前一步做法就足够判断相关性（20 条候选从 20s 降到 3s）
+                        text = (f"{m['name']}；用料：{m['ingredients'][:40]}；"
+                                f"做法：{(m['steps'] or '')[:60]}")
+                    out[did] = text
+                elif did in cache:
+                    out[did] = cache[did][:120]
+            return out
+
+        return await asyncio.to_thread(_compose)
+
+    # 知识文档标题里的通用前后缀，去掉后得到可与 query 做子串匹配的核心实体
+    _KNOW_NAME_PREFIX = ("学习", "高级", "入门", "教程", "详解", "基础")
+    _KNOW_NAME_SUFFIX = ("技巧", "大全", "指南", "教程", "方法", "攻略", "入门")
+
+    def _knowledge_core_name(self, name: str) -> str:
+        n = (name or "").strip()
+        changed = True
+        while changed and len(n) > 2:
+            changed = False
+            for p in self._KNOW_NAME_PREFIX:
+                if n.startswith(p) and len(n) - len(p) >= 2:
+                    n = n[len(p):]
+                    changed = True
+                    break
+            if changed:
+                continue
+            for s in self._KNOW_NAME_SUFFIX:
+                if n.endswith(s) and len(n) - len(s) >= 2:
+                    n = n[:-len(s)]
+                    changed = True
+                    break
+        return n
+
+    def _anchor_knowledge(self, query: str, pool: list[Hit],
+                          final: list[Hit], pinned: list[str]) -> list[Hit]:
+        """知识实体锚定：query 明确出现「微波炉/焯水/油温」等设备或技法名时，
+        即使 cross-encoder 把语义分给了菜谱（如「加热」→蒸/煮），也把对应知识文档
+        保底进前 5。只在知识通道开启时调用；最多补 1 条，且不替换图硬约束 pinned 菜。
+        """
+        if not query:
+            return final
+        meta = self._meta()
+        hit_hits: list[Hit] = []
+        for h in pool:
+            m = meta.get(h.dish_id)
+            if not m or not m.get("is_knowledge"):
+                continue
+            core = self._knowledge_core_name(m.get("name") or "")
+            if len(core) >= 2 and core in query:
+                hit_hits.append(h)
+        if not hit_hits:
+            return final
+
+        pinned_set = set(pinned or [])
+        final_ids = {h.dish_id for h in final}
+        for h in hit_hits:
+            if h.dish_id in final_ids:
+                # 已在候选里：保持 rerank 原始分数与顺序，judge/答案层本就能看到
+                continue
+            if len(final) >= 5:
+                replace_idx = None
+                for i in range(len(final) - 1, -1, -1):
+                    if final[i].dish_id not in pinned_set:
+                        replace_idx = i
+                        break
+                if replace_idx is None:
+                    break
+                final[replace_idx] = h
+            else:
+                final.append(h)
+            # 新补的锚定文档放到第 2 位（第 1 位保留 rerank 最高分），便于 judge 优先采用
+            pos = final.index(h)
+            if pos > 1:
+                final.insert(1, final.pop(pos))
+            break  # 最多补 1 条，避免知识文档挤掉过多菜谱
+
+        return final
+
+    async def aclose(self) -> None:
+        self.vec.close()
+        await self.kw.close()
+
+
+def get_pipeline(settings: Settings | None = None) -> RetrievalPipeline:
+    s = settings or get_settings()
+    from ..llm.embed import get_embedder
+    return RetrievalPipeline(s, get_embedder(s))

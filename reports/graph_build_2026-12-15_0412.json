@@ -1,0 +1,148 @@
+{
+ "ts": "2026-12-15_0412",
+ "schema": "graph-v2",
+ "args": {
+  "rebuild": true,
+  "only": null,
+  "skip_llm": false,
+  "skip_verify": false
+ },
+ "extract": {
+  "triples": 5001,
+  "dishes": 374,
+  "path": "E:\\项目二\\cook-rag\\data\\processed\\triples.jsonl",
+  "by_relation": {
+   "USES": 3033,
+   "BELONGS_TO": 374,
+   "USES_TECHNIQUE": 969,
+   "HAS_FLAVOR": 537,
+   "SUBSTITUTE_OF": 12,
+   "NEEDS_TOOL": 76
+  }
+ },
+ "write": {
+  "dishes": 374,
+  "relations": {
+   "USES": 3033,
+   "BELONGS_TO": 374,
+   "USES_TECHNIQUE": 969,
+   "HAS_FLAVOR": 537,
+   "SUBSTITUTE_OF": 12,
+   "NEEDS_TOOL": 76
+  },
+  "rebuilt": true
+ },
+ "community": {
+  "n_l0": 8,
+  "n_l1": 7,
+  "n_l2": 7,
+  "modularity": 0.316,
+  "gamma": 1.0,
+  "max_share": 0.3306,
+  "n_common": 7,
+  "common": [
+   "姜",
+   "油",
+   "生抽",
+   "白糖",
+   "盐",
+   "葱",
+   "蒜"
+  ]
+ },
+ "summaries": {
+  "stats": {
+   "llm_calls": 0,
+   "cache_hits": 22,
+   "degraded": 0,
+   "violations": 0
+  },
+  "n_l1": 7,
+  "n_l2": 7,
+  "l1_llm": 0,
+  "l2_llm": 0
+ },
+ "vectors": {
+  "available": true,
+  "path": "E:\\项目二\\cook-rag\\data\\index\\community_vectors.npz",
+  "n": 14
+ },
+ "verify": {
+  "provenance": {
+   "check": "provenance",
+   "total_edges": 5001,
+   "by_relation": {
+    "USES": 3033,
+    "BELONGS_TO": 374,
+    "USES_TECHNIQUE": 969,
+    "HAS_FLAVOR": 537,
+    "SUBSTITUTE_OF": 12,
+    "NEEDS_TOOL": 76
+   },
+   "edges_without_source": 0,
+   "evidence_sample_match": "20/20",
+   "substitute_sample_match": "12/12",
+   "tips_in_graph": 0,
+   "relation_types_outside_whitelist": [],
+   "pass": true
+  },
+  "summaries": {
+   "check": "summaries",
+   "community_id_stable": true,
+   "n_l0": 8,
+   "n_l1": 7,
+   "n_l2": 7,
+   "modularity": 0.316,
+   "gamma": 1.0,
+   "max_community_share": 0.3306,
+   "n_common_ingredients": 7,
+   "violating_summaries": 0,
+   "degraded_summaries": 22,
+   "summaries_by_level": {
+    "L0": 8,
+    "L1": 7,
+    "L2": 7
+   },
+   "llm_summaries": {
+    "L1": 0,
+    "L2": 0
+   },
+   "pass": true
+  },
+  "graph": {
+   "check": "graph_db",
+   "db_nodes": {
+    "Ingredient": 989,
+    "Category": 10,
+    "Technique": 12,
+    "Flavor": 5,
+    "Tool": 11,
+    "Dish": 374
+   },
+   "db_relations": {
+    "USES": 3002,
+    "BELONGS_TO": 374,
+    "USES_TECHNIQUE": 969,
+    "HAS_FLAVOR": 537,
+    "SUBSTITUTE_OF": 12,
+    "NEEDS_TOOL": 70
+   },
+   "file_relations": {
+    "USES": 3033,
+    "BELONGS_TO": 374,
+    "USES_TECHNIQUE": 969,
+    "HAS_FLAVOR": 537,
+    "SUBSTITUTE_OF": 12,
+    "NEEDS_TOOL": 76
+   },
+   "count_diff": {
+    "USES": -31,
+    "NEEDS_TOOL": -6
+   },
+   "l0_coverage": "366/364",
+   "bad_rel_types": [],
+   "pass": false
+  }
+ },
+ "elapsed_s": 33.9
+}

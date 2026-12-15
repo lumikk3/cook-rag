@@ -1,0 +1,15 @@
+routing:
+  probe:
+    top_k: 1
+    timeout_ms: 40
+    enable_rerank: false
+    knowledge_threshold: 0.5
+  decision:
+    web_patterns: ["哪家", "餐厅", "饭馆", "馆子", "外卖", "最近", "附近", "好吃的店"]
+    sql_patterns: ["我家有", "家里有", "库存", "价格", "多少钱", "成本", "采购"]
+  web:
+    max_results: 5
+  sql:
+    table_whitelist: ["meal_history", "pantry", "price_snapshot"]
+    row_limit: 100
+    timeout_s: 3

@@ -1,0 +1,167 @@
+{
+  "flag": "0",
+  "n": 42,
+  "recall_at_5": 1.0,
+  "recall_at_10": 1.0,
+  "mrr": 1.0,
+  "p95_latency_ms": 6987.2,
+  "complex_recall_at_5": 1.0,
+  "complex_recall_at_10": 1.0,
+  "complex_mrr": 1.0,
+  "complex_cases": [
+    {
+      "query": "黄焖鸡怎么做才不腥，焯水那一步和直接下锅比有什么区别，还有别的去腥办法吗",
+      "kind": "complex",
+      "hit5": true,
+      "rank": 1,
+      "ms": 18717.7
+    },
+    {
+      "query": "宫保鸡丁怎么做才能不柴，和饭店那种口感差在哪，火候到底怎么控制",
+      "kind": "complex",
+      "hit5": true,
+      "rank": 1,
+      "ms": 5152.2
+    },
+    {
+      "query": "麻婆豆腐的做法里豆腐要不要先焯水，焯了和不焯分别有什么影响，另外花椒什么时候下",
+      "kind": "complex",
+      "hit5": true,
+      "rank": 1,
+      "ms": 6987.2
+    },
+    {
+      "query": "糖醋排骨怎么调汁才挂得住，先炸还是先炖哪个顺序更对，还有收汁火候怎么把握",
+      "kind": "complex",
+      "hit5": true,
+      "rank": 1,
+      "ms": 7010.4
+    },
+    {
+      "query": "水煮肉片的肉片怎么处理才嫩，和直接下锅比差在哪，另外最后泼的油要多热",
+      "kind": "complex",
+      "hit5": true,
+      "rank": 1,
+      "ms": 6624.4
+    },
+    {
+      "query": "回锅肉怎么做才不腻，先煮后炒和直接炒哪个更香，还有肉片要切多厚",
+      "kind": "complex",
+      "hit5": true,
+      "rank": 1,
+      "ms": 5660.2
+    },
+    {
+      "query": "可乐鸡翅怎么收汁不糊，大火和小火哪个更容易出亮色，另外要不要提前腌",
+      "kind": "complex",
+      "hit5": true,
+      "rank": 1,
+      "ms": 6949.7
+    },
+    {
+      "query": "清蒸鲈鱼到底蒸几分钟，大火和小火分别要多久，还有蒸完盘里的水要不要倒掉",
+      "kind": "complex",
+      "hit5": true,
+      "rank": 1,
+      "ms": 6958.6
+    },
+    {
+      "query": "小炒肉怎么炒才够香，先煸和直接下锅哪个更地道，另外下锅顺序有讲究吗",
+      "kind": "complex",
+      "hit5": true,
+      "rank": 1,
+      "ms": 6400.1
+    },
+    {
+      "query": "酸辣土豆丝为什么老是粘锅，先焯水和直接炒哪个更脆，还有醋要什么时候放",
+      "kind": "complex",
+      "hit5": true,
+      "rank": 1,
+      "ms": 6732.9
+    },
+    {
+      "query": "紫菜蛋花汤想做得清爽一点，蛋花怎么拉得又细又散，还有要不要勾芡",
+      "kind": "complex",
+      "hit5": true,
+      "rank": 1,
+      "ms": 1945.9
+    },
+    {
+      "query": "葱油拌面的葱油怎么熬才香，小火慢熬和大火快炸哪个更对，另外面条选哪种",
+      "kind": "complex",
+      "hit5": true,
+      "rank": 1,
+      "ms": 5984.3
+    },
+    {
+      "query": "有袋泡红茶和奶粉，想做个什么菜",
+      "kind": "scenario",
+      "hit5": true,
+      "rank": 1,
+      "ms": 4295.7
+    },
+    {
+      "query": "有青菜和蒜瓣，想做个什么菜",
+      "kind": "scenario",
+      "hit5": true,
+      "rank": 1,
+      "ms": 3019.9
+    },
+    {
+      "query": "有鸡蛋和手抓饼，想做个什么菜",
+      "kind": "scenario",
+      "hit5": true,
+      "rank": 1,
+      "ms": 5428.7
+    },
+    {
+      "query": "有盐量和味精量，想做个什么菜",
+      "kind": "scenario",
+      "hit5": true,
+      "rank": 1,
+      "ms": 5861.1
+    },
+    {
+      "query": "有豆腐和香葱，想做个什么菜",
+      "kind": "scenario",
+      "hit5": true,
+      "rank": 1,
+      "ms": 5714.8
+    },
+    {
+      "query": "有米饭和可乐，想做个什么菜",
+      "kind": "scenario",
+      "hit5": true,
+      "rank": 1,
+      "ms": 2852.6
+    },
+    {
+      "query": "有干辣椒面和孜然粉，想做个什么菜",
+      "kind": "scenario",
+      "hit5": true,
+      "rank": 1,
+      "ms": 4349.9
+    },
+    {
+      "query": "有西红柿和鸡蛋，想做个什么菜",
+      "kind": "scenario",
+      "hit5": true,
+      "rank": 1,
+      "ms": 7066.9
+    },
+    {
+      "query": "有牛蛙肉块和泡姜，想做个什么菜",
+      "kind": "scenario",
+      "hit5": true,
+      "rank": 1,
+      "ms": 4006.8
+    },
+    {
+      "query": "有大葱和小米辣，想做个什么菜",
+      "kind": "scenario",
+      "hit5": true,
+      "rank": 1,
+      "ms": 6139.9
+    }
+  ]
+}

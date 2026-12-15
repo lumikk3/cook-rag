@@ -1,0 +1,31 @@
+vision:
+  encoder: local                      # local | remote
+  model_dir: models/chinese-clip-vit-base-patch16
+  remote_base_url: ""
+  remote_api_key: ""
+
+  # 索引
+  milvus_collection: rag_dish_images_v1
+  es_index: recipe_images_v1
+  images_jsonl: data/processed/images.jsonl
+  captions_jsonl: data/processed/image_captions.jsonl
+  overrides_json: data/processed/image_overrides.json
+
+  # 识别
+  top_k: 5
+  # 阈值按「图-图」实测分布校准：语料内同域美食图的余弦高度集中（0.77–0.89），
+  # 用文本-图的经验阈值（0.86）会把一堆不确定的图判成高档、直接认错。
+  confidence_high: 0.92               # 聚合分 ≥0.92 且 margin ≥0.05 → 定论
+  confidence_mid: 0.84                # 0.84–0.92 或 margin 小 → 双路校验
+  margin: 0.05
+  send_image_to_vlm: true             # 关掉则只走 CLIP，不把图发给上游
+  vlm_prompt_version: vis-v1
+
+  # 上传
+  upload_dir: data/uploads
+  max_bytes: 5242880                  # 5 MB
+  allowed_mime: [image/jpeg, image/png, image/webp]
+  thumb_long_edge: 640
+  ttl_hours: 24
+  cleanup_interval_s: 3600
+  rate_limit_rpm: 20

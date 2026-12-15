@@ -1,0 +1,44 @@
+# 检索管道配置（规格书 9 / 16.3）
+retrieval:
+  channels:
+    - {name: vector, engine: milvus, top_k: 20, weight: 1.0, enabled: true}
+    - {name: keyword, engine: elasticsearch, top_k: 20, weight: 1.2, enabled: true}
+    - {name: graph, engine: neo4j, top_k: 50, weight: 0.8, enabled: true}
+    # ColBERT 风格晚交互（bge-m3 token 向量 + MaxSim）：不独立召回，
+    # 在上面几路粗筛出的 top_k 条上做 token 级重打分，再并入融合。
+    - {name: colbert, engine: local_npz, top_k: 300, weight: 1.1, enabled: true}
+  colbert:
+    top_k: 50            # 进入融合的条数
+    max_doc_tokens: 160  # 每 chunk 编码的最长 token 数
+    dim: 128             # 投影维度
+  fusion:
+    method: rrf
+    k: 60
+  rerank:
+    enabled: true
+    model: bge-reranker-v2-m3
+    top_n: 5
+  mmr:
+    lambda: 0.7
+  guard:
+    empty_result_retry: 1
+    min_rerank_score: 0.25
+  graph:
+    enabled: true
+    backend: auto            # auto | neo4j | memory（auto 时 neo4j 探测失败自动切内存）
+    local_weight: 0.9
+    global_weight: 0.6
+    local_top_k: 50
+    global_top_k: 8
+    pinned_min: 2            # 满足硬约束的菜至少进前 5 的条数
+    max_hops: 3
+    hop_decay: [1.0, 0.7, 0.5]
+    evidence_token_budget: 1200
+    summary_token_budget: 800
+    link_threshold: 0.88
+    link_llm: true           # 词典+向量都落空时，允许一次 fast LLM 判别
+    stoplist_df_ratio: 0.20  # 社区构建时 df/N 超过这个比例的食材当停用词
+    summary_llm_levels: [L1, L2]   # L0 走模板（成员太多，LLM 写不住）
+    summary_cache: data/processed/community_summaries.json
+    whitelist: [USES, NEEDS_TOOL, BELONGS_TO, USES_TECHNIQUE, HAS_FLAVOR]
+    overview_patterns: ["哪些", "有什么", "有啥", "适合", "带饭", "请客", "推荐几道", "都包括"]
