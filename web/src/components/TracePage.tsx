@@ -12,7 +12,6 @@ import {
   TrashIcon,
 } from './Icons'
 import { AuditPanel } from './AuditPanel'
-import { PageDecor } from './Decor'
 
 type View = 'human' | 'source'
 type Tab = 'audit' | 'trace'
@@ -388,7 +387,6 @@ export function TracePage({ onBack }: Props) {
 
   return (
     <div className="obs-page">
-      <PageDecor variant="trace" />
       <header className="obs-top">
         <button type="button" className="icon-btn" onClick={onBack} aria-label="返回对话">
           <ArrowLeftIcon />

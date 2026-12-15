@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getLibrary, getLibraryDoc } from '../api'
 import type { LibraryDoc, LibraryIndex, LibraryItem } from '../types'
 import { ArrowLeftIcon, BowlIcon, CloseIcon, SearchIcon } from './Icons'
-import { PageDecor } from './Decor'
 import { MarkdownView } from './MarkdownView'
 
 interface Props {
@@ -110,7 +109,6 @@ export function LibraryPage({ onBack, onAsk }: Props) {
 
   return (
     <div className="lib-page">
-      <PageDecor variant="library" />
       <header className="lib-top">
         <button type="button" className="icon-btn" onClick={onBack} aria-label="返回对话">
           <ArrowLeftIcon />

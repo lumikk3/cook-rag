@@ -9,7 +9,6 @@ import {
 } from '../api'
 import { ArrowLeftIcon, PlusIcon, SparkIcon, TrashIcon } from './Icons'
 import { character } from '../lib/assets'
-import { KitchenItem } from './Decor'
 import type { ProfileItem, TasteZone } from '../types'
 import './taste-duo.css'
 
@@ -372,8 +371,6 @@ export function TastePage({ onBack }: { onBack: () => void }) {
         记忆规则：同一条被反复提到会提高置信度，手动添加默认 80%；超过 120 天没再提到、且你一直没确认的猜测会自动过期。
         账号编号 {zone?.uid ?? '—'}，数据只在你自己的目录里。
       </p>
-
-      <KitchenItem name="pot" className="duo-page-decor" />
     </div>
   )
 }

@@ -10,7 +10,6 @@ import { LibraryPage } from './components/LibraryPage'
 import { TastePage } from './components/TastePage'
 import { TracePage } from './components/TracePage'
 import { SpinPage } from './components/SpinPage'
-import { ChatDecor, PageDecor } from './components/Decor'
 import { AuthPage } from './components/AuthPage'
 import { sessions, useSessions } from './sessions/store'
 import { useRunningIds } from './sessions/runtime'
@@ -240,7 +239,6 @@ export default function App() {
         <div className="chat-scroll" ref={scrollRef}>
           {empty ? (
             <>
-              <ChatDecor />
               <section className="welcome">
                 <p className="welcome-kicker">基于 HowToCook 开源菜谱语料</p>
                 <h1 className="welcome-title">
@@ -263,9 +261,7 @@ export default function App() {
               </section>
             </>
           ) : (
-            <>
-              <PageDecor variant="chat" />
-              <div className="messages">
+            <div className="messages">
               {messages.map((m, i) =>
                 m.role === 'user' ? (
                   <div className="msg user" key={m.id}>
@@ -301,7 +297,6 @@ export default function App() {
                 ),
               )}
             </div>
-            </>
           )}
         </div>
 
