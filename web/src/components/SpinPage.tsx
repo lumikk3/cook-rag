@@ -4,6 +4,7 @@ import type { SpinQuestion } from '../api'
 import type { SpinResult } from '../types'
 import { ArrowLeftIcon, SparkIcon } from './Icons'
 import { character } from '../lib/assets'
+import { KitchenItem } from './Decor'
 import { DishDrawer } from './DishDrawer'
 import './spin.css'
 
@@ -148,8 +149,14 @@ export function SpinPage({ onBack }: { onBack: () => void }) {
             <span className="spin-hero-note">同样的答案也可能抽到不同的菜，这就是今天的运气。</span>
           </div>
           <div className="spin-hero-art">
-            <img src={character('ask.png')} alt="厨师小助手在问你话" />
             <span className="spin-bubble">今儿想吃点什么？</span>
+            <img
+              className="spin-hero-chef"
+              src={character('ask.png')}
+              alt="厨师小助手在问你话"
+            />
+            <KitchenItem name="whisk" className="spin-decor-whisk" />
+            <KitchenItem name="pot" className="spin-decor-pot" />
           </div>
         </section>
       )}
@@ -203,6 +210,7 @@ export function SpinPage({ onBack }: { onBack: () => void }) {
 
       {(phase === 'rolling' || (phase === 'reveal' && !result)) && (
         <section className="spin-rolling">
+          <KitchenItem name="pot" className="spin-roll-decor" />
           <div className="spin-roll-art">
             <img src={character('dice.png')} alt="" className="roll-chef" />
           </div>
@@ -227,6 +235,7 @@ export function SpinPage({ onBack }: { onBack: () => void }) {
         <section className="spin-paper-wrap">
           <div className="spin-paper">
             <div className="paper-roll" aria-hidden="true" />
+            <KitchenItem name="fork" className="paper-decor-fork" />
             <div className="paper-body">
               <div className="paper-head">
                 <div>

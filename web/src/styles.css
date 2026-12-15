@@ -1000,8 +1000,8 @@ code {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 6px;
-  max-width: 78%;
+  gap: 7px;
+  max-width: min(74%, 640px);
 }
 .user-stack .bubble {
   max-width: 100%;

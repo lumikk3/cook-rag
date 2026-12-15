@@ -1,20 +1,178 @@
 /* 我的口味：一页两区。「我说了才算」偏手写便签，「猜猜是什么」偏侦探档案。 */
 
 .duo-page {
-  max-width: 1180px;
+  max-width: 1440px;
 }
 
+/* taste.css 里的 940px 是单栏时代的宽度，这里两个类一起覆盖掉 */
+.taste-page.duo-page {
+  max-width: 1440px;
+  position: relative;
+}
+
+/* 面板等高铺满，避免两栏底部悬在半空 */
+.duo-panel {
+  height: 100%;
+}
+
+.taste-top {
+  flex-wrap: wrap;
+}
+
+.taste-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 宽屏时左边给一条说明栏，把中间的空白填成有用信息 */
 .duo-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 18px;
-  align-items: start;
+  grid-template-columns: 246px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: stretch;
+  min-height: min(62vh, 600px);
+}
+
+.duo-rail {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, #fffdf9 0%, #fbf3e6 100%);
+  box-shadow: 0 16px 34px -32px rgba(90, 60, 40, 0.6);
+  overflow: hidden;
+}
+
+.duo-rail h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--ink-2);
+}
+
+.duo-rail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.duo-rail-list li {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+}
+
+.duo-rail-emoji {
+  flex: none;
+  width: 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.duo-rail-list b {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.duo-rail-list small {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+.duo-rail-chef {
+  margin-top: auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.duo-rail-chef img {
+  flex: none;
+  width: 72px;
+  margin-bottom: -8px;
+  animation: rail-chef-float 6.5s ease-in-out infinite;
+  filter: drop-shadow(0 10px 14px rgba(120, 70, 40, 0.16));
+}
+
+.duo-rail-chef p {
+  margin: 0 0 2px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--ink-3);
+}
+
+@keyframes rail-chef-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+/* 顶部概览：三个数字把页面两侧撑开，视线不会全挤在中间 */
+.duo-stats {
+  flex: none;
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.duo-stat {
+  min-width: 104px;
+  padding: 10px 14px 9px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 12px 26px -26px rgba(90, 60, 40, 0.7);
+  text-align: center;
+}
+
+.duo-stat b {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 23px;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.duo-stat span {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+
+.duo-stat.manual {
+  border-top: 2px solid var(--accent);
+}
+
+.duo-stat.pending {
+  border-top: 2px solid var(--gold);
+}
+
+.duo-stat.accepted {
+  border-top: 2px solid #8fae76;
 }
 
 .duo-panel {
   display: flex;
   flex-direction: column;
-  min-height: 420px;
+  min-height: 480px;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: var(--surface);
@@ -206,7 +364,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 52vh;
+  max-height: 58vh;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #dacebb transparent;
@@ -499,6 +657,16 @@
   color: #a2917f;
 }
 
+@media (max-width: 1300px) {
+  .duo-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .duo-rail {
+    display: none;
+  }
+}
+
 @media (max-width: 980px) {
   .duo-grid {
     grid-template-columns: 1fr;
@@ -510,5 +678,24 @@
 
   .duo-body {
     max-height: none;
+  }
+
+  .taste-head-text p {
+    max-width: none;
+  }
+
+  .duo-stats {
+    width: 100%;
+    margin: 4px 0 0;
+  }
+
+  .duo-stat {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+  }
+
+  .duo-stat b {
+    font-size: 19px;
   }
 }

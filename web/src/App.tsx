@@ -10,6 +10,7 @@ import { LibraryPage } from './components/LibraryPage'
 import { TastePage } from './components/TastePage'
 import { TracePage } from './components/TracePage'
 import { SpinPage } from './components/SpinPage'
+import { ChatDecor } from './components/Decor'
 import { AuthPage } from './components/AuthPage'
 import { sessions, useSessions } from './sessions/store'
 import { useRunningIds } from './sessions/runtime'
@@ -238,26 +239,29 @@ export default function App() {
 
         <div className="chat-scroll" ref={scrollRef}>
           {empty ? (
-            <section className="welcome">
-              <p className="welcome-kicker">基于 HowToCook 开源菜谱语料</p>
-              <h1 className="welcome-title">
-                先<span className="accent">尝尝咸淡</span>，<br />
-                再决定今晚做什么。
-              </h1>
-              <p className="welcome-sub">
-                问做法、报食材、要比方，都可以。答案会标注出自哪一道菜，点开即可看完整菜谱。
-              </p>
-              <ul className="suggest-list">
-                {SUGGESTIONS.map((s) => (
-                  <li key={s}>
-                    <button type="button" onClick={() => send(s)} disabled={running}>
-                      <SparkIcon width={15} height={15} />
-                      <span>{s}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <>
+              <ChatDecor />
+              <section className="welcome">
+                <p className="welcome-kicker">基于 HowToCook 开源菜谱语料</p>
+                <h1 className="welcome-title">
+                  先<span className="accent">尝尝咸淡</span>，<br />
+                  再决定今晚做什么。
+                </h1>
+                <p className="welcome-sub">
+                  问做法、报食材、要比方，都可以。答案会标注出自哪一道菜，点开即可看完整菜谱。
+                </p>
+                <ul className="suggest-list">
+                  {SUGGESTIONS.map((s) => (
+                    <li key={s}>
+                      <button type="button" onClick={() => send(s)} disabled={running}>
+                        <SparkIcon width={15} height={15} />
+                        <span>{s}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </>
           ) : (
             <div className="messages">
               {messages.map((m, i) =>

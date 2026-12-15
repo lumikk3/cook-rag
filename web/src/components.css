@@ -25,16 +25,35 @@
 }
 
 .msg.user .bubble {
-  max-width: 76%;
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
   padding: 10px 16px;
-  border-radius: 18px 18px 5px 18px;
-  background: var(--accent);
-  color: #fff9f4;
+  border-radius: 18px 18px 6px 18px;
+  background: linear-gradient(180deg, #c0552c 0%, #ab3d1b 100%);
+  color: #fff8f2;
   font-size: 14.5px;
-  line-height: 1.6;
-  box-shadow: 0 6px 20px -12px rgba(180, 67, 31, 0.7);
+  line-height: 1.75;
+  letter-spacing: 0.01em;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
+  box-shadow:
+    0 10px 24px -14px rgba(150, 55, 22, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+/* 尾巴：右下角一小片，朝右下方收口，和气泡底色齐平 */
+.msg.user .bubble::after {
+  content: "";
+  position: absolute;
+  right: -5px;
+  bottom: 1px;
+  width: 11px;
+  height: 11px;
+  background: #ab3d1b;
+  border-radius: 0 0 4px 0;
+  transform: rotate(45deg);
 }
 
 /* ============ 回答卡片 ============ */
@@ -565,7 +584,8 @@
   }
 
   .msg.user .bubble {
-    max-width: 88%;
+    max-width: 100%;
+    font-size: 14px;
   }
 }
 

@@ -8,6 +8,8 @@ import {
   getTasteZones,
 } from '../api'
 import { ArrowLeftIcon, PlusIcon, SparkIcon, TrashIcon } from './Icons'
+import { character } from '../lib/assets'
+import { KitchenItem } from './Decor'
 import type { ProfileItem, TasteZone } from '../types'
 import './taste-duo.css'
 
@@ -101,9 +103,43 @@ export function TastePage({ onBack }: { onBack: () => void }) {
             两张纸条：左边是你自己写下来的规矩，右边是我从对话里猜的。猜的不算数，你点头才算。
           </p>
         </div>
+        <div className="duo-stats" aria-label="口味记忆概览">
+          <div className="duo-stat manual">
+            <b>{manual.length}</b>
+            <span>我说了才算</span>
+          </div>
+          <div className="duo-stat pending">
+            <b>{pending.length}</b>
+            <span>待你确认</span>
+          </div>
+          <div className="duo-stat accepted">
+            <b>{accepted.length}</b>
+            <span>已采信</span>
+          </div>
+        </div>
       </header>
 
       <div className="duo-grid">
+        <aside className="duo-rail">
+          <h3>记忆怎么用</h3>
+          <ul className="duo-rail-list">
+            {KINDS.map((k) => (
+              <li key={k.key}>
+                <span className="duo-rail-emoji" aria-hidden="true">
+                  {k.emoji}
+                </span>
+                <div>
+                  <b>{k.label}</b>
+                  <small>{k.hint}</small>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="duo-rail-chef">
+            <img src={character('note.png')} alt="" />
+            <p>写下来的规矩比猜出来的话更管用，右边那些猜的先放着也行。</p>
+          </div>
+        </aside>
         {/* ---------------- 我说了才算 ---------------- */}
         <section className="duo-panel duo-manual">
           <header className="duo-head">
@@ -336,6 +372,8 @@ export function TastePage({ onBack }: { onBack: () => void }) {
         记忆规则：同一条被反复提到会提高置信度，手动添加默认 80%；超过 120 天没再提到、且你一直没确认的猜测会自动过期。
         账号编号 {zone?.uid ?? '—'}，数据只在你自己的目录里。
       </p>
+
+      <KitchenItem name="pot" className="duo-page-decor" />
     </div>
   )
 }

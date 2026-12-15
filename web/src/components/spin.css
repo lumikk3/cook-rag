@@ -134,31 +134,58 @@
   color: var(--ink-3);
 }
 
+/* 首屏把剩下的高度吃掉，避免卡片下面留一大片空白 */
+.spin-page.phase-idle .spin-hero {
+  flex: 1;
+}
+
+/* 气泡和小熊上下排：气泡在正常流里，文字永远落在自己的框内，不靠图片里的空泡对位 */
 .spin-hero-art {
   position: relative;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
   align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 360px;
+  isolation: isolate;
 }
 
-.spin-hero-art img {
-  width: min(320px, 82%);
+.spin-hero-chef {
+  width: min(310px, 80%);
   animation: chef-float 5s ease-in-out infinite;
   filter: drop-shadow(0 18px 26px rgba(120, 70, 40, 0.18));
 }
 
 .spin-bubble {
-  position: absolute;
-  top: 4%;
-  left: 2%;
-  padding: 8px 13px;
+  position: relative;
+  z-index: 3;
+  max-width: 92%;
+  padding: 9px 16px;
   border: 1px solid var(--line-strong);
-  border-radius: 14px 14px 14px 4px;
+  border-radius: 16px 16px 16px 16px;
   background: #fffdf9;
-  font-size: 13px;
+  font-size: 13.5px;
+  line-height: 1.5;
   color: var(--ink-2);
-  box-shadow: 0 8px 18px -14px rgba(90, 60, 40, 0.6);
-  animation: bubble-in 0.5s 0.15s;
+  box-shadow: 0 12px 24px -18px rgba(90, 60, 40, 0.8);
+  animation: bubble-in 0.5s 0.1s both, bubble-bob 6.5s 1.2s ease-in-out infinite;
+}
+
+/* 尾巴朝下，正对着小熊的脑袋 */
+.spin-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 11px;
+  height: 11px;
+  margin-left: -5px;
+  background: #fffdf9;
+  border-right: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0 0 3px 0;
+  transform: rotate(45deg);
 }
 
 @keyframes chef-float {
@@ -169,6 +196,11 @@
 @keyframes bubble-in {
   from { opacity: 0.35; transform: translateY(4px) scale(0.985); }
   to { opacity: 1; transform: none; }
+}
+
+@keyframes bubble-bob {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-6px) rotate(1.2deg); }
 }
 
 /* ---------------- 问答 ---------------- */
@@ -320,6 +352,7 @@
 
 /* ---------------- 掷骰 ---------------- */
 .spin-rolling {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -669,15 +702,12 @@
     order: -1;
   }
 
-  .spin-hero-art img {
-    width: 170px;
+  .spin-hero-chef {
+    width: 196px;
   }
 
-  .spin-bubble {
-    top: 0;
-    left: 50%;
-    transform: translateX(-50%);
-    animation: none;
+  .spin-hero-art {
+    min-height: 300px;
   }
 
   .spin-ask {
