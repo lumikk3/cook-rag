@@ -26,15 +26,16 @@
   position: relative;
   width: 100%;
   max-width: 520px;
-  min-width: 440px;
-  flex: 0 1 520px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
-/* 右半边那一大块空白：一碗水彩菜 + 两张手写小条，撑住版面重心 */
+/* 右半边那一大块空白：一碗水彩菜 + 两张手写小条，撑住版面重心。
+   宽度用 vw 自适应，屏幕窄了就跟着缩，不会因断点被整块藏掉。 */
 .auth-plate {
   position: relative;
-  flex: 0 0 auto;
-  width: clamp(200px, 16.5vw, 300px);
+  flex: 0 1 auto;
+  width: clamp(148px, 16vw, 300px);
   pointer-events: none;
   user-select: none;
 }
@@ -347,8 +348,31 @@
   text-align: center;
 }
 
-/* 屏幕不够宽就先舍掉插画，别让标题被挤成三行 */
-@media (max-width: 1600px) {
+/* 中等宽度：插画留着但缩小，手写条会顶到正文，先只留下碗 */
+@media (max-width: 1560px) {
+  .auth-art {
+    gap: 12px;
+    padding: 48px clamp(28px, 3vw, 48px) 40px;
+  }
+
+  .auth-plate {
+    width: clamp(160px, 18vw, 250px);
+  }
+
+  .auth-chit {
+    display: none;
+  }
+}
+
+/* 更窄：插画再缩一圈，撑到单栏布局前都留着 */
+@media (max-width: 1080px) {
+  .auth-plate {
+    width: clamp(118px, 15vw, 170px);
+  }
+}
+
+/* 单栏布局（≤900px）才整块收起 */
+@media (max-width: 900px) {
   .auth-plate {
     display: none;
   }
