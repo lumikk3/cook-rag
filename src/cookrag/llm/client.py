@@ -29,26 +29,40 @@ class LLMClient(ABC):
         return ""
 
 
+def _make_http(base: str, key: str, timeout_s: float) -> httpx.AsyncClient:
+    """按厂商创建连接池；key 为空时不带 Authorization（兼容本地无鉴权的推理服务）。"""
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    return httpx.AsyncClient(base_url=base, headers=headers, timeout=timeout_s)
+
+
 class OpenAIClient(LLMClient):
     def __init__(self, settings: Settings) -> None:
         self.s = settings
         self._model_main = settings.llm_model_main
         self._model_fast = settings.llm_model_fast
-        self._http = httpx.AsyncClient(base_url=settings.llm_api_base,
-                                       headers={"Authorization": f"Bearer {settings.llm_api_key}"},
-                                       timeout=settings.llm_timeout_s)
+        self._http_main = _make_http(settings.llm_main_api_base, settings.llm_main_api_key,
+                                     settings.llm_timeout_s)
+        # DECISION: 主/快模型可来自不同厂商，各用各的 base/key、各持一个连接池；
+        # 快模型未单独配置（base 与 key 都回落到主模型）时共用主连接池，避免重复建池。
+        if (settings.llm_fast_base == settings.llm_main_api_base
+                and settings.llm_fast_key == settings.llm_main_api_key):
+            self._http_fast = self._http_main
+        else:
+            self._http_fast = _make_http(settings.llm_fast_base, settings.llm_fast_key,
+                                         settings.llm_timeout_s)
 
     async def generate(self, system: str, user: str, *, fast: bool = False, **kw) -> str:
         # 主模型偶发 429/5xx 时先退避重试，再降级到快模型，避免整轮回答直接报 E_UPSTREAM
         import asyncio
 
-        models = [self._model_fast if fast else self._model_main]
+        models: list[tuple[str, httpx.AsyncClient]] = [(self._model_fast, self._http_fast)]
         if not fast:
-            models.append(self._model_fast)
+            models.insert(0, (self._model_main, self._http_main))
         last_exc: Exception | None = None
-        for model in models:
+        for model, http in models:
             # DECISION: 原来这里套了一层 for attempt in range(1)，attempt 恒为 0，
-            # 是无效循环；真正的重试路径是下面的模型降级（主模型失败 → 快模型）。
+            # 是无效循环；真正的重试路径是下面的模型降级（主模型失败 → 快模型，
+            # 两者来自不同厂商时各走各的连接池）。
             body = {
                 "model": model,
                 "messages": [{"role": "system", "content": system},
@@ -56,8 +70,9 @@ class OpenAIClient(LLMClient):
                 "temperature": kw.get("temperature", 0.3),
             }
 
-            async def _call(body: dict = body):
-                r = await self._http.post("/chat/completions", json=body)
+            async def _call(body: dict = body,
+                            http: httpx.AsyncClient = http):
+                r = await http.post("/chat/completions", json=body)
                 r.raise_for_status()
                 return r.json()["choices"][0]["message"]["content"]
 
@@ -73,15 +88,18 @@ class OpenAIClient(LLMClient):
         raise EUpstream(message=str(last_exc)) from last_exc
 
     async def aclose(self) -> None:
-        """关掉 httpx 连接池；不关的话每个 get_llm() 泄漏一个 AsyncClient。"""
-        await self._http.aclose()
+        """关掉 httpx 连接池；快模型与主模型共用连接池时只关一次。"""
+        await self._http_main.aclose()
+        if self._http_fast is not self._http_main:
+            await self._http_fast.aclose()
 
     async def generate_mm(self, system: str, user: str, *, image_b64: str = "",
                           mime: str = "image/jpeg", fast: bool = True, **kw) -> str:
         """图片 + 文字。上游不支持 image_url 时抛错，由调用方降级到 CLIP-only。"""
         if not image_b64:
             return await self.generate(system, user, fast=fast, **kw)
-        model = self._model_fast if fast else self._model_main
+        model, http = ((self._model_fast, self._http_fast) if fast
+                       else (self._model_main, self._http_main))
         body = {
             "model": model,
             "messages": [
@@ -95,8 +113,8 @@ class OpenAIClient(LLMClient):
             "temperature": kw.get("temperature", 0.1),
         }
 
-        async def _call():
-            r = await self._http.post("/chat/completions", json=body)
+        async def _call(body: dict = body, http: httpx.AsyncClient = http):
+            r = await http.post("/chat/completions", json=body)
             r.raise_for_status()
             return r.json()["choices"][0]["message"]["content"]
 
@@ -122,8 +140,9 @@ _retired: list[LLMClient] = []
 
 
 def _llm_cache_key(s: Settings) -> tuple:
-    """只取影响客户端行为的配置字段做缓存键。"""
-    return (s.offline_mode, s.llm_api_base, s.llm_api_key, s.llm_timeout_s,
+    """只取影响客户端行为的配置字段做缓存键（主/快两套 base/key 都要算进去）。"""
+    return (s.offline_mode, s.llm_main_api_base, s.llm_main_api_key,
+            s.llm_fast_api_base, s.llm_fast_api_key, s.llm_timeout_s,
             s.llm_model_main, s.llm_model_fast)
 
 
@@ -137,8 +156,7 @@ def get_llm(settings: Settings | None = None) -> LLMClient:
         return _llm
     if _llm is not None:
         _retired.append(_llm)
-    _llm = (OfflineLLM() if (s.offline_mode or not s.llm_api_key
-                             or s.llm_api_key == "sk-xxx") else OpenAIClient(s))
+    _llm = OfflineLLM() if (s.offline_mode or not s.llm_configured) else OpenAIClient(s)
     _llm_key = key
     return _llm
 

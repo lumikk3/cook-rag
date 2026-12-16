@@ -63,10 +63,18 @@ class Settings(BaseSettings):
     corpus_repo_url: str = "https://github.com/Anduin2017/HowToCook.git"
 
     # 模型
+    # DECISION: 主/快模型允许来自不同厂商，各自独立 base/key（快模型两个字段留空即复用主模型）。
+    # 旧变量名 LLM_API_BASE / LLM_API_KEY 保留为主模型的兼容别名，老 .env 无需迁移。
     llm_provider: str = "openai"
-    llm_api_base: str = "https://api.example.com/v1"
-    llm_api_key: str = ""
+    llm_main_api_base: str = Field(
+        default="https://api.example.com/v1",
+        validation_alias=AliasChoices("LLM_MAIN_API_BASE", "LLM_API_BASE"))
+    llm_main_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("LLM_MAIN_API_KEY", "LLM_API_KEY"))
     llm_model_main: str = "main-model"
+    llm_fast_api_base: str = ""   # 留空 = 快模型与主模型同一厂商
+    llm_fast_api_key: str = ""    # 留空 = 快模型与主模型同一把 key
     llm_model_fast: str = "fast-model"
     embed_model_path: str = "./models/bge-m3"
     rerank_model_path: str = "./models/bge-reranker-v2-m3"
@@ -179,6 +187,20 @@ class Settings(BaseSettings):
     @property
     def data_dir(self) -> Path:
         return REPO_ROOT / "data"
+
+    # ---- 模型路由：快模型可独立厂商，留空则整体回落到主模型 ----
+    @property
+    def llm_fast_base(self) -> str:
+        return self.llm_fast_api_base or self.llm_main_api_base
+
+    @property
+    def llm_fast_key(self) -> str:
+        return self.llm_fast_api_key or self.llm_main_api_key
+
+    @property
+    def llm_configured(self) -> bool:
+        """主模型 key 是否已配置（占位符 sk-xxx 视为未配置，用于降级判断）。"""
+        return bool(self.llm_main_api_key) and self.llm_main_api_key != "sk-xxx"
 
     @property
     def raw_dir(self) -> Path:

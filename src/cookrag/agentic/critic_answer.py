@@ -81,7 +81,7 @@ async def answer_relevance(query: str, answer: str, intent_type: str = "",
     settings = get_settings()
     if timeout is None:
         timeout = settings.critic_timeout_s
-    if settings.offline_mode or not settings.llm_api_key:
+    if settings.offline_mode or not settings.llm_configured:
         return None
     try:
         import asyncio

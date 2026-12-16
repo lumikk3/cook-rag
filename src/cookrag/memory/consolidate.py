@@ -79,7 +79,7 @@ async def consolidate(uid: str) -> dict:
     known = {i["norm"]: i for i in existing}
 
     settings = get_settings()
-    if settings.offline_mode or not settings.llm_api_key:
+    if settings.offline_mode or not settings.llm_configured:
         return {"created": 0, "skipped": "离线模式：不做 LLM 推断"}
 
     dialogue = "\n".join(f"- {t}" for t in texts)

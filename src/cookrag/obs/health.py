@@ -77,7 +77,7 @@ async def _neo4j(s: Settings) -> ReadyCheck:
 async def _llm(s: Settings) -> ReadyCheck:
     if s.offline_mode:
         return ReadyCheck(ok=True, mode="offline-recorded")
-    if s.llm_api_key and s.llm_api_key != "sk-xxx":
+    if s.llm_configured:
         return ReadyCheck(ok=True, mode="configured")
     return ReadyCheck(ok=False, mode="unconfigured")
 
