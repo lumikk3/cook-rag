@@ -63,7 +63,9 @@ async def main() -> int:
     t_start = time.perf_counter()
     s = get_settings()
     only = {x.strip() for x in args.only.split(",") if x.strip()}
-    want = (lambda name: not only or name in only)
+
+    def want(name: str) -> bool:
+        return not only or name in only
 
     m: dict = {}
     if want("intent"):

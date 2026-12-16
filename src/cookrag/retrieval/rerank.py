@@ -43,7 +43,9 @@ _RERANKER_CACHE: dict[tuple, Reranker] = {}
 
 def get_reranker(settings: Settings | None = None) -> Reranker:
     s = settings or get_settings()
-    key = (s.offline_mode, s.rerank_model_path)
+    # retrieval.yaml 的 rerank.model 作为缓存标识的一部分：换模型不会复用旧权重实例
+    model_tag = str((s.retrieval_cfg.get("rerank") or {}).get("model") or "")
+    key = (s.offline_mode, s.rerank_model_path, model_tag)
     cached = _RERANKER_CACHE.get(key)
     if cached is not None:
         return cached

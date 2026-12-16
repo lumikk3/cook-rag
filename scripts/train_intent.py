@@ -16,7 +16,7 @@ def main() -> int:
     info = fasttext_model.train()
     print(json.dumps(info, ensure_ascii=False))
     test = Path(__file__).resolve().parents[1] / "data" / "eval" / "golden_intent_test.jsonl"
-    rows = [json.loads(l) for l in test.open(encoding="utf-8") if l.strip()]
+    rows = [json.loads(line) for line in test.open(encoding="utf-8") if line.strip()]
     ok = 0
     for r in rows:
         label, conf, margin, _ = fasttext_model.predict(r["query"])

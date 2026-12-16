@@ -42,8 +42,8 @@ def _load_uses() -> dict[str, set[str]]:
         return _USES
     import json
 
-    from ..settings import REPO_ROOT
     from ..graph import schema
+    from ..settings import REPO_ROOT
 
     path = REPO_ROOT / "data/processed/triples.jsonl"
     uses: dict[str, set[str]] = {}
@@ -112,7 +112,11 @@ async def run_graph(limit: int | None = None, use_llm_link: bool = False,
         try:
             linked, _ms = await link_timed(c["query"], s, store)
         except Exception as exc:  # noqa: BLE001
-            linked = None
+            # DECISION: 链接失败时用空 LinkedEntities 而不是 None——后续 local_retrieve
+            # 需要非空对象，None 会在检索阶段炸成第二处错误（掩盖原始异常）
+            from ..retrieval.graph_link import LinkedEntities
+
+            linked = LinkedEntities()
             failures.append({"query": c["query"], "stage": "graph_link",
                              "detail": f"链接异常 {str(exc)[:60]}"})
         if linked is not None and want:
@@ -131,13 +135,13 @@ async def run_graph(limit: int | None = None, use_llm_link: bool = False,
             lr = await asyncio.to_thread(local_retrieve, store, f, linked, gc, 50)
             local_ms.append((time.perf_counter() - t0) * 1000)
             inc = {norm(x) for x in (exp.get("include") or [])}
-            exc = {norm(x) for x in (exp.get("exclude") or [])}
+            excl = {norm(x) for x in (exp.get("exclude") or [])}
             bad = []
             for did in list(lr.dish_scores)[:8]:
                 ings = {norm(x) for x in _uses_of(store, did)}
                 if inc and not (inc & ings):
                     bad.append((did, "缺必需食材"))
-                if exc and (exc & ings):
+                if excl and (excl & ings):
                     bad.append((did, "含排除食材"))
             cons_n += 1
             if bad:
@@ -279,5 +283,5 @@ async def _ablation(cases: list[dict], top_n: int = 40) -> dict:
         # 三项都没差异时给一句人话，免得读报告的人以为「指标坏了」
         "conclusion": _ablation_conclusion(on_r5 - off_r5,
                                           rate("on", "hit1") - rate("off", "hit1"),
-                                          off_v - on_v, rows["off"]["cn"]),
+                                          off_v - on_v, int(rows["off"]["cn"])),
     }

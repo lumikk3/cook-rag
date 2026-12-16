@@ -19,9 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from cookrag.graph import schema  # noqa: E402
-from cookrag.graph.community import (build_hierarchy_with_l0_ids,  # noqa: E402
-                                    detect_with_stats)
+from cookrag.graph.community import build_hierarchy_with_l0_ids, detect_with_stats  # noqa: E402
 from cookrag.graph.extract import extract_all, extract_dishes, write_triples  # noqa: E402
+from cookrag.graph.normalize import load_merge_log  # noqa: E402
 from cookrag.graph.summarize import summarize_all  # noqa: E402
 from cookrag.settings import get_settings  # noqa: E402
 
@@ -80,19 +80,21 @@ async def run(args: argparse.Namespace) -> dict:
         triples = _load_triples()
 
     if args.only is None or args.only == "graph":
-        if args.rebuild or args.only == "graph":
-            from cookrag.ingest.graph import Neo4jWriter
-            w = Neo4jWriter(s.neo4j_uri, s.neo4j_user, s.neo4j_password)
-            try:
-                w.init_schema()
-                if args.rebuild:
-                    w.wipe()
-                n_dish = w.write_dishes(extract_dishes())
-                wrote = w.write_triples(triples)
-                report["write"] = {"dishes": n_dish, "relations": wrote,
-                                   "rebuilt": bool(args.rebuild)}
-            finally:
-                w.close()
+        # DECISION: 默认路径（无 --rebuild / --only graph）也必须执行 MERGE 写入——
+        # 旧写法内层条件 `args.rebuild or args.only == "graph"` 让默认运行一个节点都不写，
+        # 与 docstring「抽取→写库」不符。--rebuild 只额外负责 wipe，语义不变。
+        from cookrag.ingest.graph import Neo4jWriter
+        w = Neo4jWriter(s.neo4j_uri, s.neo4j_user, s.neo4j_password)
+        try:
+            w.init_schema()
+            if args.rebuild:
+                w.wipe()
+            n_dish = w.write_dishes(extract_dishes())
+            wrote = w.write_triples(triples)
+            report["write"] = {"dishes": n_dish, "relations": wrote,
+                               "rebuilt": bool(args.rebuild)}
+        finally:
+            w.close()
 
     if args.only in (None, "community", "graph"):
         stat = detect_with_stats(triples, df_ratio=s.retrieval_cfg.get("graph", {})
@@ -128,9 +130,21 @@ async def run(args: argparse.Namespace) -> dict:
         report["verify"] = {
             "provenance": verify_provenance(triples),
             "summaries": verify_summaries(),
+            "normalize_merges": len(load_merge_log()),
         }
         if args.only is None or args.only == "graph":
             report["verify"]["graph"] = verify_graph(triples)
+            # 库里的关系类型必须全部落在白名单内（rel_types 校验入口）
+            try:
+                from cookrag.ingest.graph import rel_types
+                actual = rel_types(s.neo4j_uri, s.neo4j_user, s.neo4j_password)
+                report["verify"]["graph_rel_types"] = {
+                    "actual": actual,
+                    "outside_whitelist": [r for r in actual
+                                          if not schema.is_whitelisted(r)],
+                }
+            except Exception as exc:  # noqa: BLE001
+                report["verify"]["graph_rel_types"] = {"error": str(exc)[:120]}
 
     report["elapsed_s"] = round(time.perf_counter() - t0, 1)
     out = ROOT / "reports" / f"graph_build_{report['ts']}.json"
@@ -156,6 +170,19 @@ def _by(rows: list[dict]) -> dict[str, int]:
     return out
 
 
+def _verify_failures(verify: dict) -> list[str]:
+    """收集 report["verify"] 里失败的子检查（pass=False 或白名单越界）。"""
+    out: list[str] = []
+    for key, val in (verify or {}).items():
+        if not isinstance(val, dict):
+            continue
+        if val.get("pass") is False:
+            out.append(f"{key}: pass=False {val.get('error') or val.get('check') or ''}")
+        if key == "graph_rel_types" and val.get("outside_whitelist"):
+            out.append(f"graph_rel_types: 越界关系 {val['outside_whitelist']}")
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--rebuild", action="store_true")
@@ -165,6 +192,11 @@ def main() -> int:
     args = ap.parse_args()
     report = asyncio.run(run(args))
     print(json.dumps(report, ensure_ascii=False, indent=1)[:4000])
+    # DECISION: verify 失败必须非零退出，否则 CI/Makefile 会把假绿灯当通过。
+    failures = _verify_failures(report.get("verify") or {})
+    if failures:
+        print(f"[build_graph] VERIFY FAILED: {'; '.join(failures)}", file=sys.stderr)
+        return 1
     return 0
 
 

@@ -61,7 +61,7 @@ class Neo4jWriter:
             groups[(rel, t["head_type"], t["tail_type"])].append(t)
         counts: dict[str, int] = {}
         with self._driver.session() as s:
-            for (rel, head_type, tail_type), rows in groups.items():
+            for (rel, _head_type, tail_type), rows in groups.items():
                 if rel in (schema.SUBSTITUTE_OF,):
                     cypher = (
                         f"UNWIND $rows AS row "

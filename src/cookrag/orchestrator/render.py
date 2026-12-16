@@ -161,14 +161,23 @@ def _render_knowledge(results: list) -> str:
 def _render_detail(results: list) -> str:
     if not results:
         return "未找到菜谱详情。"
-    data, _ = _unwrap(results[0])
+    data, tr = _unwrap(results[0])
+    # DECISION: 「未找到该菜」这类兜底现在是 ok=False 的 ToolResult（message 即文案），
+    # 不再把裸 dict 当菜谱渲染——那会输出「【None】」。
+    if tr is not None and not tr.ok:
+        return tr.message or "未找到菜谱详情。"
     if not isinstance(data, dict):
         return str(data)
     out = [f"【{data.get('display_name')}】{data.get('intro', '')}"]
-    if len(results) > 1 and isinstance(results[-1], dict) and results[-1].get("matches"):
-        n = len(results[-1]["matches"])
-        if n > 1:
-            out.append(f"⚠️ 这道菜在语料里有 {n} 个版本，先给你看第一个。")
+    # 同名多版本提示：现在挂在 ToolResult.trace["matches"] 上，裸 dict 兼容旧写法
+    if len(results) > 1:
+        last_data, last_tr = _unwrap(results[-1])
+        matches = ((last_tr.trace or {}).get("matches")
+                   if isinstance(last_tr, ToolResult) else None)
+        if matches is None and isinstance(results[-1], dict):
+            matches = results[-1].get("matches")
+        if matches and len(matches) > 1:
+            out.append(f"⚠️ 这道菜在语料里有 {len(matches)} 个版本，先给你看第一个。")
     ings = data.get("ingredients", [])
     if ings:
         out.append("用料：")
@@ -189,6 +198,11 @@ def _render_detail(results: list) -> str:
 
 
 def _render_portion(results: list) -> str:
+    # 兜底说明（缺菜名/人数、未找到菜）是 ok=False 的 ToolResult，文案直接用 message
+    if results:
+        data0, tr0 = _unwrap(results[0])
+        if tr0 is not None and not tr0.ok and tr0.message:
+            return tr0.message
     if len(results) < 2:
         return "信息不足，需要菜名和人数。"
     data, _ = _unwrap(results[1])

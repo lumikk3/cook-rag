@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import re
 import shutil
 import time
 from pathlib import Path
@@ -63,6 +65,16 @@ _DDL = (
     END $$;
     """,
     "CREATE INDEX IF NOT EXISTS idx_chat_session_user ON chat_session(user_id, updated_at DESC)",
+    # owner_of 按 sid 反查归属：PK 是 (user_id, id)，单查 id 走不了索引
+    "CREATE INDEX IF NOT EXISTS idx_chat_session_sid ON chat_session(id)",
+    # 匿名认领绑定表：一个 anon_id 只能被一个账号认领一次（防二次抢认领）
+    """
+    CREATE TABLE IF NOT EXISTS anon_claim (
+        anon_id    TEXT PRIMARY KEY,
+        uid        TEXT NOT NULL,
+        claimed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+    """,
 )
 
 
@@ -109,12 +121,56 @@ _POOL = _Pool()
 
 
 # ---------------- 用户目录 ----------------
+# 匿名编号白名单：拒绝 `.`/`..`/斜杠/盘符，杜绝路径穿越（前端生成的是 u-xxxxxxxx）
+_ANON_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
 def tenant_dir(uid: str) -> Path:
     safe = "".join(ch for ch in uid if ch.isalnum() or ch in "-_") or "anon"
     root = get_settings().data_dir / "tenants" / safe
     for sub in ("sessions", "audit", "exports"):
         (root / sub).mkdir(parents=True, exist_ok=True)
     return root
+
+
+def _marker_path(anon_id: str) -> Path:
+    """认领绑定标记：PG 降级（无库）时的唯一真相，PG 可用时作快速短路。"""
+    return get_settings().data_dir / "tenants" / anon_id / ".claimed"
+
+
+def _read_marker(anon_id: str) -> str | None:
+    try:
+        p = _marker_path(anon_id)
+        if not p.is_file():
+            return None
+        return p.read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
+
+
+def _write_marker(anon_id: str, uid: str) -> None:
+    try:
+        p = _marker_path(anon_id)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(uid, encoding="utf-8")
+    except OSError as exc:  # 标记写失败不该让接口 500，PG 里还有一份
+        log.warning("anon_claim_marker_write_failed", error=str(exc)[:120])
+
+
+def _claim_marker(anon_id: str, uid: str) -> str:
+    """降级模式用 O_EXCL 原子抢占标记文件：并发认领只有一个能成功。"""
+    p = _marker_path(anon_id)
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        try:
+            os.write(fd, uid.encode("utf-8"))
+        finally:
+            os.close(fd)
+        return "claimed"
+    except FileExistsError:
+        current = _read_marker(anon_id) or ""
+        return "already" if current == uid else "denied"
 
 
 def _write_session_file(uid: str, sid: str, payload: dict) -> None:
@@ -173,7 +229,7 @@ class AccountStore:
             log.warning("register_failed", error=str(exc)[:160])
             raise AuthError("注册失败，请稍后再试", "E_REGISTER") from exc
         user = self._row(row)
-        await asyncio.to_thread(tenant_dir, user["uid"])
+        await asyncio.to_thread(tenant_dir, str(user["uid"]))
         return user
 
     async def login(self, username: str, password: str) -> dict:
@@ -195,7 +251,7 @@ class AccountStore:
             await conn.execute("UPDATE user_account SET last_login_at=now() WHERE id=$1", row["id"])
         user = self._row(row)
         user["last_login_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-        await asyncio.to_thread(tenant_dir, user["uid"])
+        await asyncio.to_thread(tenant_dir, str(user["uid"]))
         return user
 
     async def get(self, uid: str) -> dict | None:
@@ -218,11 +274,59 @@ class AccountStore:
             return int(await conn.fetchval("SELECT count(*) FROM user_account") or 0)
 
     # ---------- 匿名认领 ----------
+    async def _bind_anon(self, anon_id: str, uid: str) -> str:
+        """抢占匿名编号的归属：claimed=本次抢到 / already=已归自己 / denied=已被他人认领。
+
+        DECISION: 先抢绑定再搬数据——绑定用 PG 唯一键（ON CONFLICT DO NOTHING）
+        或文件 O_EXCL 原子抢占，保证并发认领只有一个赢家；输家不搬任何数据。
+        """
+        existing = _read_marker(anon_id)
+        if existing is not None:
+            return "already" if existing == uid else "denied"
+        pool = await _POOL.get()
+        if pool is not None:
+            async with pool.acquire() as conn:
+                res = await conn.execute(
+                    "INSERT INTO anon_claim (anon_id, uid) VALUES ($1, $2)"
+                    " ON CONFLICT (anon_id) DO NOTHING", anon_id, uid)
+                if str(res).endswith("1"):
+                    _write_marker(anon_id, uid)  # 尽力而为；PG 是主真相
+                    return "claimed"
+                row = await conn.fetchrow(
+                    "SELECT uid FROM anon_claim WHERE anon_id=$1", anon_id)
+                if row and row["uid"] == uid:
+                    _write_marker(anon_id, uid)
+                    return "already"
+                return "denied"
+        return _claim_marker(anon_id, uid)
+
     async def claim_anon(self, anon_id: str, uid: str) -> dict:
-        """把登录前攒下的画像/会话挂到账号下（只允许认领一次，避免互相串号）。"""
-        moved = {"profile": 0, "sessions": 0}
+        """把登录前攒下的画像/会话挂到账号下（只允许认领一次，避免互相串号）。
+
+        安全约束：anon_id 严格格式校验 + resolve 后必须仍在 data/tenants 内
+        （防路径穿越）；已绑定其他用户的 anon 不得被二次认领（幂等且防抢）。
+        """
+        moved: dict[str, Any] = {"profile": 0, "sessions": 0, "status": "noop"}
         if not anon_id or anon_id == uid:
             return moved
+        if not _ANON_RE.match(anon_id):
+            # 拒绝 . / .. / 斜杠等一切能逃出 tenants 目录的编号
+            raise AuthError("匿名编号不合法", "E_BAD_INPUT")
+        tenants_root = (get_settings().data_dir / "tenants").resolve()
+        src = (tenants_root / anon_id).resolve()
+        if src.parent != tenants_root:
+            # 格式校验之外的兜底：符号链接等仍可能把 resolve 后的路径带出根目录
+            raise AuthError("匿名编号不合法", "E_BAD_INPUT")
+
+        status = await self._bind_anon(anon_id, uid)
+        moved["status"] = status
+        if status == "denied":
+            log.warning("anon_claim_denied_already_bound", uid=uid, anon=anon_id[:16])
+            return moved
+        if status == "already":
+            # 幂等：同一账号重复提交不再搬（搬也搬不出东西，但省一次全表 UPDATE）
+            return moved
+
         from ..memory.profile import get_profile_store
 
         moved["profile"] = await get_profile_store().merge_user(anon_id, uid)
@@ -230,12 +334,12 @@ class AccountStore:
         pool = await _POOL.get()
         if pool is not None:
             async with pool.acquire() as conn:
+                # 绑定已抢到，这里只会被赢家执行一次；条件仍限定 user_id=$1 兜底
                 res = await conn.execute(
                     "UPDATE chat_session SET user_id=$2, updated_at=now()"
                     " WHERE user_id=$1", anon_id, uid)
                 tail = str(res).split()[-1]
                 moved["sessions"] = int(tail) if tail.isdigit() else 0
-        src = get_settings().data_dir / "tenants" / anon_id
         dst = tenant_dir(uid)
         if src.is_dir():
             for name in ("sessions", "audit"):
@@ -275,6 +379,26 @@ class SessionArchive:
                  "updated_at": r["updated_at"].isoformat(),
                  "message_count": r["message_count"]} for r in recs]
 
+    async def foreign_owner(self, sid: str, uid: str) -> str | None:
+        """返回持有该 sid 的『其他』uid；sid 不存在、或只在自己名下时返回 None。
+
+        DECISION: 不能简单查 LIMIT 1——不同账号可能恰好都有 s1 这种短 id，
+        随便返回一个会把合法用户误判成 403。只在「别人有、我没有」时才算冲突。
+        """
+        if not sid:
+            return None
+        pool = await _POOL.get()
+        if pool is None:
+            for other, sessions in self._mem.items():
+                if other != uid and sid in sessions:
+                    return other
+            return None
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT user_id FROM chat_session WHERE id=$1 AND user_id<>$2"
+                " LIMIT 1", sid, uid)
+        return row["user_id"] if row else None
+
     async def get(self, uid: str, sid: str) -> dict | None:
         pool = await _POOL.get()
         if pool is None:
@@ -292,7 +416,7 @@ class SessionArchive:
                 "updated_at": rec["updated_at"].isoformat(),
                 "messages": (payload or {}).get("messages", [])}
 
-    async def save(self, uid: str, sid: str, title: str, messages: list) -> dict:
+    async def save(self, uid: str, sid: str, title: str, messages: Any) -> dict:
         snapshot = {"id": sid, "title": title, "messages": messages,
                     "updated_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
         pool = await _POOL.get()

@@ -35,8 +35,8 @@ def save_upload(data: bytes, suffix: str = ".jpg") -> dict:
     max_bytes = int(cfg.get("max_bytes", 5 * 1024 * 1024))
     if len(data) > max_bytes:
         raise ValueError(f"图片超过 {max_bytes // 1024 // 1024} MB 限制")
-    with Image.open(io.BytesIO(data)) as im:
-        im = im.convert("RGB")
+    with Image.open(io.BytesIO(data)) as img:
+        im = img.convert("RGB")
         w, h = im.size
         if max(w, h) < 120:
             raise ValueError("图片太小（长边需 ≥120px）")
@@ -62,7 +62,8 @@ def _thumb(im, long_edge: int) -> bytes:
     w, h = im.size
     scale = long_edge / max(w, h)
     if scale < 1:
-        im = im.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.LANCZOS)
+        im = im.resize((max(1, int(w * scale)), max(1, int(h * scale))),
+                       getattr(Image, "Resampling", Image).LANCZOS)
     buf = io.BytesIO()
     im.save(buf, format="JPEG", quality=82, optimize=True)
     return buf.getvalue()

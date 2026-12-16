@@ -27,6 +27,9 @@ data/tenants/
 
 # Reports：只留可读的方案与评测结论，跑批明细不入库
 reports/eval/runs/
+reports/eval/legacy/
+reports/graph_build_*.json
+reports/vision_build_*.json
 reports/**/*.png
 reports/**/*.jpg
 
@@ -38,6 +41,7 @@ data/index/
 
 # 运行日志与临时备份
 logs/
+*.log
 .tmp_scripts_backup/
 
 # IDE

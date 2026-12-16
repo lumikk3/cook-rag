@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from functools import lru_cache
@@ -25,15 +26,50 @@ def _dish_names() -> set[str]:
     return _load_dish_names()
 
 
-async def session_history(session_id: str | None, query: str | None = None) -> list[dict]:
+async def session_messages(session_id: str | None, *, limit: int = 60,
+                           user_id: str | None = None) -> list[dict]:
+    """读会话消息：Redis 短期记忆优先；Redis 为空/不可用时回灌 PG 会话存档。
+
+    服务重启、Redis 驱逐或换设备后，`session:{uid}:{sid}` 会丢，但用户在会话列表里点开
+    旧会话继续聊时，`chat_session` 里其实还存着完整消息。这里把存档回灌进来，
+    避免多轮上下文说断就断。
+    """
+    if not session_id:
+        return []
+    msgs: list[dict] = []
+    try:
+        # uid 分桶（session:{uid}:{sid}），与 api 层写入用同一把 key
+        msgs = await get_session_store().get(session_id, limit=limit, uid=user_id)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("history_load_failed_degraded", error=str(exc))
+    if not msgs and user_id:
+        try:
+            from ..security.accounts import get_session_archive
+            snap = await get_session_archive().get(user_id, session_id)
+            raw = (snap or {}).get("messages") or []
+            msgs = [m for m in raw if isinstance(m, dict) and m.get("content") is not None]
+            # 回灌缓存，后续同一会话不必再查 PG
+            for m in msgs[-20:]:
+                try:
+                    await get_session_store().append(
+                        session_id, str(m.get("role") or "user"),
+                        str(m.get("content") or ""), meta={"restored": True},
+                        uid=user_id)
+                except Exception:  # noqa: BLE001
+                    break
+        except Exception as exc:  # noqa: BLE001
+            log.warning("history_archive_fallback_failed", error=str(exc)[:120])
+    return msgs[-limit:]
+
+
+async def session_history(session_id: str | None, query: str | None = None,
+                          user_id: str | None = None) -> list[dict]:
     """取历史消息，剔除「本轮刚写入的用户问题」，避免自己重复自己。"""
     if not session_id:
         return []
     limit = max(4, get_settings().history_max_turns)
-    try:
-        msgs = await get_session_store().get(session_id, limit=limit + 2)
-    except Exception as exc:  # noqa: BLE001
-        log.warning("history_load_failed_degraded", error=str(exc))
+    msgs = await session_messages(session_id, limit=limit + 2, user_id=user_id)
+    if not msgs:
         return []
     if query and msgs:
         last = msgs[-1]
@@ -60,21 +96,38 @@ def _format_turns(msgs: list[dict], *, max_chars: int = 700) -> str:
     return "\n".join(out)
 
 
-async def rolling_summary(session_id: str | None, history: list[dict]) -> str:
-    """历史过长时把早期对话压成一段摘要，缓存在 Redis，条数不回退就复用。"""
+async def rolling_summary(session_id: str | None, history: list[dict],
+                          query: str | None = None,
+                          user_id: str | None = None) -> str:
+    """历史过长时把早期对话压成一段摘要，缓存在 Redis，早期内容变了才重算。
+
+    DECISION: 缓存不能只比「early 的条数」——原先是 `mark >= len(early)`，而
+    history 被 limit=12 截断后 early 最多 8 条，第一次写进去就永久命中，摘要
+    再也不滚动。改成比对「被摘要的早期消息内容指纹」，新消息滚进来指纹就变。
+    """
     trigger = get_settings().history_summary_trigger
     if not session_id or len(history) <= trigger:
         return ""
     keep_tail = 4
-    early = history[:-keep_tail]
+    # 摘要应覆盖比「送进 prompt 的最近 12 条」更长的窗口，否则一触发就封顶
+    full = await session_messages(session_id, limit=50, user_id=user_id)
+    if query and full:
+        last = full[-1]
+        if last.get("role") == "user" and (last.get("content") or "").strip() == query.strip():
+            full = full[:-1]
+    msgs = full if len(full) > len(history) else history
+    if len(msgs) <= trigger:
+        return ""
+    early = msgs[:-keep_tail]
     if not early:
         return ""
 
-    cache = await _cache_get(session_id)
-    if cache and cache.get("mark", 0) >= len(early):
+    text = _format_turns(early, max_chars=_MAX_SUMMARY_CHARS * 4)
+    fp = hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
+    cache = await _cache_get(session_id, user_id)
+    if cache and cache.get("fp") == fp and cache.get("text"):
         return cache.get("text", "")
 
-    text = _format_turns(early, max_chars=_MAX_SUMMARY_CHARS * 2)
     summary = ""
     try:
         from ..llm.client import get_llm
@@ -88,16 +141,23 @@ async def rolling_summary(session_id: str | None, history: list[dict]) -> str:
     if not summary:
         summary = _format_turns(early, max_chars=_MAX_SUMMARY_CHARS)
     summary = summary[: _MAX_SUMMARY_CHARS * 2]
-    await _cache_set(session_id, {"mark": len(early), "text": summary})
+    await _cache_set(session_id, {"fp": fp, "mark": len(early), "text": summary},
+                     user_id=user_id)
     return summary
 
 
-async def _cache_get(session_id: str) -> dict | None:
+def _summary_key(session_id: str, user_id: str | None) -> str:
+    # DECISION: 摘要缓存与会话消息同口径按 uid 分桶，防跨用户读到别人会话的摘要
+    bucket = (user_id or "").strip() or "anon"
+    return f"summary:{bucket}:{session_id}"
+
+
+async def _cache_get(session_id: str, user_id: str | None = None) -> dict | None:
     try:
         from redis.asyncio import Redis
         r = Redis.from_url(get_settings().redis_url)
         try:
-            raw = await r.get(f"summary:{session_id}")
+            raw = await r.get(_summary_key(session_id, user_id))
         finally:
             await r.aclose()
         return json.loads(raw) if raw else None
@@ -105,12 +165,14 @@ async def _cache_get(session_id: str) -> dict | None:
         return None
 
 
-async def _cache_set(session_id: str, payload: dict) -> None:
+async def _cache_set(session_id: str, payload: dict,
+                     user_id: str | None = None) -> None:
     try:
         from redis.asyncio import Redis
         r = Redis.from_url(get_settings().redis_url)
         try:
-            await r.set(f"summary:{session_id}", json.dumps(payload, ensure_ascii=False), ex=86400)
+            await r.set(_summary_key(session_id, user_id),
+                        json.dumps(payload, ensure_ascii=False), ex=86400)
         finally:
             await r.aclose()
     except Exception:  # noqa: BLE001

@@ -22,7 +22,9 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
 from cookrag.retrieval.colbert import (  # noqa: E402
-    MAX_DOC_TOKENS, ColbertIndex, project_matrix,
+    MAX_DOC_TOKENS,
+    ColbertIndex,
+    project_matrix,
 )
 from cookrag.settings import get_settings  # noqa: E402
 
@@ -97,7 +99,7 @@ def main() -> int:
         batch = todo[start:start + args.batch]
         toks = embedder.token_vectors([r["text"] for _, r in batch],
                                      max_len=MAX_DOC_TOKENS)
-        for (_, r), tok in zip(batch, toks):
+        for (_, r), tok in zip(batch, toks, strict=True):
             proj_vecs = (tok @ proj).astype("float16")
             ids.append(r["chunk_id"])
             vecs_parts.append(proj_vecs)

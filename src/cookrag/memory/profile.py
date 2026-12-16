@@ -440,6 +440,9 @@ def profile_prompt(items: list[dict]) -> str:
         if not v:
             continue
         if it.get("origin") == "inferred" and not _is_active(it):
+            # 未确认的忌口/过敏统一走 pending_notes（只软提醒、不参与过滤）
+            if it.get("kind") in ("dislike", "allergy"):
+                continue
             guessed.append(v)
             continue
         buckets.setdefault(it.get("kind", ""), []).append(v)
@@ -448,6 +451,10 @@ def profile_prompt(items: list[dict]) -> str:
         vals = buckets.get(kind, [])
         if vals:
             parts.append(f"{KIND_LABEL.get(kind, kind)}：{'、'.join(vals[:8])}")
+    pending = pending_notes(items)
+    if pending:
+        parts.append(f"（以下忌口是我从过往对话里猜的、用户还没确认，只作轻提醒、不要当成硬限制："
+                     f"{'、'.join(pending[:6])}）")
     if guessed:
         parts.append(f"（以下是我从过往对话里猜的、用户还没确认，只作倾向参考、不要当成硬限制："
                      f"{'、'.join(guessed[:6])}）")

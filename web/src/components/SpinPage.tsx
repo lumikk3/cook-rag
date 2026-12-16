@@ -19,7 +19,7 @@ const PIPS: Record<number, number[]> = {
   6: [0, 2, 3, 5, 6, 8],
 }
 
-export function SpinPage({ onBack }: { onBack: () => void }) {
+export function SpinPage({ onBack, sessionId }: { onBack: () => void; sessionId?: string }) {
   const [phase, setPhase] = useState<Phase>('idle')
   const [questions, setQuestions] = useState<SpinQuestion[]>([])
   const [step, setStep] = useState(0)
@@ -69,7 +69,7 @@ export function SpinPage({ onBack }: { onBack: () => void }) {
     setResult(null)
     resultRef.current = null
     // 骰子在转的同时就把请求发出去，转完刚好有结果，不用让用户干等
-    const req = spinMeal(finalAnswers, excludeIds).then((r) => {
+    const req = spinMeal(finalAnswers, excludeIds, sessionId || '').then((r) => {
       resultRef.current = r
       if (r) prevIdsRef.current = r.dishes.map((d) => d.dish_id)
       if (!r) setError('后端没给出结果，检查一下服务是否在跑')
@@ -98,7 +98,7 @@ export function SpinPage({ onBack }: { onBack: () => void }) {
         window.setTimeout(() => setPhase('reveal'), 200)
       }
     }, rest)
-  }, [])
+  }, [sessionId])
 
   // 「再掷一把」：保留刚才的选择，只重新抽签，并避开上一批菜；
   // 「重来」（header）才是清空答案、回到第一问。
@@ -131,7 +131,7 @@ export function SpinPage({ onBack }: { onBack: () => void }) {
       {phase === 'idle' && (
         <section className="spin-hero">
           <div className="spin-hero-copy">
-            <span className="spin-kicker">随机 · 有依据 · 不重样</span>
+            <span className="spin-kicker">随机 · 有依据 · 会话内稳定</span>
             <h2>
               别纠结了，
               <br />
@@ -145,7 +145,7 @@ export function SpinPage({ onBack }: { onBack: () => void }) {
               <SparkIcon width={16} height={16} />
               开始，我饿了
             </button>
-            <span className="spin-hero-note">同样的答案也可能抽到不同的菜，这就是今天的运气。</span>
+            <span className="spin-hero-note">同一套选择会给同一批菜；想换口味就点「再掷一把」。</span>
           </div>
           <div className="spin-hero-art">
             <span className="spin-bubble">今儿想吃点什么？</span>
@@ -303,7 +303,7 @@ export function SpinPage({ onBack }: { onBack: () => void }) {
 
               <div className="paper-foot">
                 <span>
-                  从 {result.pool_size} 道符合条件的菜里加权随机抽出
+                  从 {result.pool_size} 道符合条件的菜里随机抽出（同一会话同样的选择结果固定）
                   {result.relaxed?.length
                     ? `（这道组合太冷门，放宽了${result.relaxed
                         .map((r) => ({ veg: '配菜', protein: '主料', time: '时间' }[r] ?? r))

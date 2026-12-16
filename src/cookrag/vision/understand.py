@@ -91,12 +91,12 @@ def _clip_candidates(path: str, top_k: int,
     enc = get_encoder()
     if not enc.available:
         return [], ["CLIP 权重缺失，视觉检索未启用"]
-    from .indexer import ImageVectorStore
+    from .indexer import get_image_store
 
     vec = enc.encode_image(path)
     # 先按菜聚合（同菜多图取加权分），避免前 5 张全是同一道菜
-    grouped = ImageVectorStore().search_dishes(vec, top_k=top_k,
-                                               exclude_image_ids=exclude_image_ids)
+    grouped = get_image_store().search_dishes(vec, top_k=top_k,
+                                              exclude_image_ids=exclude_image_ids)
     names = _dish_names()
     cands = []
     for g in grouped:

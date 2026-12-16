@@ -11,14 +11,13 @@
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import time
 from collections import Counter
 from pathlib import Path
 
-from ..settings import get_settings
+from ..settings import REPO_ROOT, get_settings
 from . import schema
 from .community import community_id
 
@@ -151,7 +150,14 @@ async def _llm_summary(members: list[str], recipes: dict[str, dict],
 
 # ---------- 主流程 ----------
 def _cache_path(path: Path | None = None) -> Path:
-    return path or (get_settings().processed_dir / "community_summaries.json")
+    if path:
+        return path
+    s = get_settings()
+    raw = str((s.retrieval_cfg.get("graph") or {}).get("summary_cache") or "").strip()
+    if raw:
+        p = Path(raw)
+        return p if p.is_absolute() else (REPO_ROOT / p)
+    return s.processed_dir / "community_summaries.json"
 
 
 def load_cache(path: Path | None = None) -> dict[str, dict]:
@@ -180,8 +186,11 @@ def save_cache(rows: list[dict], path: Path | None = None) -> Path:
 
 async def summarize_all(hierarchy: dict[str, list[list[str]]], *,
                         use_llm: bool = True,
-                        levels: tuple[str, ...] = schema.SUMMARY_LLM_LEVELS,
+                        levels: tuple[str, ...] | None = None,
                         path: Path | None = None) -> dict[str, list[dict]]:
+    if levels is None:
+        cfg_levels = (get_settings().retrieval_cfg.get("graph") or {}).get("summary_llm_levels")
+        levels = tuple(str(x) for x in cfg_levels) if cfg_levels else schema.SUMMARY_LLM_LEVELS
     recipes = _load_recipes()
     names = _dish_names(recipes)
     all_names = names
@@ -243,17 +252,3 @@ async def summarize_all(hierarchy: dict[str, list[list[str]]], *,
     save_cache([r for lv in out.values() for r in lv], path)
     out["_stats"] = [stats]  # type: ignore[assignment]
     return out
-
-
-def summarize_community(members: list[str]) -> dict:
-    """兼容旧调用：单社区模板摘要（同步、不调 LLM）。"""
-    recipes = _load_recipes()
-    names = _dish_names(recipes)
-    text = template_summary(members, recipes, names)
-    return {"community_id": community_id(members), "summary": text,
-            "summary_degraded": False, "violations": [], "n_members": len(members),
-            "avg_chars": len(text)}
-
-
-def fingerprint(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]

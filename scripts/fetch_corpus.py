@@ -29,9 +29,13 @@ def _clone_remote(url: str, dest: Path) -> Path:
     return dest
 
 
-def _copy_corpus(source: Path, raw_dir: Path) -> int:
-    """把 source 下 dishes/ 与 tips/ 的 .md 复制到 raw_dir，保留相对路径。"""
+def _copy_corpus(source: Path, raw_dir: Path) -> tuple[int, set[str]]:
+    """把 source 下 dishes/ 与 tips/ 的 .md 复制到 raw_dir，保留相对路径。
+
+    返回 (复制数, 目标侧相对路径集合)，供镜像同步判断孤儿文件。
+    """
     count = 0
+    copied: set[str] = set()
     for sub in ("dishes", "tips"):
         src_base = source / sub
         if not src_base.exists():
@@ -41,8 +45,28 @@ def _copy_corpus(source: Path, raw_dir: Path) -> int:
             dst = raw_dir / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(md, dst)
+            copied.add(rel.as_posix())
             count += 1
-    return count
+    return count, copied
+
+
+def _prune_orphans(raw_dir: Path, copied: set[str]) -> int:
+    """镜像同步：删除 raw_dir 下源里已不存在的 .md（只清 dishes/、tips/ 子树）。
+
+    DECISION: data/raw 是 gitignore 的可重建产物（README 声明可随时删重跑），
+    删掉的菜若残留会继续进 manifest → 每次复制后按源做差量清理。
+    只遍历 dishes/tips 两个子树且只删 .md，避免误删 manifest.json、_src_clone 等其他内容。
+    """
+    removed = 0
+    for sub in ("dishes", "tips"):
+        base = raw_dir / sub
+        if not base.exists():
+            continue
+        for md in base.rglob("*.md"):
+            if md.relative_to(raw_dir).as_posix() not in copied:
+                md.unlink()
+                removed += 1
+    return removed
 
 
 def main() -> int:
@@ -60,11 +84,12 @@ def main() -> int:
         print(f"[fetch] 从远端克隆: {settings.corpus_repo_url}")
         source = _clone_remote(settings.corpus_repo_url, raw_dir / "_src_clone")
 
-    n = _copy_corpus(source, raw_dir)
+    n, copied = _copy_corpus(source, raw_dir)
+    removed = _prune_orphans(raw_dir, copied)
     manifest = build_manifest(raw_dir)
     write_manifest(raw_dir, manifest)
-    print(f"[fetch] 复制 {n} 个 md；manifest: files={len(manifest['files'])} "
-          f"excluded={len(manifest['excluded'])}")
+    print(f"[fetch] 复制 {n} 个 md；清理孤儿 {removed} 个；manifest: "
+          f"files={len(manifest['files'])} excluded={len(manifest['excluded'])}")
     for ex in manifest["excluded"][:10]:
         print(f"  excluded: {ex['path']} ({ex['reason']})")
     return 0

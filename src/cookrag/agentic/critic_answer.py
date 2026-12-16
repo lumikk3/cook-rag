@@ -53,11 +53,13 @@ def evaluate(answer: str, citations: list[Citation],
                          _give_up_text(recent_dishes or []))
 
 
-def within_limits(counters: dict[str, int]) -> bool:
+def within_limits(counters: dict[str, int], *, max_total: int | None = None) -> bool:
+    """反思动作上限：单类动作各 ≤1、累计 ≤ app.yaml reflex.max_actions。"""
+    total_cap = MAX_TOTAL if max_total is None else max_total
     return (counters.get("rewrite", 0) <= MAX_REWRITE
             and counters.get("expand", 0) <= MAX_EXPAND
             and counters.get("web", 0) <= MAX_WEB
-            and sum(counters.values()) <= MAX_TOTAL)
+            and sum(counters.values()) <= total_cap)
 
 
 _REL_SYSTEM = (
@@ -68,7 +70,7 @@ _REL_SYSTEM = (
 
 
 async def answer_relevance(query: str, answer: str, intent_type: str = "",
-                           *, timeout: float = 6.0) -> tuple[bool, str] | None:
+                           *, timeout: float | None = None) -> tuple[bool, str] | None:
     """fast 模型语义相关性检查。
 
     返回 (是否相关, 原因)；模型不可用 / 超时 / 解析失败时返回 None，调用方按「不阻断」处理。
@@ -77,6 +79,8 @@ async def answer_relevance(query: str, answer: str, intent_type: str = "",
     if not answer or len(answer.strip()) < 10:
         return None
     settings = get_settings()
+    if timeout is None:
+        timeout = settings.critic_timeout_s
     if settings.offline_mode or not settings.llm_api_key:
         return None
     try:

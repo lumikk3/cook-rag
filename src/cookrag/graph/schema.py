@@ -78,18 +78,5 @@ CONSTRAINTS: tuple[str, ...] = (
 )
 
 
-def node_key(label: str) -> str:
-    """各标签的主键属性名。"""
-    return {
-        DISH: "dish_id",
-        INGREDIENT: "norm",
-        TOOL: "name",
-        TECHNIQUE: "name",
-        CATEGORY: "name",
-        FLAVOR: "name",
-        COMMUNITY: "community_id",
-    }[label]
-
-
 def is_whitelisted(rel_type: str) -> bool:
     return rel_type in ALL_REL_TYPES

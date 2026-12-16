@@ -101,7 +101,7 @@ def _graph_evidence_block(graph_evidence: list[dict], dish_names: dict[str, str]
     lines: list[str] = []
     seen: set[str] = set()
     for e in graph_evidence[:14]:
-        dish = dish_names.get(e.get("dish_id"), e.get("dish_id", ""))
+        dish = dish_names.get(str(e.get("dish_id") or ""), e.get("dish_id", ""))
         rel = _REL_ZH.get(str(e.get("rel")), str(e.get("rel")))
         tail = str(e.get("tail") or "")
         if not dish or not tail:
@@ -121,16 +121,22 @@ def _community_block(communities: list[dict]) -> str:
     rows = [c for c in (communities or []) if c.get("summary")][:3]
     if not rows:
         return ""
-    lines = [f"- {c.get('summary')}" for c in rows]
+    from ..memory.context import trim_to_tokens
+    budget = int((get_settings().retrieval_cfg.get("graph") or {})
+                 .get("summary_token_budget", 800))
+    lines_txt = trim_to_tokens("\n".join(f"- {c.get('summary')}" for c in rows), budget)
+    if not lines_txt:
+        return ""
     return ("社区摘要（只是这一片菜的概览，用于把握方向与排序，不作为事实依据，"
-            "不要引用里面的说法当结论）：\n" + "\n".join(lines))
+            "不要引用里面的说法当结论）：\n" + lines_txt)
 
 
 def build_user_prompt(*, query: str, intent: IntentResult, results: list,
                       history_text: str, summary: str, profile_text: str,
                       web: bool, note: str = "",
                       graph_evidence: list[dict] | None = None,
-                      communities: list[dict] | None = None) -> str:
+                      communities: list[dict] | None = None,
+                      retrieval_budget: int | None = None) -> str:
     from ..tools.recipe import _load_recipes
 
     recipes = _load_recipes()
@@ -182,11 +188,19 @@ def build_user_prompt(*, query: str, intent: IntentResult, results: list,
         elif isinstance(r.data, list):
             facts.append({"条目": [x for x in r.data if isinstance(x, (str, int, float))][:8]})
 
-    # 知识文档正文较长，给更大的事实预算；普通菜谱仍保持精简
-    fact_limit = 6000 if is_knowledge else 2400
+    # 事实预算走统一的 ContextBudget（app.yaml budget.retrieval_tokens），不再写死字符数
+    if retrieval_budget is None:
+        from ..memory.context import ContextBudget
+        retrieval_budget = ContextBudget().retrieval
     if facts:
-        blocks.append("可用事实（只能从这里取材）：\n"
-                      + json.dumps(facts, ensure_ascii=False, indent=1)[:fact_limit])
+        from ..memory.context import trim_to_tokens
+        facts_text = json.dumps(facts, ensure_ascii=False, indent=1)
+        if not is_knowledge:
+            # 普通菜谱一屏够用，别把整个预算都喂给模型；知识题保留完整预算
+            facts_text = trim_to_tokens(facts_text, min(2400, retrieval_budget))
+        else:
+            facts_text = trim_to_tokens(facts_text, retrieval_budget)
+        blocks.append("可用事实（只能从这里取材）：\n" + facts_text)
     else:
         blocks.append("可用事实：无（本地菜谱库没有匹配内容）")
 
@@ -273,7 +287,8 @@ async def compose(*, query: str, intent: IntentResult, results: list, citations:
                   history_text: str = "", summary: str = "", profile_text: str = "",
                   web: bool = False, note: str = "",
                   graph_evidence: list[dict] | None = None,
-                  communities: list[dict] | None = None) -> tuple[str, str]:
+                  communities: list[dict] | None = None,
+                  retrieval_budget: int | None = None) -> tuple[str, str]:
     """返回 (答案文本, 生成方式)。生成方式写进链路，便于判断是否走了兜底。"""
     s = get_settings()
     if s.offline_mode:
@@ -281,12 +296,21 @@ async def compose(*, query: str, intent: IntentResult, results: list, citations:
         return (ensure_web_label(text) if web else text), "template"
     try:
         from ..llm.client import get_llm
+        # 知识类答案是「查用法」而不是「聊天」：同一问题同一事实必须稳定复现，
+        # 因此关闭采样；推荐类仍保留 0.5 让措辞自然些。
+        temp = 0.0 if intent.type == IntentType.KNOWLEDGE_QUERY else 0.5
         prompt = build_user_prompt(query=query, intent=intent, results=results,
                                    history_text=history_text, summary=summary,
                                    profile_text=profile_text, web=web, note=note,
                                    graph_evidence=graph_evidence,
-                                   communities=communities)
-        text = (await get_llm().generate(SYSTEM, prompt, temperature=0.5)).strip()
+                                   communities=communities,
+                                   retrieval_budget=retrieval_budget)
+        if web:
+            # 联网兜底走的统一封装（便于测试替换 / 后续加检索后处理）
+            from ..tools.web import answer_with_web
+            text = (await answer_with_web(SYSTEM, prompt, temperature=temp)).strip()
+        else:
+            text = (await get_llm().generate(SYSTEM, prompt, temperature=temp)).strip()
         if text:
             clean = sanitize(text)
             return (ensure_web_label(clean) if web else clean), "llm"

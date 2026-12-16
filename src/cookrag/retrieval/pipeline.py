@@ -4,12 +4,14 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
+import threading
 import time
 from dataclasses import dataclass, field
 
 from ..common.logging import get_logger
 from ..common.models import Filters, Hit
-from ..llm.embed import EmbeddingProvider
+from ..llm.embed import EmbeddingProvider, get_embedder
 from ..settings import Settings, get_settings
 from .channels import KeywordRetriever, VectorRetriever
 from .fusion import rrf_merge
@@ -47,6 +49,8 @@ class RetrievalPipeline:
         self.kw = KeywordRetriever(settings)
         self._text_cache: dict[str, str] | None = None
         self._meta_cache: dict[str, dict] | None = None
+        # aclose() 之后置位：单例被外部（如 eval 脚本）关掉后，get_pipeline 要能重建
+        self.closed = False
 
     async def retrieve(self, query: str, filters: Filters | None = None,
                        channels: list[str] | None = None,
@@ -109,7 +113,8 @@ class RetrievalPipeline:
         pinned: list[str] = []
         used_graph_mode = "off"
         graph_pool: list[Hit] = []
-        if "graph" in enabled and graph_mode != "off":
+        if "graph" in enabled and graph_mode != "off" \
+                and self.cfg.get("graph", {}).get("enabled", True):
             used_graph_mode, graph_evidence, graph_stats, pinned, graph_pool = \
                 await self._graph_stage(query, f, graph_mode, extra_terms)
             if graph_stats.get("link_ms") is not None:
@@ -168,7 +173,12 @@ class RetrievalPipeline:
         fetch_limit = 24 if include_knowledge else 18
         texts = await self._fetch_texts([h.dish_id for h in pool[:fetch_limit]])
         rerank_cfg = self.cfg.get("rerank", {})
-        final, degraded_rerank = rerank(
+        # DECISION: 交叉编码器打分是同步 CPU 重活（自述 3s/次），直接在协程里跑会卡死
+        # 整个事件循环；与同文件 _post_filter/_fetch_texts 一致放进线程池。
+        # reranker 是只读推理（CrossEncoder.predict 不改权重、无共享可变态），
+        # 并发调用安全；代价是多请求时 CPU 争抢，属可接受的吞吐换延迟。
+        final, degraded_rerank = await asyncio.to_thread(
+            rerank,
             rerank_query or query, pool, texts, self.reranker,
             enabled=bool(rerank_cfg.get("enabled", True)),
             top_n=int(rerank_cfg.get("top_n", 5)),
@@ -272,6 +282,7 @@ class RetrievalPipeline:
 
         if graph_mode in ("local", "hybrid") and not no_anchor:
             t0 = time.perf_counter()
+            assert linked is not None  # no_anchor 已排除 None 分支
             try:
                 lr = await asyncio.to_thread(
                     local_retrieve, store, f, linked, gc,
@@ -286,9 +297,10 @@ class RetrievalPipeline:
                 stats["local"] = {"candidates": len(lr.dish_scores),
                                   "triples": len(lr.evidence),
                                   "pinned": len(pinned)}
+                local_w = float(gc.get("local_weight", 0.9))
                 for did, score in list(lr.dish_scores.items())[:15]:
                     pool.append(Hit(dish_id=did, channel="graph", kind="triple",
-                                    score=float(score)))
+                                    score=float(score) * local_w))
 
         if graph_mode in ("global", "hybrid"):
             t0 = time.perf_counter()
@@ -304,9 +316,10 @@ class RetrievalPipeline:
                                    "dishes": len(gr.dishes)}
                 stats["communities"] = gr.communities[:3]
                 notes.extend(gr.notes)
+                global_w = float(gc.get("global_weight", 0.6))
                 for did, score in gr.dishes:
                     pool.append(Hit(dish_id=did, channel="graph", kind="community",
-                                    score=float(score)))
+                                    score=float(score) * global_w))
                 for did, _score in gr.dishes[:3]:
                     if did not in pinned:
                         pinned.append(did)
@@ -341,7 +354,7 @@ class RetrievalPipeline:
             pool = [h for h in merged[:pre] if h.chunk_id]
             if not pool:
                 return None
-            by_id = {h.chunk_id: h for h in pool}
+            by_id = {str(h.chunk_id): h for h in pool}
             ranked = ch.rank(query, list(by_id.keys()))
             if not ranked:
                 return None
@@ -390,7 +403,7 @@ class RetrievalPipeline:
         self._meta_cache = out
         return out
 
-    _MEAT = None
+    _MEAT: re.Pattern[str] | None = None
 
     def _post_filter(self, hits: list[Hit], f: Filters, include_knowledge: bool,
                      vegetarian: bool) -> tuple[list[Hit], int]:
@@ -400,6 +413,7 @@ class RetrievalPipeline:
             type(self)._MEAT = _re.compile(
                 r"(猪|牛|羊|鸡(?!蛋)|鸭|鹅|鱼|虾|蟹|贝|蛤|肉|排骨|培根|火腿|腊肠|香肠|内脏|肝|肚|鱿|墨鱼)")
         meat_re = type(self)._MEAT
+        assert meat_re is not None  # 上面 if 分支保证已编译
         out: list[Hit] = []
         dropped = 0
         seen: set[str] = set()
@@ -555,11 +569,50 @@ class RetrievalPipeline:
         return final
 
     async def aclose(self) -> None:
-        self.vec.close()
-        await self.kw.close()
+        """按创建顺序的逆序关掉 channel（kw 后建先关），幂等，可被重复调用。"""
+        if self.closed:
+            return
+        self.closed = True
+        try:
+            await self.kw.close()
+        finally:
+            self.vec.close()
+
+
+# ---- 进程内单例：MilvusClient / AsyncElasticsearch 都是有状态连接，工具层每次检索
+# 都 new 一个 pipeline 就会漏一整套连接（见 tools/recipe.py、tools/substitute.py）。----
+_pipeline: RetrievalPipeline | None = None
+_pipeline_settings: Settings | None = None
+# get_pipeline 是同步函数（启动预热还会在 asyncio.to_thread 里调它），
+# DECISION: 所以用 threading.Lock 而不是 asyncio.Lock——asyncio 锁不能跨线程用。
+_pipeline_lock = threading.Lock()
 
 
 def get_pipeline(settings: Settings | None = None) -> RetrievalPipeline:
+    global _pipeline, _pipeline_settings
     s = settings or get_settings()
-    from ..llm.embed import get_embedder
-    return RetrievalPipeline(s, get_embedder(s))
+    with _pipeline_lock:
+        # DECISION: get_settings() 带 @lru_cache，默认返回同一实例，但 get_pipeline
+        # 也接受外部传入的 Settings，所以按值比较而不是 is：配置相同就复用连接池。
+        if _pipeline is not None and not _pipeline.closed and _pipeline_settings == s:
+            return _pipeline
+        if _pipeline is not None and not _pipeline.closed:
+            # 进程内改配置（换 Milvus/ES 地址）才会走到这：老管道的 aclose 是 async，
+            # 同步上下文里关不掉，先丢引用；正常路径都由 shutdown 的 close_pipeline 收尾。
+            log.warning("pipeline_settings_changed_rebuild")
+        pipe = RetrievalPipeline(s, get_embedder(s))
+        _pipeline, _pipeline_settings = pipe, s
+        return pipe
+
+
+async def close_pipeline() -> None:
+    """关闭并释放单例管道（FastAPI shutdown 钩子调用）。"""
+    global _pipeline, _pipeline_settings
+    with _pipeline_lock:
+        pipe, _pipeline, _pipeline_settings = _pipeline, None, None
+    if pipe is None:
+        return
+    try:
+        await pipe.aclose()
+    except Exception:  # noqa: BLE001
+        log.exception("pipeline_close_failed")

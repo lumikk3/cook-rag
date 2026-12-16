@@ -10,6 +10,16 @@ from ..settings import get_settings
 
 log = get_logger("memory")
 
+# DECISION: 键按 uid 分桶 session:{uid}:{sid}——只按 sid 存的话，知道别人的 sid
+# 就能读写其多轮上下文（水平越权）。匿名/未传 uid 统一落 "anon" 桶；
+# 登录用户的 uid 由 api 层从令牌解析后经 uid= 传入，绝不可信 body 里的 user_id。
+_ANON_BUCKET = "anon"
+
+
+def session_key(uid: str | None, session_id: str) -> str:
+    bucket = (uid or "").strip() or _ANON_BUCKET
+    return f"session:{bucket}:{session_id}"
+
 
 class SessionStore:
     def __init__(self, redis_url: str | None = None) -> None:
@@ -35,20 +45,23 @@ class SessionStore:
             return None
 
     async def append(self, session_id: str, role: str, content: str,
-                     meta: dict | None = None) -> None:
+                     meta: dict | None = None, *, uid: str | None = None) -> None:
         msg = {"role": role, "content": content, "ts": time.time(), "meta": meta or {}}
+        key = session_key(uid, session_id)
         r = await self._client()
         if r is None:
-            self._local[session_id].append(msg)
+            self._local[key].append(msg)
             return
-        await r.rpush(f"session:{session_id}", json.dumps(msg, ensure_ascii=False))
-        await r.ltrim(f"session:{session_id}", -50, -1)
+        await r.rpush(key, json.dumps(msg, ensure_ascii=False))
+        await r.ltrim(key, -50, -1)
 
-    async def get(self, session_id: str, limit: int = 20) -> list[dict]:
+    async def get(self, session_id: str, limit: int = 20, *,
+                  uid: str | None = None) -> list[dict]:
+        key = session_key(uid, session_id)
         r = await self._client()
         if r is None:
-            return list(self._local[session_id])[-limit:]
-        raw = await r.lrange(f"session:{session_id}", -limit, -1)
+            return list(self._local[key])[-limit:]
+        raw = await r.lrange(key, -limit, -1)
         out = []
         for b in raw:
             try:
@@ -57,12 +70,13 @@ class SessionStore:
                 continue
         return out
 
-    async def clear(self, session_id: str) -> None:
+    async def clear(self, session_id: str, *, uid: str | None = None) -> None:
+        key = session_key(uid, session_id)
         r = await self._client()
         if r is None:
-            self._local[session_id].clear()
+            self._local[key].clear()
             return
-        await r.delete(f"session:{session_id}")
+        await r.delete(key)
 
 
 _STORE: SessionStore | None = None

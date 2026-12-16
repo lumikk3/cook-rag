@@ -31,8 +31,3 @@ def deterministic_id(*parts: str, length: int = 12) -> str:
     """由若干字段生成稳定短哈希，重跑不变（用于 chunk_id / community_id 前缀）。"""
     raw = "\x00".join(parts)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:length]
-
-
-def member_hash(member_ids: list[str]) -> str:
-    """成员集合哈希前缀：排序后哈希，不随运行次序变化（规格书 10.5）。"""
-    return deterministic_id(*sorted(member_ids), length=10)

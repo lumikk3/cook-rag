@@ -200,9 +200,11 @@ export async function getSpinQuestions(): Promise<SpinQuestion[]> {
 export async function spinMeal(
   answers: Record<string, string>,
   excludeIds: string[] = [],
+  sessionId = '',
 ): Promise<SpinResult | null> {
   const env = await sendJSON<SpinResult>('/v1/meal-spin/spin', {
     answers,
+    session_id: sessionId,
     exclude_ids: excludeIds,
   })
   return env.ok ? env.data : null

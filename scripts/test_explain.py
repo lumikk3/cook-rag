@@ -39,12 +39,12 @@ def main() -> int:
             bad += 1
         print(f"{flag} {got!s:5} expect={expect!s:5} {q}")
     text, ok = explain("为什么首要推荐黄焖鸡，而不是第一位酱牛肉", SNAP)
-    print("\n--- 解释正文（ok=%s）---\n%s" % (ok, text))
-    print("\n--- 末尾一句 ---\n%s" % tail_hint(SNAP))
+    print(f"\n--- 解释正文（ok={ok}）---\n{text}")
+    print(f"\n--- 末尾一句 ---\n{tail_hint(SNAP)}")
     text2, ok2 = explain("为什么先推荐佛跳墙", SNAP)
-    print("\n--- 名字对不上 ---\n%s" % text2)
+    print(f"\n--- 名字对不上 ---\n{text2}")
     text3, ok3 = explain("为什么先推荐这道", None)
-    print("\n--- 无快照 ---\n%s" % text3)
+    print(f"\n--- 无快照 ---\n{text3}")
     return 1 if bad else 0
 
 

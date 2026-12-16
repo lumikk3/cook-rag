@@ -10,7 +10,6 @@ memory → profile → intent(ft/复核/重试) → clarify? → route(通道) �
 from __future__ import annotations
 
 import asyncio
-import os
 import re
 import time
 from collections.abc import AsyncIterator
@@ -20,25 +19,34 @@ from typing import Any
 from ..agentic.clarify import check as clarify_check
 from ..agentic.critic_answer import answer_relevance as answer_relevance_check
 from ..agentic.critic_answer import evaluate as critic_answer_evaluate
+from ..agentic.critic_answer import within_limits
 from ..agentic.critic_retrieval import RetrievalVerdict
 from ..agentic.critic_retrieval import evaluate as critic_retrieval_evaluate
 from ..agentic.decompose import decompose, should_decompose
 from ..agentic.explain import explain as explain_decision
-from ..agentic.explain import explain_top_dish
-from ..agentic.explain import is_explain_request
+from ..agentic.explain import explain_top_dish, is_explain_request
 from ..agentic.hyde import expand as hyde_expand
 from ..agentic.judge import JudgeVerdict, judge
 from ..agentic.rewrite import rewrite as rewrite_query
 from ..agentic.rewrite import should_rewrite
 from ..agentic.router import ChannelPlan, complexity, fallback_plan, plan_channels
+from ..agentic.router import decide as route_decide
 from ..common.errors import CookRagError
 from ..common.logging import get_logger, new_trace_id, set_trace_id
 from ..common.models import Filters, Hit, IntentResult, IntentType, ToolResult
 from ..intent.classifier import IntentRouter
 from ..intent.lexicon import infer_categories
-from ..memory.context import resolve_anaphora, rolling_summary, session_history
+from ..memory.context import (
+    ContextBudget,
+    estimate_tokens,
+    resolve_anaphora,
+    rolling_summary,
+    session_history,
+    trim_to_tokens,
+)
 from ..memory.decision import last_snapshot, save_snapshot
 from ..memory.profile import get_profile_store, hard_exclusions, profile_prompt
+from ..security.tenant import apply_tenant, resolve_tenant
 from ..settings import get_settings
 from ..tools.recipe import _load_recipes
 from ..tools.registry import get_registry, make_filters
@@ -145,6 +153,9 @@ class Orchestrator:
 
     def _rerank_method(self) -> str:
         try:
+            cfg_model = (get_settings().retrieval_cfg.get("rerank") or {}).get("model")
+            if cfg_model:
+                return str(cfg_model)
             return Path(get_settings().rerank_model_path).name
         except Exception:  # noqa: BLE001
             return "rerank"
@@ -155,7 +166,7 @@ class Orchestrator:
         name = (intent.entities.dish_name or "").strip()
         if not name or intent.type not in _RETRYABLE:
             return False
-        from ..agentic.judge import dish_absent, corpus_names
+        from ..agentic.judge import corpus_names, dish_absent
         cands = self._candidates(results)
         names = corpus_names() or {c.get("name") or "" for c in cands}
         return dish_absent(name, list(names))
@@ -192,7 +203,12 @@ class Orchestrator:
                 })
         # 同一个菜可能同时来自 search 与详情，去重保序
         seen: set[str] = set()
-        uniq = [c for c in out if not (c["id"] in seen or seen.add(c["id"]))]
+        uniq: list[dict] = []
+        for c in out:
+            if c["id"] in seen:
+                continue
+            seen.add(c["id"])
+            uniq.append(c)
         return uniq[:8]
 
     def _keep(self, results: list, citations: list, ids: set[str]) -> tuple[list, list]:
@@ -208,6 +224,12 @@ class Orchestrator:
                 kept_results.append(r.model_copy(update={
                     "data": rows,
                     "citations": [c for c in r.citations if c.dish_id in ids]}))
+            elif r.trace and r.trace.get("matches"):
+                # 同名多版本提示：没有引用也没有 dish_id，按 id 过滤时不能丢
+                kept_results.append(r)
+            elif not r.ok and r.message:
+                # 检索未命中的兜底说明（ToolResult 契约），留着让渲染层出人话
+                kept_results.append(r)
             elif r.citations:
                 kept_results.append(r)
         return kept_results, [c for c in citations if c.dish_id in ids or c.source == "web"]
@@ -223,8 +245,9 @@ class Orchestrator:
             uid = user_id or s.user_default_id
 
             # ---- 短期记忆：读历史 + 滚动摘要 + 指代补全 ----
-            history = await session_history(session_id, query)
-            summary = await rolling_summary(session_id, history)
+            # Redis 丢了也能从 PG 会话存档回灌；rolling_summary 按内容指纹滚动更新
+            history = await session_history(session_id, query, user_id=user_id)
+            summary = await rolling_summary(session_id, history, query=query, user_id=user_id)
             resolved, changed = resolve_anaphora(query, history)
             if out is not None:
                 out.append(self._trace("memory", turns=len(history),
@@ -297,6 +320,15 @@ class Orchestrator:
                 "attempts": intent.attempts,
                 "unclear": intent.unclear}}
 
+            # ---- 目标级分流（config/routing.yaml）：本地生活/店家类直接走联网 ----
+            rd = route_decide(resolved)
+            if rd.target == "web" and intent.type in (IntentType.CHITCHAT,
+                                                      IntentType.OUT_OF_SCOPE):
+                intent.type = IntentType.RECIPE_RECOMMEND
+                intent.confidence = max(intent.confidence, 0.7)
+                intent.source = "route_web"
+                intent.unclear = False
+
             if intent.unclear:
                 if out is not None:
                     for ev in out:
@@ -345,7 +377,9 @@ class Orchestrator:
 
             # ---- 路由：类别推断 + 通道计划 + HyDE ----
             categories = infer_categories(query) or infer_categories(resolved)
-            filters = make_filters(intent.entities, categories)
+            # 租户标记随过滤器下沉（tenant_mode=off 时恒为 default，不影响单租户）
+            filters = apply_tenant(make_filters(intent.entities, categories),
+                                   resolve_tenant(uid))
             ent = intent.entities
             n_constraints = sum(1 for v in (
                 bool(ent.ingredients), bool(ent.exclusions), ent.servings is not None,
@@ -362,6 +396,9 @@ class Orchestrator:
                 out.extend(self._prelude_traces(resolved, intent, plan, categories))
                 out.append(self._trace("route_detail", complexity=c_score,
                                        why=c_why or ["常规问题"], channels=plan.channels))
+                out.append(self._trace("route_target", target=rd.target, reason=rd.reason))
+            force_web = rd.target == "web"
+            use_sql = rd.target == "sql"
 
             retrieval_query = resolved
             if (intent.type == IntentType.RECIPE_RECOMMEND and not intent.entities.dish_name
@@ -394,10 +431,11 @@ class Orchestrator:
             if absent and out is not None:
                 out.append(self._trace("dish_absent", dish=intent.entities.dish_name or "",
                                        candidates=len(self._candidates(results))))
-            if intent.type in _RETRYABLE and not self._offline and not exact_hit and not absent:
+            if (intent.type in _RETRYABLE and not self._offline and not exact_hit
+                    and not absent and not force_web and not use_sql):
                 results, citations, judge_v = await self._judge_loop(
                     intent, results, citations, out, filters, plan, intent.entities.exclusions)
-            elif intent.type in _RETRYABLE and not absent:
+            elif intent.type in _RETRYABLE and not absent and not force_web and not use_sql:
                 ids = [c["id"] for c in self._candidates(results)]
                 if ids:
                     results, citations = self._keep(results, citations, set(ids))
@@ -407,7 +445,15 @@ class Orchestrator:
                                        f"库里没有「{intent.entities.dish_name}」", "rule")
 
             usable = judge_v.usable or (not judge_v.usable_ids and judge_v.verdict != "irrelevant")
-            need_web = (not usable) or judge_v.action == "web"
+            need_web = (not usable) or judge_v.action == "web" or force_web
+
+            # ---- 结构化查询（库存 / 价格 / 做饭历史）：routing.yaml sql_patterns 命中即查表 ----
+            sql_res = None
+            sql_rows: list = []
+            if use_sql:
+                sql_res, sql_rows = await self._sql_lookup(query, intent.entities, uid, out)
+                if sql_rows:
+                    need_web = False
             # DECISION: 原理型问题（「为什么/原理/原因」）只要 judge 没判到 relevant，就说明本地只是
             # 「凑巧用到同样的东西」——问天妇罗面糊为什么用冰水，库里只有炸洋葱花也用了冰水，
             # 讲不了道理。这种先联网；网不通再退回来用本地部分结果，不至于空手。
@@ -476,6 +522,8 @@ class Orchestrator:
                 else:
                     give_up = True
 
+            if sql_res is not None:
+                results = list(results) + [sql_res]
             if out:
                 for ev in out:
                     yield ev
@@ -490,7 +538,25 @@ class Orchestrator:
 
             # ---- 答案生成 + 偏好抽取（并发）----
             profile_text = profile_prompt(profile_items)
-            history_text = _history_text(history)
+            # 统一上下文预算：历史/记忆按 app.yaml budget 裁剪，超阈值打标 need_compress
+            cb = ContextBudget()
+            memory_all = "\n".join(x for x in (summary, profile_text) if x)
+            ctx = cb.build(system="", memory=memory_all, history=history,
+                           retrieval=[], tool_obs=[])
+            keep_mem = cb.memory
+            profile_kept = trim_to_tokens(profile_text, max(0, keep_mem // 2))
+            summary_kept = trim_to_tokens(
+                summary, max(0, keep_mem - estimate_tokens(profile_kept or "")))
+            profile_text, summary = profile_kept, summary_kept
+            history_text = _history_text(ctx["history"])
+            if out is not None:
+                out.append(self._trace(
+                    "context_budget", used_tokens=ctx["used_tokens"],
+                    window_tokens=ctx["window_tokens"],
+                    need_compress=ctx["need_compress"],
+                    history_turns=len(ctx["history"]),
+                    history_dropped=max(0, len(history) - len(ctx["history"])),
+                    retrieval_budget=cb.retrieval))
             extract_task = None
             if (get_settings().profile_auto_extract and not self._offline
                     and _PREF_SIGNAL.search(query)):
@@ -501,14 +567,21 @@ class Orchestrator:
                 citations = []
             else:
                 g_evidence, g_communities = self._graph_payload(results)
-                text, mode = await compose(
-                    query=query, intent=intent, results=results, citations=citations,
-                    history_text=history_text, summary=summary, profile_text=profile_text,
-                    web=(source == "web"),
-                    graph_evidence=g_evidence, communities=g_communities,
-                )
-                # ---- 答案后校验：格式/引用/忌口/联网标注，不合格重写一次 ----
-                checks = self._answer_checks(text, source, intent, query)
+                cur_results, cur_citations, cur_source = results, citations, source
+
+                async def _compose(note: str = "") -> tuple[str, str]:
+                    return await compose(
+                        query=query, intent=intent, results=cur_results,
+                        citations=cur_citations, history_text=history_text,
+                        summary=summary, profile_text=profile_text,
+                        web=(cur_source == "web"), note=note,
+                        graph_evidence=g_evidence, communities=g_communities,
+                        retrieval_budget=cb.retrieval,
+                    )
+
+                text, mode = await _compose()
+                # ---- 答案后校验：格式/引用/忌口/联网标注，不合格按反思上限纠正 ----
+                checks = self._answer_checks(text, cur_source, intent, query)
                 failed = [c for c in checks if not c["passed"]]
                 # 知识类 LLM 答案：确定性规则没抓到时，再用 fast 模型确认是否真的回应了问题。
                 # 仅 LLM 模式触发（模板兜底时上游通常已超时，不再叠加等待）；检查失败不阻断。
@@ -522,18 +595,78 @@ class Orchestrator:
                             "detail": f"答案未直接回应问题：{rel[1]}",
                         })
                         failed = [c for c in checks if not c["passed"]]
-                if failed and mode == "llm" and not self._offline:
-                    retry_text, retry_mode = await compose(
-                        query=query, intent=intent, results=results, citations=citations,
-                        history_text=history_text, summary=summary, profile_text=profile_text,
-                        web=(source == "web"),
-                        graph_evidence=g_evidence, communities=g_communities,
-                        note="上一版没通过校验：" + "、".join(c["detail"] for c in failed) +
-                             "。请严格按规则重写，不要重复这些错误。")
-                    checks2 = self._answer_checks(retry_text, source, intent, query)
-                    if len([c for c in checks2 if not c["passed"]]) < len(failed):
-                        text, mode = retry_text, retry_mode
-                        checks = checks2
+
+                # ---- 反思闭环（critic_answer）：rewrite≤1 / expand≤1，累计≤max_actions ----
+                # DECISION: 原来这里还有 web 分支，但 critic_answer.evaluate 的动作集合
+                # 只有 rewrite/expand/give_up，web 永远不会被返回（死分支）；联网兜底
+                # 由 judge 阶段的 critic_retrieval 链路负责，这里直接删掉。
+                counters: dict[str, int] = {"rewrite": 0, "expand": 0}
+                max_actions = get_settings().reflex_max_actions
+                while failed and mode == "llm" and not self._offline:
+                    verdict_ans = critic_answer_evaluate(
+                        text, cur_citations,
+                        # 用量一致性要拿「答案里真引用到的那道菜」对数，
+                        # 不传的话 checks.check_amount_consistency 恒 True（检查形同虚设）
+                        cited_recipe=self._cited_recipe(text, cur_citations, cur_results),
+                        exclusions=intent.entities.exclusions or [],
+                        recent_dishes=[str(c.get("name")) for c in
+                                       (snapshot or {}).get("candidates") or []][:3])
+                    action = verdict_ans.action
+                    if verdict_ans.accepted and "answer_relevance" in [c["name"] for c in failed]:
+                        action = "rewrite"
+                    if out is not None:
+                        out.append(self._trace(
+                            "reflex", action=action, failed=verdict_ans.failed_checks or
+                            [c["name"] for c in failed], counters=dict(counters),
+                            max_actions=max_actions))
+                    if action == "give_up":
+                        text = verdict_ans.give_up_text or give_up_answer(query)
+                        mode = "give_up"
+                        cur_citations = []
+                        citations = []
+                        break
+                    nxt = dict(counters)
+                    nxt[action] = nxt.get(action, 0) + 1
+                    if action not in ("rewrite", "expand") or \
+                            not within_limits(nxt, max_total=max_actions):
+                        break
+                    counters = nxt
+                    old_failed_n = len(failed)
+                    if action == "rewrite":
+                        retry_text, retry_mode = await _compose(
+                            note="上一版没通过校验：" + "、".join(c["detail"] for c in failed) +
+                                 "。请严格按规则重写，不要重复这些错误。")
+                        checks2 = self._answer_checks(retry_text, cur_source, intent, query)
+                        if retry_mode == "llm" and \
+                                len([c for c in checks2 if not c["passed"]]) < old_failed_n:
+                            text, mode, checks = retry_text, retry_mode, checks2
+                        else:
+                            break
+                    elif action == "expand":
+                        soft = Filters(exclude_ingredients=intent.entities.exclusions or [],
+                                       tenant_id=filters.tenant_id)
+                        exp_results, exp_cits, _ = await self._dispatch(
+                            intent, resolved, out, uid, filters=soft, plan=plan,
+                            rerank_query=resolved)
+                        if not exp_results:
+                            break
+                        cur_results, cur_citations, cur_source = exp_results, exp_cits, "kb"
+                        g_evidence, g_communities = self._graph_payload(cur_results)
+                        retry_text, retry_mode = await _compose(
+                            note="上一版引用或用量校验没通过，已放宽条件重新检索，请依据新事实重写。")
+                        checks2 = self._answer_checks(retry_text, cur_source, intent, query)
+                        if retry_mode == "llm" and \
+                                len([c for c in checks2 if not c["passed"]]) < old_failed_n:
+                            text, mode, checks = retry_text, retry_mode, checks2
+                            results, citations, source = cur_results, cur_citations, cur_source
+                        else:
+                            cur_results, cur_citations, cur_source = results, citations, source
+                            g_evidence, g_communities = self._graph_payload(cur_results)
+                            break
+                    # （web 分支已删除：critic_answer 只会返回 rewrite/expand/give_up，
+                    #   这里曾是一段永远走不到的死代码）
+                    failed = [c for c in checks if not c["passed"]]
+
                 if out is not None:
                     out.append(self._trace("answer_check",
                                            passed=all(c["passed"] for c in checks),
@@ -561,6 +694,10 @@ class Orchestrator:
                 if out is not None:
                     out.append(self._trace("snapshot", candidates=len(snapshot["candidates"]),
                                            recommended=snapshot.get("recommended")))
+            if out:
+                for ev in out:
+                    yield ev
+                out = []
             if emit_trace:
                 yield self._trace("answer", mode=mode, source=source,
                                   chars=len(text), history_turns=len(history))
@@ -571,7 +708,7 @@ class Orchestrator:
             yield {"event": "delta", "data": {"text": text}}
 
             if emit_trace:
-                yield self._critic_answer_trace(intent, text, citations)
+                yield self._critic_answer_trace(intent, text, citations, results)
 
             if extract_task is not None:
                 try:
@@ -602,6 +739,26 @@ class Orchestrator:
         results.append({"name": "knowledge_answered", "passed": ok, "detail": detail})
         return results
 
+    def _cited_recipe(self, text: str, citations: list,
+                      results: list | None = None) -> dict | None:
+        """本轮答案实际引用到的那道菜的菜谱原文，供用量一致性检查对数。
+
+        取法：先看引用列表里菜名出现在正文中的那道；没有再退到正文里最先
+        「正面提到」的候选菜。都对不上返回 None——checks 会按「无可核对引用」
+        放行，保持原有语义（不凭空判死）。
+        """
+        names = [c.display_name for c in (citations or [])
+                 if getattr(c, "display_name", None)]
+        if results:
+            first = _first_mentioned(text, self._candidates(results))
+            if first and first not in names:
+                names.append(first)
+        for n in names:
+            if n and n in (text or ""):
+                for rec in _resolve_dish_ids(n):
+                    return rec
+        return None
+
     def _build_snapshot(self, intent: IntentResult, results: list, judge_v: JudgeVerdict,
                         source: str, plan: ChannelPlan, exclusions: list[str]) -> dict | None:
         """把这一轮的决策落成快照。候选只留前 5，足够解释又不会把存储撑大。
@@ -611,9 +768,11 @@ class Orchestrator:
     """
         reranked: list[dict] = []
         for r in results:
-            if isinstance(r, ToolResult) and (r.trace or {}).get("reranked"):
-                reranked = list(r.trace["reranked"])
-                break
+            if isinstance(r, ToolResult):
+                trace = r.trace or {}
+                if trace.get("reranked"):
+                    reranked = list(trace["reranked"])
+                    break
         if not reranked:
             return None
         recipes = _load_recipes()
@@ -700,8 +859,11 @@ class Orchestrator:
                                                candidates=cands_q, adopted=cands_q[0]))
                     results, citations, _ = await self._dispatch(
                         intent, cands_q[0], out, "anon",
-                        filters=Filters(category=filters.category,
-                                        exclude_ingredients=filters.exclude_ingredients),
+                        # DECISION: 只换检索词，过滤条件原样继承——原先手工 new Filters
+                        # 只带了 category/exclude_ingredients，把 tenant_id、
+                        # include_ingredients、max_time_minutes、max_difficulty、tools
+                        # 全丢了（租户隔离和用户约束一起失效）
+                        filters=filters.model_copy(),
                         plan=plan)
             elif action == "decompose":
                 subs = decompose(self._judge_query(intent))
@@ -709,13 +871,26 @@ class Orchestrator:
                     if out is not None:
                         out.append(self._trace("decompose", count=len(subs), sub_questions=subs,
                                                adopted=True))
+                    picked = subs[:2]
+                    # DECISION: decompose 给每个子问题标了 parallel:True，这里原本是
+                    # for await 串行，属假并行。改成 gather 真并发：各子问题只写自己的
+                    # 返回值，唯一共享写入是 trace 列表 out 的 append（asyncio 单线程下
+                    # 原子，只是顺序可能交错，不影响正确性），没有写竞争。
+                    # 过滤条件整体继承（含 tenant_id），租户约束不能在分解时丢。
+                    gathered = await asyncio.gather(
+                        *[self._dispatch(intent, sub["sub"], out, "anon",
+                                         filters=filters.model_copy(), plan=plan)
+                          for sub in picked],
+                        return_exceptions=True)
                     merged_results: list = []
                     merged_citations: list = []
-                    for sub in subs[:2]:
-                        r, c, _ = await self._dispatch(intent, sub["sub"], out, "anon",
-                                                      filters=Filters(
-                                                          exclude_ingredients=filters.exclude_ingredients),
-                                                      plan=plan)
+                    for sub, item in zip(picked, gathered, strict=True):
+                        if isinstance(item, BaseException):
+                            # 单个子问题失败只降级成空结果，不炸掉整轮
+                            log.warning("decompose_sub_failed", sub=sub.get("sub"),
+                                        error=str(item)[:160])
+                            continue
+                        r, c, _ = item
                         merged_results.extend(r)
                         merged_citations.extend(c)
                     results, citations = merged_results, merged_citations
@@ -782,8 +957,10 @@ class Orchestrator:
         out.append(self._trace("route", **{**plan.to_trace(), "categories": categories}))
         return out
 
-    def _critic_answer_trace(self, intent: IntentResult, answer: str, citations: list) -> dict:
+    def _critic_answer_trace(self, intent: IntentResult, answer: str, citations: list,
+                             results: list | None = None) -> dict:
         v = critic_answer_evaluate(answer, citations,
+                                   cited_recipe=self._cited_recipe(answer, citations, results),
                                    exclusions=intent.entities.exclusions or [])
         return self._trace("critic_answer", accepted=v.accepted, action=v.action,
                            failed_checks=v.failed_checks)
@@ -865,6 +1042,23 @@ class Orchestrator:
                     communities.append(c)
         return evidence, communities
 
+    async def _sql_lookup(self, query: str, ent, uid: str,
+                          out: list[dict] | None) -> tuple[ToolResult, list]:
+        """库存/价格/做饭历史走预定义 SQL 模板（routing.yaml sql_patterns 命中时调用）。"""
+        from ..tools.sql import extract_keyword, pick_template
+        tpl = pick_template(query)
+        keyword = extract_keyword(query, list(getattr(ent, "ingredients", None) or []))
+        res = await self._call("sql_query", out, template=tpl, keyword=keyword,
+                               user_id=uid, query=query)
+        data = res.data if isinstance(res.data, dict) else {}
+        rows = data.get("rows") or []
+        if out is not None:
+            out.append(self._trace("sql_query", ok=res.ok, template=data.get("template") or tpl,
+                                   table=data.get("table"), rows=len(rows),
+                                   degraded=bool(data.get("degraded")),
+                                   keyword=data.get("keyword") or keyword))
+        return res, rows
+
     async def _call(self, name: str, out: list[dict] | None, **kwargs: Any) -> ToolResult:
         res = await self.tools.call(name, **kwargs)
         if out is not None:
@@ -911,7 +1105,11 @@ class Orchestrator:
         matches = _resolve_dish_ids(intent.entities.dish_name)
         if matches:
             res = await self._call("get_recipe_by_id", out, dish_id=matches[0]["dish_id"])
-            return ([res, {"matches": matches}], res.citations,
+            # DECISION: 多版本提示原来是个裸 dict，会被 _keep/build_user_prompt 按
+            # 「不是 ToolResult」丢掉；放 trace 不放 data，避免 matches 列表被拼进
+            # LLM 提示词（answer.build_user_prompt 会把 dict 型 data 当事实收进去）。
+            note = ToolResult(ok=True, trace={"matches": matches})
+            return ([res, note], res.citations,
                     RetrievalVerdict(True, "accept", ["exact_dish_match"]))
         # 精确菜名未命中时（同义/口语，如「番茄炒鸡蛋」vs「西红柿炒鸡蛋」）走语义检索取最相关一道
         res = await self._call("search_recipes", out, query=query, top_k=1,
@@ -922,11 +1120,15 @@ class Orchestrator:
         if res.data:
             det = await self._call("get_recipe_by_id", out, dish_id=res.data[0]["dish_id"])
             return [det], det.citations, v
-        return [{"fallback": "未找到该菜"}], [], v or RetrievalVerdict(False, "expand", ["empty_hits"])
+        # 未命中：ok=False 的 ToolResult（message 直接给渲染层），不再塞裸 dict
+        return [ToolResult(ok=False, error_type="E_NOT_FOUND",
+                           message="未找到该菜", suggest="换个菜名或同义说法试试")], \
+            [], v or RetrievalVerdict(False, "expand", ["empty_hits"])
 
     async def _portion(self, intent: IntentResult, query: str, out: list[dict] | None):
         if intent.entities.servings is None:
-            return [{"fallback": "需要菜名和人数才能换算"}], [], None
+            return [ToolResult(ok=False, error_type="E_INVALID",
+                               message="需要菜名和人数才能换算")], [], None
         matches = _resolve_dish_ids(intent.entities.dish_name)
         if matches:
             dish_id = matches[0]["dish_id"]
@@ -934,7 +1136,8 @@ class Orchestrator:
             res = await self._call("search_recipes", out, query=query, top_k=1)
             self._append_retrieval_trace(query, res, out)
             if not res.data:
-                return [{"fallback": "未找到该菜"}], [], None
+                return [ToolResult(ok=False, error_type="E_NOT_FOUND",
+                                   message="未找到该菜")], [], None
             dish_id = res.data[0]["dish_id"]
         det = await self._call("get_recipe_by_id", out, dish_id=dish_id)
         cal = await self._call("calc_portion", out, dish_id=dish_id,
@@ -943,14 +1146,15 @@ class Orchestrator:
 
 
 def _history_text(history: list[dict]) -> str:
+    """把 ContextBudget 已裁好的历史渲染成文本（条数/长度由预算决定，不再固定 6×120）。"""
     if not history:
         return ""
     lines = []
-    for m in history[-6:]:
+    for m in history:
         role = "用户" if m.get("role") == "user" else "助手"
         text = (m.get("content") or "").strip().replace("\n", " ")
         if text:
-            lines.append(f"{role}：{text[:120]}")
+            lines.append(f"{role}：{text[:180]}")
     return "\n".join(lines)
 
 

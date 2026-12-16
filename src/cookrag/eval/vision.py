@@ -5,7 +5,6 @@
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import time
 from pathlib import Path
@@ -84,7 +83,6 @@ async def run_vision(limit: int | None = None, use_vlm: bool = False,
         pass
     top1 = top3 = n = 0
     hard_wrong = hard_n = 0
-    ing_p = ing_r = ing_f1_n = 0
     lat: list[float] = []
     failures: list[dict] = []
 

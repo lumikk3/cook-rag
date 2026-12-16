@@ -1,6 +1,9 @@
 """FastAPI 装配（规格书 4.1）：只做 wiring，业务逻辑在各模块。"""
 from __future__ import annotations
 
+import asyncio
+from importlib import import_module
+
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -12,6 +15,9 @@ from .obs.health import run_readyz
 from .settings import get_settings
 
 log = get_logger("main")
+
+# 后台任务的强引用：create_task 的返回值不保存会被 GC 掉，任务凭空消失还查不出原因
+_bg_tasks: set[asyncio.Task] = set()
 
 
 def create_app() -> FastAPI:
@@ -85,6 +91,10 @@ def create_app() -> FastAPI:
     async def unhandled_handler(request: Request, exc: Exception):
         from .common.errors import EInternal
         from .common.logging import get_trace_id
+        # 错误脱敏：异常原文只进日志（log.exception 记全量）。
+        # DECISION: 响应里的 message 走 EInternal.user_message 通用文案——
+        # to_dict() 取的是 user_message 而不是 message，所以 str(exc) 只留在
+        # 异常对象与日志里，不会回给客户端；这里不改成透传。
         log.exception("unhandled", error=str(exc))
         err = EInternal(message=str(exc))
         body = Envelope(ok=False, error=ErrorBody(**err.to_dict()), trace_id=get_trace_id())
@@ -94,7 +104,6 @@ def create_app() -> FastAPI:
     async def _warmup_models() -> None:
         """预热嵌入/重排模型：bge-m3 首次加载约 40-50s，放到启动期做，
         否则第一条检索会把这段时间算进工具超时（表现为随机的 E_UPSTREAM）。"""
-        import asyncio
 
         try:
             from .retrieval.pipeline import get_pipeline
@@ -118,7 +127,10 @@ def create_app() -> FastAPI:
                     except Exception:  # noqa: BLE001
                         continue
 
-            asyncio.create_task(_loop())
+            # DECISION: create_task 的结果必须留强引用，否则任务可能被 GC 提前回收
+            task = asyncio.create_task(_loop())
+            _bg_tasks.add(task)
+            task.add_done_callback(_bg_tasks.discard)
         except Exception as exc:  # noqa: BLE001
             log.warning("upload_cleanup_failed", error=str(exc)[:120])
 
@@ -129,31 +141,40 @@ def create_app() -> FastAPI:
     @app.get("/readyz")
     async def readyz() -> ReadyzResponse:
         checks = await run_readyz(settings)
+        # 错误脱敏：探测异常原文（连接串/凭据可能混在里面）记全量日志，
+        # 响应里只留异常类型名。obs/health.py 的产出格式由其负责人维护，这里兜底。
+        for name, c in checks.items():
+            if c.error:
+                log.warning("readyz_check_failed", check=name, error=c.error)
+                c.error = c.error.split(":", 1)[0].strip() or "unhealthy"
         ok = all(c.ok for c in checks.values())
         return ReadyzResponse(ok=ok, checks=checks)
 
-    # 延迟导入路由，避免循环依赖；T5/T8 起逐步挂载
-    try:
-        from .api.routes_admin import router as admin_router
-        from .api.routes_audit import router as audit_router
-        from .api.routes_auth import router as auth_router
-        from .api.routes_chat import router as chat_router
-        from .api.routes_library import router as library_router
-        from .api.routes_profile import router as profile_router
-        from .api.routes_sessions import router as sessions_router
-        from .api.routes_spin import router as spin_router
-        from .api.routes_vision import router as vision_router
-        app.include_router(auth_router, prefix="/v1")
-        app.include_router(sessions_router, prefix="/v1")
-        app.include_router(chat_router, prefix="/v1")
-        app.include_router(admin_router, prefix="/v1")
-        app.include_router(profile_router, prefix="/v1")
-        app.include_router(library_router, prefix="/v1")
-        app.include_router(vision_router, prefix="/v1")
-        app.include_router(spin_router, prefix="/v1")
-        app.include_router(audit_router, prefix="/v1")
-    except ImportError:
-        pass  # T0 阶段路由尚未实现
+    # 延迟导入路由，避免循环依赖；T5/T8 起逐步挂载。
+    # DECISION: 逐模块 try/except——原先 9 个路由共用一个 except ImportError: pass，
+    # 任何一个 import 失败会让全部路由静默消失（服务照常启动、接口 404）。
+    # 现在单个失败只丢它自己并留 exception 日志；auth/chat 是核心路由，
+    # 挂不上必须让启动失败，否则「能起来但没人能登录/对话」更难查。
+    _ROUTE_MODULES = (
+        ("auth", ".api.routes_auth"),
+        ("sessions", ".api.routes_sessions"),
+        ("chat", ".api.routes_chat"),
+        ("admin", ".api.routes_admin"),
+        ("profile", ".api.routes_profile"),
+        ("library", ".api.routes_library"),
+        ("vision", ".api.routes_vision"),
+        ("spin", ".api.routes_spin"),
+        ("audit", ".api.routes_audit"),
+    )
+    _CORE_ROUTES = frozenset({"auth", "chat"})
+    for name, mod in _ROUTE_MODULES:
+        try:
+            router = import_module(mod, package=__package__).router
+            app.include_router(router, prefix="/v1")
+        except Exception:  # noqa: BLE001
+            if name in _CORE_ROUTES:
+                raise
+            log.exception("route_mount_failed", router=name)
 
     # 前端静态站点（web/dist，同源托管，免 CORS）：构建产物存在才挂载
     from pathlib import Path
@@ -180,6 +201,19 @@ def create_app() -> FastAPI:
         @app.get("/", include_in_schema=False)
         async def _root() -> RedirectResponse:
             return RedirectResponse(url="/app/")
+
+    # shutdown 钩子：检索管道（Milvus/ES 连接）与 LLM 客户端（httpx 连接池）
+    # 必须显式关闭，否则每次重启进程都会留一堆半开连接。
+    @app.on_event("shutdown")
+    async def _release_resources() -> None:
+        from .llm.client import close_llm
+        from .retrieval.pipeline import close_pipeline
+
+        for name, closer in (("pipeline", close_pipeline), ("llm", close_llm)):
+            try:
+                await closer()
+            except Exception:  # noqa: BLE001
+                log.exception("shutdown_close_failed", resource=name)
 
     return app
 

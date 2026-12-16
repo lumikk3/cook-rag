@@ -51,7 +51,7 @@ class ColbertIndex:
 
     # ---------- 读写 ----------
     @classmethod
-    def load(cls, root: Path) -> "ColbertIndex | None":
+    def load(cls, root: Path) -> ColbertIndex | None:
         npz = root / "chunks.npz"
         ids_file = root / "chunk_ids.json"
         if not npz.exists() or not ids_file.exists():
@@ -156,7 +156,6 @@ class ColbertChannel:
         return self._ensure()
 
     def encode_query(self, query: str):
-        import numpy as np
         vecs = self.embedder.token_vectors([query], max_len=self.max_doc_tokens)[0]
         proj = self._index.proj if self._index is not None else project_matrix()
         return (vecs @ proj).astype("float32")
@@ -165,6 +164,7 @@ class ColbertChannel:
         if not self._ensure():
             return []
         qv = self.encode_query(query)
+        assert self._index is not None  # _ensure() 已保证
         return self._index.order(qv, chunk_ids)
 
 

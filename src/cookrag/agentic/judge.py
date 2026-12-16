@@ -227,10 +227,16 @@ async def judge(query: str, candidates: list[dict], *,
         usable = [c["id"] for c in candidates[:3]]
     # 知识类问题：只要召回里有 tips/learn 知识文档，就不能让它被菜谱挤出 usable，
     # 否则答案生成阶段拿不到用法正文，只能退化成「这些菜比较合适」。
-    if intent_type == "knowledge_query" and verdict in ("relevant", "partial"):
-        for c in candidates:
-            if "tips" in (c.get("category") or []) and c["id"] not in usable:
-                usable.append(c["id"])
+    # 同时把「可选的菜谱补充」固定成候选顺序前 2 条：judge 每次只返回不同子集，
+    # 会让同一问题的引用从 1 条变 4 条，答案跟着漂。
+    if intent_type == "knowledge_query" and verdict in ("relevant", "partial") \
+            and action == "accept":
+        knowledge = [c["id"] for c in candidates
+                     if "tips" in (c.get("category") or [])]
+        if knowledge:
+            extra = [c["id"] for c in candidates
+                     if c["id"] not in set(knowledge)][:2]
+            usable = knowledge + extra
     if verdict == "irrelevant" and action == "accept":
         action = "web"
     # relevant 时不该转联网；但 clarify（混合意图先反问）必须保留，不能强制 accept。
@@ -239,7 +245,7 @@ async def judge(query: str, candidates: list[dict], *,
     clarify_question = str(data.get("clarify_question") or "").strip()[:160]
     if action == "clarify" and not clarify_question:
         clarify_question = "你是想先了解具体做法，还是想让我推荐一道菜？"
-    return JudgeVerdict(verdict, cause, usable, action,
+    return JudgeVerdict(str(verdict), str(cause), usable, str(action),
                         float(data.get("confidence") or 0.6),
                         str(data.get("note") or "")[:120], "llm",
                         clarify_question=clarify_question)

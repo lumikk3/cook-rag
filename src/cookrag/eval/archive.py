@@ -215,7 +215,7 @@ class Archiver:
             lines.append(
                 f"| {m.get('run_id')} | {str(m.get('started_at', ''))[:16].replace('T', ' ')} "
                 f"| {m.get('suite')} | {score if score is not None else '—'} | {delta_txt} "
-                f"| {gate_txt.get(m.get('gate'), m.get('gate'))} | {dur} "
+                f"| {gate_txt.get(str(m.get('gate') or ''), m.get('gate'))} | {dur} "
                 f"| {m.get('trigger')} | {note} "
                 f"| [eval.md]({m['run_id']}_{Path(m['report_dir']).name.split('_', 1)[1]}/eval.md) |")
         (self.runs / "index.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

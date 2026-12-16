@@ -124,7 +124,7 @@ export default function App() {
   }
 
   if (isSpin) {
-    return <SpinPage onBack={closeTrace} />
+    return <SpinPage onBack={closeTrace} sessionId={currentId} />
   }
 
   if (isTaste) {

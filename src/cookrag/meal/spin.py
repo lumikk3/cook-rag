@@ -2,32 +2,39 @@
 
 要点（对应方案 P3）：
 1. 题库、关键词、时间档位全在 config/spin.yaml，改文案不动代码；
-2. 过滤用元数据（类目 / 时间 / 食材关键词 / 过敏忌口），**排序用加权随机**，
-   同样的选项每次都可能给不同的三道菜——这正是「今天吃什么」需要的随机性；
-3. 用 `secrets` 级别的系统随机数，LLM 只负责说一句人话（temperature=0.95），
-   不参与选菜，避免答案不稳、没法解释；
-4. 三道菜的主料/类目尽量不重复，否则看起来像随手复制。
+2. 过滤用元数据（类目 / 时间 / 食材关键词 / 过敏忌口），排序用加权随机；
+3. 随机数按「会话 + 答案」定种子：同一会话里同样的选择必然抽到同一批菜，
+   换会话或点「再掷一把」才换样，避免同一个问题问两次得到两套答案；
+4. 开场白和推荐语也用同一个种子从模板里挑，不再调 LLM、不涉及 temperature；
+5. 三道菜的主料/类目尽量不重复，否则看起来像随手复制。
 """
 from __future__ import annotations
 
+import hashlib
 import json
-import math
 import random
-import re
 import time
 
-from ..common.logging import get_logger
-from ..llm.client import get_llm
 from ..settings import get_settings
 from ..tools.recipe import _load_recipes, is_dish
-
-log = get_logger("meal.spin")
 
 _RNG = random.SystemRandom()
 
 
 def _cfg() -> dict:
     return get_settings().spin_cfg or {}
+
+
+def _seed(session_id: str, answers: dict[str, str], exclude_ids: list[str]) -> int:
+    """同一会话 + 同一组答案 → 同一颗种子；换会话或换上一把的排除项才变。"""
+    payload = json.dumps(
+        {"session": session_id, "answers": answers, "exclude": sorted(exclude_ids)},
+        ensure_ascii=False, sort_keys=True,
+    )
+    return int.from_bytes(hashlib.sha256(payload.encode("utf-8")).digest()[:8], "big")
+
+
+_TASTE_LABEL = {"spicy": "辣", "sweet": "甜", "sour": "酸", "savory": "咸鲜"}
 
 
 def questions() -> list[dict]:
@@ -169,14 +176,14 @@ def _collect(answers: dict[str, str]) -> tuple[list[dict], list[str]]:
     return kept, relaxed
 
 
-def _score(r: dict, answers: dict[str, str]) -> tuple[float, list[str]]:
+def _score(r: dict, answers: dict[str, str]) -> tuple[float, list[dict[str, str]]]:
     cfg = _cfg()
     kw = cfg.get("keywords") or {}
     name, ings, steps = _text_of(r)
     head = _clean(f"{name} {ings}")
     blob = _clean(f"{name} {ings} {steps}")
     score = 1.0
-    why: list[str] = []
+    why: list[dict[str, str]] = []
 
     taste = answers.get("taste")
     if taste:
@@ -184,7 +191,8 @@ def _score(r: dict, answers: dict[str, str]) -> tuple[float, list[str]]:
         n = _hit(blob, words)
         if n:
             score += 2.2 + min(1.2, 0.5 * n)
-            why.append({"dim": "taste", "text": f"对上了「{taste}」的味道"})
+            why.append({"dim": "taste",
+                        "text": f"对上了「{_TASTE_LABEL.get(taste, taste)}」的味道"})
 
     protein = answers.get("protein")
     if protein:
@@ -247,12 +255,13 @@ def _profile_adjust(r: dict, profile_items: list[dict]) -> tuple[float, list[str
     return delta, notes
 
 
-def _weighted_sample(cands: list[tuple[dict, float, list[dict]]], k: int) -> list[tuple[dict, float, list[dict]]]:
-    """Efraimidis–Spirakis 加权无放回抽样：同一批权重，每次抽出来的顺序不一样。"""
+def _weighted_sample(cands: list[tuple[dict, float, list[dict]]], k: int,
+                     rng: random.Random) -> list[tuple[dict, float, list[dict]]]:
+    """Efraimidis–Spirakis 加权无放回抽样；rng 由会话种子决定，同一会话结果可复现。"""
     keyed = []
     for item in cands:
         w = max(0.05, item[1])
-        keyed.append((_RNG.random() ** (1.0 / w), item))
+        keyed.append((rng.random() ** (1.0 / w), item))
     keyed.sort(key=lambda x: x[0], reverse=True)
     picked: list[tuple[dict, float, list[dict]]] = []
     seen_main: set[str] = set()
@@ -283,39 +292,27 @@ def _weighted_sample(cands: list[tuple[dict, float, list[dict]]], k: int) -> lis
     return picked
 
 
-def _fallback_line(answers: dict[str, str], names: list[str]) -> str:
-    mood = {"spicy": "想吃辣", "sweet": "想吃甜的", "sour": "想吃点酸的",
-            "savory": "想吃得家常一点"}.get(answers.get("taste", ""), "今天想吃点好的")
-    return f"骰子说：{mood}，那就 {names[0]}。另外两道留着换口味，别一次全做了。"
+_OPENINGS = (
+    "骰子说：今天{mood}，就这三道。",
+    "今天{mood}，这三道正合适。",
+    "想吃{mood}，那就按这三道来。",
+)
 
 
-async def _host_lines(answers: dict, dishes: list[dict]) -> dict:
-    """一句开场 + 每道菜一句吐槽（temperature=0.95，刻意不取 0，保持每次都不一样）。"""
-    settings = get_settings()
-    names = [d["name"] for d in dishes]
-    if settings.offline_mode or not settings.llm_api_key:
-        return {"opening": _fallback_line(answers, names), "lines": {}}
-    brief = "；".join(
-        f'{d["name"]}（{"/".join(d["category"])}，{d["time_minutes"] or "?"}分钟）' for d in dishes)
-    picked = "、".join(f"{k}={v}" for k, v in answers.items())
-    system = ("你是一位嘴贫但靠谱的厨房搭子。根据用户的口味选择和抽到的三道菜，"
-              "写一句开场白（25 字内）和每道菜一句推荐语（20 字内，要具体到做法或口感，别空喊好吃）。"
-              '只输出 JSON：{"opening":"...","lines":{"菜名":"推荐语"}}')
-    user = f"用户选择：{picked}\n抽到的菜：{brief}"
-    try:
-        import asyncio
+def _host_lines(answers: dict, dishes: list[dict], rng: random.Random) -> dict:
+    """开场白 + 每道菜一句推荐语：只用模板和种子，不调模型、不涉及 temperature。
 
-        # 说人话的部分不能拖住整页：8 秒拿不到就退回模板，骰子照常揭晓
-        raw = await asyncio.wait_for(
-            get_llm(settings).generate(system, user, temperature=0.95, fast=True), timeout=6.5)
-        start, end = raw.find("{"), raw.rfind("}")
-        data = json.loads(raw[start:end + 1]) if start >= 0 and end > start else {}
-        opening = str(data.get("opening") or "").strip()[:40]
-        lines = {str(k): str(v)[:40] for k, v in (data.get("lines") or {}).items()}
-        return {"opening": opening or _fallback_line(answers, names), "lines": lines}
-    except Exception as exc:  # noqa: BLE001
-        log.warning("spin_llm_failed", error=str(exc)[:120])
-        return {"opening": _fallback_line(answers, names), "lines": {}}
+    同一会话同样选择下 rng 相同，因此这段文案逐字可复现；换会话才换说法。
+    """
+    mood = _TASTE_LABEL.get(answers.get("taste", ""), "顺口")
+    opening = rng.choice(_OPENINGS).format(mood=mood)
+    lines: dict[str, str] = {}
+    for d in dishes:
+        why = [str(w.get("text") or "") for w in d.get("why") or [] if w.get("text")]
+        reason = "，".join(why[:2]) or "和今天的选择对得上"
+        t = f"{d['time_minutes']} 分钟" if d.get("time_minutes") else "时间不限"
+        lines[d["name"]] = f"{reason}，{t}能上桌。"
+    return {"opening": opening, "lines": lines}
 
 
 def _source_of(r: dict) -> dict:
@@ -332,11 +329,17 @@ async def spin(
     answers: dict[str, str],
     profile_items: list[dict] | None = None,
     exclude_ids: list[str] | None = None,
+    session_id: str = "",
 ) -> dict:
     t0 = time.perf_counter()
     cfg = _cfg()
     k = int(cfg.get("picks") or 3)
     pool, relaxed = _collect(answers)
+
+    # 会话内可复现：同一会话 + 同样答案 → 同一颗种子；没有 session 的调用保持真随机。
+    prev_ids = sorted({str(x) for x in (exclude_ids or []) if x})
+    seed = _seed(session_id, answers, prev_ids) if session_id else _RNG.getrandbits(64)
+    rng = random.Random(seed)
 
     # 过敏 / 确认过的忌口：直接从池子里去掉
     excludes = [str(i.get("value")) for i in (profile_items or [])
@@ -356,9 +359,8 @@ async def spin(
     # 否则会把用户逼到无菜可抽，此时放宽为允许重复并在前端明示。
     avoided_previous = False
     repeat_relaxed = False
-    prev_ids = {str(x) for x in (exclude_ids or []) if x}
     if prev_ids:
-        fresh = [r for r in pool if str(r.get("dish_id") or "") not in prev_ids]
+        fresh = [r for r in pool if str(r.get("dish_id") or "") not in set(prev_ids)]
         if len(fresh) >= k:
             pool = fresh
             avoided_previous = True
@@ -373,31 +375,31 @@ async def spin(
             why.append({"dim": "profile", "text": n})
         scored.append((r, s + bonus, why))
 
-    # 先留一张短名单再抽：短名单保证「端上来的都还算对症」，抽签保证「每次都不一样」。
+    # 先留一张短名单再抽：短名单保证「端上来的都还算对症」，种子决定这次抽到哪三道。
     scored.sort(key=lambda x: -x[1])
     short = scored[:max(12, k * 5)]
-    picked = _weighted_sample(short, k)
+    picked = _weighted_sample(short, k, rng)
     dishes = []
     for r, s, why in picked:
-        ings = [str(i.get("name", "")) for i in r.get("ingredients") or []][:5]
+        ing_list = [str(i.get("name", "")) for i in r.get("ingredients") or []][:5]
         dishes.append({
             "dish_id": r["dish_id"],
             "name": r.get("display_name") or r.get("name"),
             "category": r.get("category") or [],
             "time_minutes": r.get("time_minutes"),
             "difficulty": r.get("difficulty"),
-            "ingredients": ings,
+            "ingredients": ing_list,
             "why": why[:3],
             "weight": round(s, 2),
             "source": _source_of(r),
         })
 
-    host = await _host_lines(answers, dishes)
+    host = _host_lines(answers, dishes, rng)
     for d in dishes:
         d["line"] = host["lines"].get(d["name"]) or ""
 
     return {
-        "dice": _RNG.randint(1, 6),
+        "dice": rng.randint(1, 6),
         "answers": answers,
         "opening": host["opening"],
         "dishes": dishes,
@@ -407,5 +409,5 @@ async def spin(
         "repeat_relaxed": repeat_relaxed,
         "pool_size": len(pool),
         "elapsed_ms": int((time.perf_counter() - t0) * 1000),
-        "seed_note": "每次随机抽样，同样的选项也可能抽到不同的菜",
+        "seed_note": "同一会话同样的选择结果固定；换会话或点「再掷一把」才会变",
     }

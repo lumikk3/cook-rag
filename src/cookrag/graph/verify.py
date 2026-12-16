@@ -80,7 +80,7 @@ def verify_summaries() -> dict:
     violations = 0
     degraded = 0
     levels_hit: dict[str, int] = {}
-    for cid, row in cached.items():
+    for _cid, row in cached.items():
         levels_hit[row.get("level", "?")] = levels_hit.get(row.get("level", "?"), 0) + 1
         bad = [v for v in (row.get("violations") or []) if "非成员" in v or "数字" in v]
         if bad:
@@ -124,9 +124,12 @@ def verify_graph(triples: list[dict] | None = None) -> dict:
         return {**out, "error": f"neo4j 不可用: {str(exc)[:120]}", "pass": False}
     file_counts = _by(triples, "rel_type")
     db_rel = counts.get("relations", {})
-    # ALIAS_OF / HAS_MEMBER / PARENT_COMMUNITY 由层级结构派生，文件里不一定有对应行
-    checked = {k: v for k, v in file_counts.items() if k in db_rel}
-    diff = {k: db_rel.get(k, 0) - v for k, v in checked.items() if db_rel.get(k, 0) != v}
+    # DECISION: diff 必须以**文件为准**全量遍历——旧写法先按 `k in db_rel` 过滤，
+    # 「文件有、库里缺」的类型根本进不了 diff，count_diff 恒空 → pass 假通过。
+    # 反方向（库里有、文件没有）仍不计入：ALIAS_OF / HAS_MEMBER / PARENT_COMMUNITY
+    # 由层级结构派生，文件里本来就没有对应行，算进去会永远报假差异。
+    diff = {k: db_rel.get(k, 0) - v for k, v in file_counts.items()
+            if db_rel.get(k, 0) != v}
     stat = detect_with_stats(triples)
     l0 = build_hierarchy_with_l0_ids(stat["communities"])["L0"]
     covered = {d for g in l0 for d in g}

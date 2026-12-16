@@ -156,7 +156,7 @@ class AuditService:
                 log.warning("audit_insert_failed", error=str(exc)[:160])
                 self._mem.append(row)
                 self._mem = self._mem[-500:]
-        await asyncio.to_thread(self._write_jsonl, row["uid"], row)
+        await asyncio.to_thread(self._write_jsonl, str(row["uid"]), row)
 
     async def list(self, uid: str, *, action: str | None = None, result: str | None = None,
                    limit: int = 100, offset: int = 0) -> list[dict]:

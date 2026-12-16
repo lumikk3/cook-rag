@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from ..common.logging import get_logger, get_trace_id
-from ..common.models import Envelope
+from ..common.models import Envelope, ErrorBody
 from ..security.accounts import get_session_archive, tenant_dir
 from .deps import current_user
 
@@ -24,7 +24,7 @@ class SessionSaveIn(BaseModel):
 
 def _bad(msg: str, code: str = "E_SESSION") -> Envelope:
     return Envelope(ok=False, trace_id=get_trace_id(),
-                    error={"code": code, "message": msg, "retryable": False})
+                    error=ErrorBody(code=code, message=msg))
 
 
 @router.get("/sessions")
@@ -68,9 +68,10 @@ async def overview(user: dict = Depends(current_user)):
     for sub in ("sessions", "audit", "exports"):
         d = root / sub
         files[sub] = len(list(d.glob("*"))) if d.is_dir() else 0
+    # DECISION: 原先返回 tenant_path（data/tenants 的绝对路径，含主机目录结构），
+    # 属内部信息泄露；只回业务字段（uid / 各目录文件数）。
     return Envelope(ok=True, trace_id=get_trace_id(), data={
         "uid": user["uid"],
         "username": user["username"],
-        "tenant_path": str(root),
         "files": files,
     })

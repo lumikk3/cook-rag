@@ -55,7 +55,7 @@ class IntentResult(BaseModel):
     clarify_question: str | None = None
     clarify_options: list[ClarifyOption] = Field(default_factory=list)
     # P2 意图链路：来源与复核记录，便于链路页与评估归因
-    source: Literal["fasttext", "llm", "rule", "fallback"] = "rule"
+    source: Literal["fasttext", "llm", "rule", "fallback", "route_web"] = "rule"
     fasttext_conf: float | None = None
     margin: float | None = None
     attempts: int = 0
@@ -148,23 +148,6 @@ class ToolResult(BaseModel):
     suggest: str | None = None
     citations: list[Citation] = Field(default_factory=list)
     trace: dict[str, Any] | None = None
-
-
-# ---- 证据（规格书 10.8）----
-class SourceRef(BaseModel):
-    dish_id: str
-    chunk_id: str | None = None
-    step_index: int | None = None
-    path: str = ""
-
-
-class Evidence(BaseModel):
-    evidence_id: str
-    kind: Literal["chunk", "triple", "community"]
-    text: str
-    source: SourceRef
-    score: float
-    channel: str
 
 
 # ---- 检索过滤（规格书 5.4 Filters）----

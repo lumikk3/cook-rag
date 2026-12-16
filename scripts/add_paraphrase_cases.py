@@ -36,9 +36,9 @@ def paraphrase(name: str) -> str | None:
 
 
 def main() -> int:
-    rows = [json.loads(l) for l in EVAL.open(encoding="utf-8") if l.strip()]
+    rows = [json.loads(line) for line in EVAL.open(encoding="utf-8") if line.strip()]
     existing = {r["query"] for r in rows}
-    recipes = [json.loads(l) for l in
+    recipes = [json.loads(line) for line in
                (REPO / "data" / "processed" / "recipes.jsonl").open(encoding="utf-8")]
 
     # 先按「同义词对」分组，再轮转取，保证难样本覆盖不同食材，而不是清一色鸡蛋

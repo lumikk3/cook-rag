@@ -258,7 +258,12 @@ def run_check(raw_dir: Path, processed_dir: Path) -> int:
             total += 1
             rel = entry["path"]
             try:
-                text = (raw_dir / rel).read_text(encoding="utf-8-sig")
+                # 路径穿越防护：manifest 相对路径必须解析后仍在 raw_dir 内
+                # （含 `..`、绝对路径、指向外部的符号链接一律拒绝）。
+                target = (raw_dir / rel).resolve()
+                if not target.is_relative_to(raw_dir.resolve()):
+                    raise ParseError(f"非法路径（越出 raw_dir）: {rel}")
+                text = target.read_text(encoding="utf-8-sig")
                 recipe = parse_recipe(rel, text, entry["sha256"])
                 # 入库前断言 dish_id 唯一（规格 1.4）
                 if recipe.dish_id in seen_ids:
@@ -266,10 +271,16 @@ def run_check(raw_dir: Path, processed_dir: Path) -> int:
                 seen_ids.add(recipe.dish_id)
                 rf.write(recipe.model_dump_json() + "\n")
                 ok += 1
-            except (ParseError, Exception) as exc:  # noqa: BLE001
+            except ParseError as exc:
+                # 业务性坏数据 → quarantine，继续处理其余文件
                 reason = type(exc).__name__
                 reasons[reason] += 1
                 qf.write(json.dumps({"path": rel, "reason": f"{reason}: {exc}"}, ensure_ascii=False) + "\n")
+            except Exception:
+                # DECISION: 非 ParseError（IO/模型校验等程序 bug）不进 quarantine，
+                # 否则构建期故障会被吞成「成功率下降」，掩盖真问题 → 记日志后向上抛。
+                log.exception("parse_unexpected_error", path=rel)
+                raise
     rate = ok / total if total else 0
     print(f"总数={total} 成功={ok} 成功率={rate:.2%} quarantine={total - ok}")
     print("quarantine 原因分布:", dict(reasons))

@@ -88,6 +88,9 @@ class WebSearchTool(Tool):
         s = get_settings()
         t0 = time.perf_counter()
         provider = (s.web_search_provider or "none").lower()
+        # 结果条数优先读 routing.yaml 的 web.max_results（显式配置），否则用 env 字段
+        max_results = int((s.routing_cfg.get("web") or {}).get("max_results")
+                          or s.web_search_max_results)
 
         # 出网前脱敏（规格 14.4）：手机号/邮箱/身份证一律不外发，
         # 本地检索可以用原句，但发给第三方搜索服务的只能是脱敏后的 query。
@@ -123,7 +126,7 @@ class WebSearchTool(Tool):
 
         try:
             results = await _PROVIDERS[provider](safe_query, s.web_search_api_key,
-                                                 s.web_search_max_results, s.web_search_timeout_s)
+                                                 max_results, s.web_search_timeout_s)
         except Exception as exc:  # noqa: BLE001
             log.warning("web_search_failed", provider=provider, error=str(exc))
             return ToolResult(ok=False, error_type="E_WEB_UNAVAILABLE",
@@ -131,7 +134,7 @@ class WebSearchTool(Tool):
                               retryable=True, trace={**base_trace, "error": str(exc)[:120],
                                                      "took_ms": int((time.perf_counter() - t0) * 1000)})
 
-        results = [r for r in results if r.get("url") or r.get("snippet")][:s.web_search_max_results]
+        results = [r for r in results if r.get("url") or r.get("snippet")][:max_results]
         await _cache_set(safe_query, results)
         return self._pack(safe_query, results, provider, int((time.perf_counter() - t0) * 1000),
                           redacted=redacted, adopted=bool(results))
@@ -209,7 +212,7 @@ async def _quota_take() -> tuple[bool, int]:
         return True, 0
 
 
-async def answer_with_web(system: str, user: str) -> str:
-    """给答案生成用的轻封装，便于测试时替换。"""
+async def answer_with_web(system: str, user: str, **kwargs) -> str:
+    """给答案生成用的轻封装，便于测试时替换（temperature/fast 等参数原样透传）。"""
     from ..llm.client import get_llm
-    return await get_llm().generate(system, user)
+    return await get_llm().generate(system, user, **kwargs)

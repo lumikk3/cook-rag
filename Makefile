@@ -2,7 +2,7 @@ SHELL := /bin/bash
 PY := python
 COMPOSE := docker compose
 
-.PHONY: up down fetch index fixtures graph community dev test test-int eval-fast eval-full bench lint clean
+.PHONY: up down fetch index fixtures graph community dev test test-int eval-fast eval-standard eval-full eval-watch eval-baseline bench lint clean post-fix
 
 ## 起停 docker-compose，up 等到全部 healthy 才返回
 up:
@@ -69,6 +69,12 @@ bench:
 lint:
 	$(PY) -m ruff check src tests scripts
 	$(PY) -m mypy src/cookrag
+
+## 修复后的数据重建与复核（要求 docker compose 已起）：图重建 → 索引孤儿清理 → 一致性/告警复核
+post-fix:
+	$(PY) scripts/build_graph.py --rebuild
+	$(PY) scripts/build_index.py --prune
+	$(PY) -m cookrag.ingest.verify --consistency --warnings
 
 clean:
 	$(COMPOSE) down -v

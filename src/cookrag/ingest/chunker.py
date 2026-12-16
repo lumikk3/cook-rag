@@ -3,7 +3,10 @@ tips_block / knowledge_block 五类块，chunk_id 确定性，父路径保留。
 from __future__ import annotations
 
 from ..common.ids import deterministic_id
+from ..common.logging import get_logger
 from ..common.models import Chunk, Recipe
+
+log = get_logger("chunker")
 
 MAX_BLOCK_CHARS = 1200  # ~500 tokens 的保守字符上限
 STEPS_PER_BLOCK = 2  # DECISION: 相邻 2 步合并为一块，使总块数落在 [2500,4500] 且粒度适中
@@ -98,6 +101,10 @@ def _knowledge_blocks(r: Recipe) -> list[Chunk]:
     parts = parts or [text]
     out: list[Chunk] = []
     for i, p in enumerate(parts):
+        if len(p) > MAX_BLOCK_CHARS:
+            # 静默截断会丢正文且无人察觉 → 至少留下可检索的日志
+            log.warning("knowledge_block_truncated", index=i, chars=len(p),
+                        limit=MAX_BLOCK_CHARS, dish_id=r.dish_id)
         out.append(Chunk(
             chunk_id=_cid(r.dish_id, "knowledge_block", i),
             dish_id=r.dish_id, kind="knowledge_block", text=p[:MAX_BLOCK_CHARS],
@@ -120,8 +127,10 @@ def chunk_recipe(recipe: Recipe) -> list[Chunk]:
             final.append(c)
         else:
             half = len(c.text) // 2
-            for j in range(2):
-                seg = c.text[j * half:(j + 1) * half]
+            # DECISION: 奇数长度时旧写法 c.text[j*half:(j+1)*half] 的第二半会丢掉末字符；
+            # 改成 s[:half] + s[half:]，两半合起来恰好覆盖原文。
+            segs = (c.text[:half], c.text[half:])
+            for j, seg in enumerate(segs):
                 final.append(c.model_copy(update={
                     "chunk_id": c.chunk_id + f"_p{j}", "text": seg,
                 }))

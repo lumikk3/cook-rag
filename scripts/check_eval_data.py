@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import json
-import sys
 from collections import Counter
 from pathlib import Path
 
@@ -23,12 +22,12 @@ def load(name: str) -> list[dict]:
     path = EVAL / name
     if not path.exists():
         return []
-    return [json.loads(l) for l in path.open(encoding="utf-8") if l.strip()]
+    return [json.loads(line) for line in path.open(encoding="utf-8") if line.strip()]
 
 
 def main() -> int:
     errors: list[str] = []
-    dish_ids = {json.loads(l)["dish_id"] for l in
+    dish_ids = {json.loads(line)["dish_id"] for line in
                 (REPO / "data" / "processed" / "recipes.jsonl").open(encoding="utf-8")}
 
     for name in ["golden_intent_train.jsonl", "golden_intent_test.jsonl"]:

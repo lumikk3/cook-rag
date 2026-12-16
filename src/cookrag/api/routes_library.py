@@ -205,12 +205,13 @@ async def library_doc(dish_id: str):
                            http_status=404, user_message="知识库里没有这一条，可能已被移除")
 
     rel = r.get("source_path") or ""
-    markdown, resolved = _read_doc(rel)
+    markdown, _resolved = _read_doc(rel)
     item = _item(r)
     return Envelope(ok=True, trace_id=get_trace_id(), data={
         **item,
         "source_path": rel,
-        "resolved_path": resolved,
+        # DECISION: 原先返回 resolved_path（语料根绝对路径，含主机目录结构），属内部
+        # 信息泄露；正文与相对出处已够前端用，绝对路径只留在服务端日志里。
         "markdown": markdown,
         "exists": markdown is not None,
         "chars": len(markdown or ""),

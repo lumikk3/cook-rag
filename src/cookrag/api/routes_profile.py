@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from ..common.logging import get_logger, get_trace_id
-from ..common.models import Envelope
+from ..common.models import Envelope, ErrorBody
 from ..memory.consolidate import consolidate
 from ..memory.profile import get_profile_store
 from .deps import current_user
@@ -73,8 +73,7 @@ async def decide(body: DecideIn, user: dict = Depends(current_user)):
     row = await get_profile_store().decide(user["uid"], body.item_id, body.action)
     if row is None:
         return Envelope(ok=False, trace_id=get_trace_id(),
-                        error={"code": "E_NOT_FOUND", "message": "这条口味不存在",
-                               "retryable": False})
+                        error=ErrorBody(code="E_NOT_FOUND", message="这条口味不存在"))
     return Envelope(ok=True, trace_id=get_trace_id(), data={"item": row, "action": body.action})
 
 

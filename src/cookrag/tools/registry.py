@@ -37,7 +37,7 @@ class ToolRegistry:
         tool = self._tools.get(name)
         if tool is None:
             return ToolResult(ok=False, error_type="E_TOOL_UNKNOWN", message=f"未知工具: {name}")
-        timeout = get_settings().app_cfg.get("timeout", {}).get("tool_s", 5.0)
+        timeout = get_settings().tool_timeout_s
         return await call_with_timeout(lambda: tool.run(**kwargs), timeout_s=timeout)
 
 
@@ -74,6 +74,7 @@ def _known_ingredients() -> set[str]:
     if _KNOWN_ING is not None:
         return _KNOWN_ING
     import json
+
     from ..settings import get_settings
     path = get_settings().processed_dir / "recipes.jsonl"
     out: set[str] = set()
@@ -103,10 +104,11 @@ def get_registry() -> ToolRegistry:
         from .meal import MealPlanTool
         from .memory import WriteMemoryTool
         from .recipe import GetRecipeByIdTool, PoolRecipesTool, SearchRecipesTool
+        from .sql import SqlQueryTool
         from .substitute import ListSubstitutesTool
         from .web import WebSearchTool
         for t in [SearchRecipesTool(), GetRecipeByIdTool(), CalcPortionTool(),
                   ListSubstitutesTool(), WebSearchTool(), WriteMemoryTool(),
-                  MealPlanTool(), PoolRecipesTool()]:
+                  MealPlanTool(), PoolRecipesTool(), SqlQueryTool()]:
             _REGISTRY.register(t)
     return _REGISTRY

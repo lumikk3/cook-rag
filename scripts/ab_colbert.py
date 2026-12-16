@@ -125,10 +125,12 @@ async def main() -> int:
     mrr = on["complex_mrr"] - off["complex_mrr"]
     lat = on["p95_latency_ms"] - off["p95_latency_ms"]
     saturated = off["complex_recall_at_5"] >= 0.999 and on["complex_recall_at_5"] >= 0.999
+    # 饱和时判定不了增益，不算准入（退出码 2 提示本次结论无效）
+    admitted = (not saturated) and (r5 >= 0.03 or mrr >= 0.02) and lat < 150
     if saturated:
         verdict = ("**样本饱和（关掉也能 R@5=1.0），本次 A/B 判定不了增益**；"
                    "增益要靠更难的样本，延时要按 单次 query 编码 ~0.4s 计")
-    elif (r5 >= 0.03 or mrr >= 0.02) and lat < 150:
+    elif admitted:
         verdict = "**达到准入，可默认开启**"
     else:
         verdict = "**未达准入，按方案保留代码、默认关**"
@@ -136,7 +138,7 @@ async def main() -> int:
                   f"{verdict}"]
     (OUT / "ab_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
-    return 0 if ok else 2
+    return 0 if admitted else 2
 
 
 if __name__ == "__main__":

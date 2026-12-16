@@ -4,16 +4,13 @@
 """
 from __future__ import annotations
 
-import asyncio
+import hashlib
 import json
-import math
 import re
-from collections import Counter
-from pathlib import Path
+from typing import Any
 
 from ..agentic.judge import judge
 from ..agentic.router import complexity, plan_channels
-from ..agentic.rewrite import rewrite as rewrite_query
 from ..common.logging import get_logger
 from ..intent.classifier import IntentRouter, _extract_entities, _load_dish_names, classify_rule
 from ..intent.fasttext_model import predict
@@ -34,7 +31,7 @@ def load_rows(name: str) -> list[dict]:
     path = DATA / name
     if not path.exists():
         return []
-    return [json.loads(l) for l in path.open(encoding="utf-8") if l.strip()]
+    return [json.loads(line) for line in path.open(encoding="utf-8") if line.strip()]
 
 
 def _stratified(rows: list[dict], limit: int | None, key: str) -> list[dict]:
@@ -96,7 +93,7 @@ async def run_intent(limit: int | None = None, verify: bool = True) -> dict:
                 failures.append({"query": c["query"], "gold": c["label"], "pred": p,
                                  "source": r.source})
 
-    acc = sum(1 for g, p in zip(gold, pred) if g == p) / len(gold) if gold else 0.0
+    acc = sum(1 for g, p in zip(gold, pred, strict=True) if g == p) / len(gold) if gold else 0.0
     f1, per = metrics.macro_f1(gold, pred)
     return {
         "n": len(gold),
@@ -277,13 +274,20 @@ async def run_retrieval(limit: int | None = None, use_judge: bool = True,
             if c.get("kind") == "knowledge":
                 knowledge_hits.append(1.0 if hit5 else 0.0)
             s10.append(1.0 if _retrieval_hit(c, ranked, meta, k=10) else 0.0)
-            p5.append(sum(1 for d in ranked[:5] if _retrieval_hit(c, [d], meta, k=1)) / 5)
-            # MRR / nDCG 也按样本自己的判据算「第一个满足的菜排第几」，
+            # 判据命中的菜作为「相关集合」，并接入 metrics 纯函数（与报告口径统一）
+            matched5 = [d for d in ranked[:5] if _retrieval_hit(c, [d], meta, k=1)]
+            p5.append(metrics.precision_at_k(matched5, ranked[:5], 5))
+            # MRR / nDCG 也按样本自己的判据算「相关菜排得靠不靠前」，
             # 用精确 gold_ids 去评「想吃有肉的硬菜」这种开放问句只会得到无意义的低分
-            rank = next((i for i, d in enumerate(ranked[:10], 1)
-                         if _retrieval_hit(c, [d], meta, k=1)), None)
-            mrr.append(1.0 / rank if rank else 0.0)
-            ndcg.append((1.0 / math.log2(rank + 1)) if rank else 0.0)
+            matched10 = [d for d in ranked[:10] if _retrieval_hit(c, [d], meta, k=1)]
+            mrr.append(metrics.reciprocal_rank(matched10, ranked, k=10))
+            # DECISION: nDCG 必须拿**完整相关集**当 gold，不能只传首命中那一条——
+            # 旧写法 `[ranked[rank-1]]` 让 IDCG 恒为 1，nDCG 退化成 1/log2(首命中位次)，
+            # 「第 1 个相关菜之后排得多好」完全不进分。matched10 是 top10 内被判据
+            # 认定相关的全集（explicit 时即 gold_ids ∩ top10，scenario/abstract 时
+            # 是按食材/类目判出来的全部相关菜），与 k=10 口径一致；gold_ids 列表
+            # 仍留给 gold_recall_at_5（显式菜名那条的召回）。
+            ndcg.append(metrics.ndcg_at_k(matched10, ranked, k=10) if matched10 else 0.0)
             if c.get("kind", "explicit") == "explicit":
                 gold_r5.append(metrics.recall_at_k(gold, ranked, 5))
             if not hit5:
@@ -316,7 +320,7 @@ async def run_retrieval(limit: int | None = None, use_judge: bool = True,
                 failures.append({"query": c["query"], "stage": "judge",
                                  "detail": f"误拦:{verdict.cause}"})
 
-    out = {
+    out: dict[str, Any] = {
         "n": len(cases),
         "recall_at_5": round(sum(s5) / len(s5), 4) if s5 else None,
         "recall_at_10": round(sum(s10) / len(s10), 4) if s10 else None,
@@ -383,7 +387,7 @@ def _evidence_of(citations: list[dict]) -> str:
     recipes = _load_recipes()
     parts = []
     for c in citations[:5]:
-        r = recipes.get(c.get("dish_id"))
+        r = recipes.get(str(c.get("dish_id") or ""))
         if not r:
             continue
         ings = "、".join(f"{i.get('name')}{i.get('amount') or ''}{i.get('unit') or ''}"
@@ -406,7 +410,10 @@ async def run_generation(limit: int | None = None, llm_judge: bool = True) -> di
     failures: list[dict] = []
 
     for c in cases:
-        rec = await run_case(c["query"], session_id=f"eval-gen-{hash(c['query']) % 9999}",
+        # DECISION: 内置 hash() 受 PYTHONHASHSEED 影响，同一进程重启后 session_id
+        # 会变，评估不可复现；换 md5 十六进制取模，任何机器/任何次跑测都一样。
+        sid = int(hashlib.md5(c["query"].encode("utf-8")).hexdigest(), 16) % 9999
+        rec = await run_case(c["query"], session_id=f"eval-gen-{sid}",
                              user_id="eval-bot")
         records.append(rec)
         answer = rec["answer"]
@@ -460,6 +467,7 @@ async def run_generation(limit: int | None = None, llm_judge: bool = True) -> di
         "faithfulness": round(sum(faiths) / len(faiths), 4) if faiths else None,
         "relevance": round(sum(rels) / len(rels), 4) if rels else None,
         "latency": lat,
+        "stage_ms": metrics.stage_breakdown(records),
         "llm_calls": {
             "avg": round(sum(calls) / len(calls), 2) if calls else None,
             "max": max(calls) if calls else None,

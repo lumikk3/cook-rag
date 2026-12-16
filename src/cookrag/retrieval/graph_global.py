@@ -20,7 +20,13 @@ _OVERVIEW = ("哪些", "有什么", "都有啥", "有啥", "适合", "推荐一�
 
 
 def has_overview_intent(query: str) -> bool:
-    return any(w in (query or "") for w in _OVERVIEW)
+    """概览类问句判定：词表来自 retrieval.yaml graph.overview_patterns（缺省用内置）。"""
+    try:
+        pats = (get_settings().retrieval_cfg.get("graph") or {}).get("overview_patterns")
+    except Exception:  # noqa: BLE001
+        pats = None
+    words = [str(w) for w in pats] if pats else list(_OVERVIEW)
+    return any(w in (query or "") for w in words)
 
 
 def _summary_vectors(settings: Settings, rows: list[dict]):
@@ -108,9 +114,21 @@ def global_retrieve(query: str, store, settings: Settings | None = None,
         ranked = sorted(dish_scores.items(), key=_rank)[:top_k]
     else:
         ranked = sorted(dish_scores.items(), key=lambda kv: (-kv[1], kv[0]))[:top_k]
-    communities = [{k: r.get(k) for k in ("community_id", "level", "summary",
-                                          "member_count", "key_dishes")}
-                   | {"score": round(r["sim"], 4)} for r in (l2 + l1)]
+    # 摘要总量受 retrieval.yaml graph.summary_token_budget 限制（按社区分留前几名）
+    budget = int((s.retrieval_cfg.get("graph") or {}).get("summary_token_budget", 800))
+    kept: list[dict] = []
+    used = 0
+    for r in (l2 + l1):
+        row = {k: r.get(k) for k in ("community_id", "level", "summary",
+                                     "member_count", "key_dishes")} | {"score": round(r["sim"], 4)}
+        text = str(row.get("summary") or "")
+        if used + len(text) > budget and kept:
+            continue
+        if len(text) > budget:
+            row["summary"] = text[:budget]
+        kept.append(row)
+        used += len(str(row.get("summary") or ""))
+    communities = kept
     return GlobalResult(dishes=ranked, communities=communities,
                         backend=getattr(store, "backend", "memory"),
                         latency_ms=round((time.perf_counter() - t0) * 1000, 1))

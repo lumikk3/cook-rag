@@ -15,7 +15,7 @@ from ..memory.store import get_session_store
 from ..orchestrator.orchestrator import run_chat
 from ..security.guard import guard_input, rate_limit_check, redact_pii
 from ..tools.recipe import _load_recipes
-from .deps import current_user
+from .deps import current_user, resolve_session_id
 
 router = APIRouter()
 log = get_logger("api.chat")
@@ -25,6 +25,8 @@ class ChatResponse(BaseModel):
     answer: str
     citations: list[dict]
     degraded: bool
+    # 服务端未收到 session_id 时会生成一个，回传给客户端便于后续续聊
+    session_id: str | None = None
 
 
 def _sse(ev: dict) -> str:
@@ -41,13 +43,21 @@ def _split_text(text: str, size: int = _CHUNK_SIZE) -> list[str]:
     return [text[i:i + size] for i in range(0, len(text), size)]
 
 
-async def _run_events(req: ChatRequest, cleaned: str, uid: str,
+async def _run_events(cleaned: str, uid: str, sid: str,
                       chunk_text: bool = False) -> AsyncIterator[dict]:
+    """sid 由入口统一计算（resolve_session_id）：写 store、跑编排、读历史用的必须是同一个。
+
+    DECISION: 原先写入用 `req.session_id or "anon"`、run_chat 却传原始值，
+    导致 (a) 匿名消息全混进共享 "anon" 键 (b) None 时多轮上下文直接读空
+    (c) 知道他人 sid 就能读写其上下文。现在三处同源，且 store 按 uid 分桶。
+    """
     store = get_session_store()
-    sid = req.session_id or "anon"
-    await store.append(sid, "user", cleaned)
+    await store.append(sid, "user", cleaned, uid=uid)
+    # 生成的 sid 通过 SSE 回传（前端未接该事件也无害，比现状好）
+    yield {"event": "session", "data": {"session_id": sid},
+           "trace_id": get_trace_id()}
     answer_parts: list[str] = []
-    async for ev in run_chat(cleaned, req.session_id, emit_trace=True, user_id=uid):
+    async for ev in run_chat(cleaned, sid, emit_trace=True, user_id=uid):
         if ev.get("event") == "delta":
             text = ev.get("data", {}).get("text", "") or ""
             answer_parts.append(text)
@@ -59,7 +69,37 @@ async def _run_events(req: ChatRequest, cleaned: str, uid: str,
                 continue
         yield ev
     if answer_parts:
-        await store.append(sid, "assistant", "".join(answer_parts))
+        await store.append(sid, "assistant", "".join(answer_parts), uid=uid)
+
+
+async def _sse_with_ping(events: AsyncIterator[dict],
+                         interval: float) -> AsyncIterator[str]:
+    """把事件流转成 SSE 文本；长时间无事件（如等大模型）按 sse.ping_interval_s 发注释心跳。
+
+    SSE 注释行（`: ping`）不会被 EventSource 当消息派发，但能防止代理/浏览器判定连接空闲断开。
+    """
+    q: asyncio.Queue = asyncio.Queue()
+
+    async def _pump() -> None:
+        try:
+            async for ev in events:
+                await q.put(("ev", ev))
+        finally:
+            await q.put(("done", None))
+
+    task = asyncio.create_task(_pump())
+    try:
+        while True:
+            try:
+                kind, item = await asyncio.wait_for(q.get(), timeout=max(1.0, interval))
+            except TimeoutError:
+                yield ": ping\n\n"
+                continue
+            if kind == "done":
+                break
+            yield _sse(item)
+    finally:
+        task.cancel()
 
 
 @router.post("/chat")
@@ -68,20 +108,28 @@ async def chat(req: ChatRequest, user: dict = Depends(current_user)):
     uid = user["uid"]
     # 安全守卫前置：失败由全局 CookRagError handler 转成 Envelope（规格 T11）
     await rate_limit_check(uid)
+    # 统一算 sid：未声明就生成，声明了校验格式 + 归属（不匹配 403）
+    sid = await resolve_session_id(req.session_id, uid)
     cleaned = redact_pii(guard_input(req.message))
 
     if req.stream:
+        from ..settings import get_settings
+
         async def gen() -> AsyncIterator[str]:
-            async for ev in _run_events(req, cleaned, uid, chunk_text=True):
-                yield _sse(ev)
+            async for chunk in _sse_with_ping(
+                    _run_events(cleaned, uid, sid, chunk_text=True),
+                    get_settings().sse_ping_interval_s):
+                yield chunk
         return StreamingResponse(gen(), media_type="text/event-stream",
                                  headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"})
     # 非流式：收集事件拼成单次响应
     answer_parts: list[str] = []
     citations: list[dict] = []
     degraded = False
-    async for ev in _run_events(req, cleaned, uid):
-        if ev.get("event") == "delta":
+    async for ev in _run_events(cleaned, uid, sid):
+        if ev.get("event") == "session":
+            sid = (ev.get("data") or {}).get("session_id") or sid
+        elif ev.get("event") == "delta":
             answer_parts.append(ev["data"].get("text", ""))
         elif ev.get("event") == "citation":
             citations = ev["data"].get("citations", [])
@@ -91,7 +139,8 @@ async def chat(req: ChatRequest, user: dict = Depends(current_user)):
             return Envelope(ok=False, error=ev["data"],  # type: ignore[return-value]
                             trace_id=ev.get("trace_id", get_trace_id()))
     return Envelope(ok=True, data=ChatResponse(answer="".join(answer_parts),
-                                               citations=citations, degraded=degraded).model_dump(),
+                                               citations=citations, degraded=degraded,
+                                               session_id=sid).model_dump(),
                     trace_id=get_trace_id(), degraded=degraded)
 
 

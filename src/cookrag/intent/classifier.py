@@ -15,7 +15,7 @@ from ..common.models import Entities, IntentResult, IntentType
 from ..settings import get_settings
 from . import fasttext_model
 from . import verify as verify_mod
-from .lexicon import infer_categories, infer_flavors
+from .lexicon import infer_flavors
 
 log = get_logger("intent")
 
@@ -36,6 +36,9 @@ _PREFERENCE = re.compile(
 # 注意：不含「吃什么」，避免「今晚吃什么」被误判为配餐（三餐吃什么靠「三餐」命中）
 _MEALPLAN = re.compile(r"(一周|一日|三餐|三菜一汤|两菜一汤|几菜几汤|减脂餐|食谱|套餐|安排|菜单)")
 _KNOWLEDGE = re.compile(r"(为什么|怎么判断|油温|技巧|原理|如何挑|怎么选|区别|怎么让|怎样让|怎么才|更嫩|更脆|更香)")
+# 「怎么用微波炉 / 烤箱怎么使用」这类问厨具用法的句子，规则直接判知识题，
+# 不再让 FastText 的低置信 out_of_scope 和 LLM 复核来回改判。
+_USAGE = re.compile(r"(怎么用|怎样用|如何使用|怎么使用|用法|怎么操作|使用说明)")
 # 「想吃红烧肉」「来点下饭菜」这类明确的想吃/要菜意愿，即使菜名不在库里也是推荐需求
 _CRAVING = re.compile(r"(想吃|要吃|想来|来点|来个|想吃点|做点|整点)")
 # 「用我有的食材能做什么」：食材驱动找菜，命中就不该被判成库外问题
@@ -97,7 +100,8 @@ def _head_clause(query: str) -> str:
 
 # 规则能给出确定性判断的意图：与 FastText 冲突时优先规则
 _RULE_STRONG = (IntentType.INGREDIENT_SUBSTITUTE, IntentType.PORTION_CALC,
-                IntentType.MEAL_PLAN, IntentType.PREFERENCE_UPDATE)
+                IntentType.MEAL_PLAN, IntentType.PREFERENCE_UPDATE,
+                IntentType.KNOWLEDGE_QUERY)
 
 
 def _match_dish_name(query: str, names: set[str]) -> str | None:
@@ -165,6 +169,31 @@ def _load_dish_names() -> set[str]:
     return {n for n in names if n}
 
 
+_KNOWLEDGE_NAMES: set[str] | None = None
+
+
+def _load_knowledge_names() -> set[str]:
+    """tips/ 知识文档的标题（微波炉、烤箱…），供「怎么用 X」这类用法问句做锚定。"""
+    global _KNOWLEDGE_NAMES
+    if _KNOWLEDGE_NAMES is not None:
+        return _KNOWLEDGE_NAMES
+    path = get_settings().processed_dir / "recipes.jsonl"
+    names: set[str] = set()
+    if path.exists():
+        with path.open(encoding="utf-8") as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if "tips" not in (r.get("category") or []):
+                    continue
+                names.add(r.get("display_name", ""))
+                names.add(r.get("name", ""))
+    _KNOWLEDGE_NAMES = {n for n in names if len(n) >= 2}
+    return _KNOWLEDGE_NAMES
+
+
 def _extract_entities(query: str, dish_names: set[str]) -> Entities:
     ent = Entities()
     ent.dish_name = _match_dish_name(query, dish_names)
@@ -211,6 +240,9 @@ def classify_rule(query: str, dish_names: set[str] | None = None) -> IntentResul
     # 「有鸡腿肉、酸奶能做什么」——用现有食材找菜，是推荐而不是库外问题
     if _INGREDIENT_ASK.search(query):
         return IntentResult(type=IntentType.RECIPE_RECOMMEND, confidence=0.78, entities=ent)
+    # 「怎么用微波炉」：问的是知识文档里的厨具用法，不是推荐菜，也不是库外闲聊
+    if _USAGE.search(query) and any(n in query for n in _load_knowledge_names()):
+        return IntentResult(type=IntentType.KNOWLEDGE_QUERY, confidence=0.86, entities=ent)
     if ent.dish_name and _DETAIL.search(query):
         return IntentResult(type=IntentType.RECIPE_DETAIL, confidence=0.85, entities=ent)
     if _KNOWLEDGE.search(query):
@@ -241,21 +273,36 @@ class IntentRouter:
 
     def __init__(self) -> None:
         self._names = _load_dish_names()
+        self._names_mtime = self._recipes_mtime()
         self.last_trace: list[dict] = []
+
+    @staticmethod
+    def _recipes_mtime() -> float:
+        try:
+            p = get_settings().processed_dir / "recipes.jsonl"
+            return p.stat().st_mtime if p.exists() else 0.0
+        except OSError:
+            return 0.0
 
     def reload_names(self) -> None:
         self._names = _load_dish_names()
+        self._names_mtime = self._recipes_mtime()
 
     async def route(self, query: str, verify: bool | None = None) -> IntentResult:
         self.last_trace = []
         s = get_settings()
         offline = s.offline_mode
+        # recipes.jsonl 更新（重新入库）后自动重载菜名表，避免重启服务才认识新菜
+        mtime = self._recipes_mtime()
+        if mtime and mtime != self._names_mtime:
+            self.reload_names()
         ent = _extract_entities(query, self._names)
 
         from .screen import screen
         screened = screen(query)
 
-        label, conf, margin, cands = ("", 0.0, 0.0, [])
+        label, conf, margin = "", 0.0, 0.0
+        cands: list[tuple[str, float]] = []
         head = _head_clause(query)
         if not offline:
             label, conf, margin, cands = fasttext_model.predict(head)

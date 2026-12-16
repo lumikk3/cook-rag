@@ -30,7 +30,8 @@ async def run_case(query: str, *, session_id: str | None = None,
     async for ev in orch.run(query, session_id, emit_trace=emit_trace, user_id=user_id):
         kind = ev.get("event")
         data = ev.get("data") or {}
-        rec["events"].append({"event": kind, "data": data})
+        rec["events"].append({"event": kind, "data": data,
+                              "t_ms": int((time.perf_counter() - t0) * 1000)})
         if kind == "trace":
             rec["traces"].append(data)
         elif kind == "delta":

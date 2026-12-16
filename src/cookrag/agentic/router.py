@@ -111,11 +111,21 @@ class RouteDecision:
     extra: dict = field(default_factory=dict)
 
 
+def _pattern_from_cfg(section: str, key: str, default: re.Pattern) -> re.Pattern:
+    """routing.yaml 里配置了词表就按配置编译；没配才用内置兜底。"""
+    from ..settings import get_settings
+    pats = ((get_settings().routing_cfg.get(section) or {}).get(key)) or []
+    pats = [str(p) for p in pats if str(p).strip()]
+    if not pats:
+        return default
+    return re.compile("|".join(re.escape(p) for p in pats))
+
+
 def decide(query: str, probe_top1_score: float | None = None) -> RouteDecision:
-    """目标级分流：生活服务 / 库存 / 知识库 / 闲聊。"""
-    if _WEB_PATTERN.search(query):
+    """目标级分流：生活服务 / 库存 / 知识库 / 闲聊。词表来自 config/routing.yaml。"""
+    if _pattern_from_cfg("decision", "web_patterns", _WEB_PATTERN).search(query):
         return RouteDecision("web", "本地生活/店家类，语料外")
-    if _SQL_PATTERN.search(query):
+    if _pattern_from_cfg("decision", "sql_patterns", _SQL_PATTERN).search(query):
         return RouteDecision("sql", "家庭库存/价格类，走结构化表")
     if probe_top1_score is not None and probe_top1_score < 0.1:
         return RouteDecision("none", "探针无命中，降级澄清")

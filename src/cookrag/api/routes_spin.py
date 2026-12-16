@@ -17,6 +17,8 @@ log = get_logger("api.spin")
 
 class SpinIn(BaseModel):
     answers: dict[str, str] = Field(default_factory=dict)
+    # 同一会话内同样的答案要给出同样的三道菜：用 session_id 定随机种子
+    session_id: str = Field(default="", max_length=80)
     # 「再掷一把」时上一批已展示的 dish_id，服务端尽量避开
     exclude_ids: list[str] = Field(default_factory=list, max_length=20)
 
@@ -35,13 +37,15 @@ async def do_spin(body: SpinIn, request: Request, user: dict = Depends(current_u
     answers = {k: str(v)[:20] for k, v in (body.answers or {}).items()
                if k in spin_service.question_ids()}
     exclude_ids = [str(x)[:120] for x in (body.exclude_ids or []) if x][:20]
+    session_id = (body.session_id or "").strip()[:80]
     prof = await get_profile_store().list_items(user["uid"])
-    out = await spin_service.spin(answers, prof, exclude_ids=exclude_ids)
+    out = await spin_service.spin(answers, prof, exclude_ids=exclude_ids,
+                                  session_id=session_id)
     await get_audit_service().record(
         uid=user["uid"], action="meal.spin", target=",".join(d["dish_id"] for d in out["dishes"]),
         result="ok", status_code=200, ip=request.client.host if request.client else "",
         ua=request.headers.get("user-agent", ""), trace_id=get_trace_id(),
-        detail={"answers": answers, "dice": out["dice"],
+        detail={"answers": answers, "dice": out["dice"], "session_id": session_id,
                 "excluded": out["excluded"], "pool_size": out["pool_size"],
                 "exclude_ids": exclude_ids,
                 "avoided_previous": out["avoided_previous"],

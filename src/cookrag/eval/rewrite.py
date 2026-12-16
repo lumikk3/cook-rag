@@ -33,7 +33,11 @@ def _count_hits(query: str, cache: dict[str, str]) -> int:
 
 async def run(limit: int = 60) -> dict:
     s = get_settings()
-    cases = json.loads((s.data_dir / "eval" / "queries_150.json").read_text(encoding="utf-8"))[:limit]
+    # DECISION: legacy 的 queries_150.json 已挪走，改读现行 golden_retrieval.jsonl
+    # （只需 query 字段，字段结构兼容）；本入口为独立冒烟脚本，不进报告计算。
+    cases = [json.loads(line) for line in
+             (s.data_dir / "eval" / "golden_retrieval.jsonl").open(encoding="utf-8")
+             if line.strip()][:limit]
     cache = _load_text_cache()
     adopted = fallback = decomposed = 0
     for c in cases:

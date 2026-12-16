@@ -6,10 +6,33 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]  # cook-rag/
 CONFIG_DIR = REPO_ROOT / "config"
+
+# 弱口令 JWT 密钥：dev/test 下仅告警，prod 下拒绝启动
+_WEAK_JWT_SECRETS = frozenset({"", "change-me"})
+_ALLOWED_ENVS = frozenset({"dev", "test", "prod"})
+_jwt_weak_warned = False
+
+
+def _warn_weak_jwt_once(env: str) -> None:
+    """dev/test 下用默认密钥只发一次醒目告警（避免每次构造 Settings 都刷屏）。"""
+    global _jwt_weak_warned
+    if _jwt_weak_warned:
+        return
+    _jwt_weak_warned = True
+    # DECISION: 延迟导入——settings 被几乎全项目依赖，顶层 import logging 有循环导入风险
+    from .common.logging import get_logger
+
+    get_logger("settings").warning(
+        "jwt_secret_weak_dev_only",
+        env=env,
+        note="JWT_SECRET 仍是默认值 change-me/空，仅允许本地 dev/test；"
+             "部署到任何共享或生产环境前必须替换为强随机值！",
+    )
 
 
 def _load_yaml(name: str) -> dict[str, Any]:
@@ -25,10 +48,13 @@ class Settings(BaseSettings):
         env_file=str(REPO_ROOT / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
+        populate_by_name=True,
     )
 
     # 运行环境
-    env: str = "dev"
+    # DECISION: 原字段名 env 没有别名，pydantic-settings 只认 ENV，而 .env 写的是
+    # COOKRAG_ENV，导致该字段一直是死配置（永远取默认 dev）。这里显式声明两个来源。
+    env: str = Field(default="dev", validation_alias=AliasChoices("COOKRAG_ENV", "ENV"))
     offline_mode: bool = False
     log_level: str = "INFO"
 
@@ -92,13 +118,34 @@ class Settings(BaseSettings):
     # 运行期加载的 YAML 配置
     app_cfg: dict[str, Any] = {}
     retrieval_cfg: dict[str, Any] = {}
+    routing_cfg: dict[str, Any] = {}
     models_cfg: dict[str, Any] = {}
     vision_cfg: dict[str, Any] = {}
     spin_cfg: dict[str, Any] = {}
 
+    @model_validator(mode="after")
+    def _validate_env_and_secret(self) -> Settings:
+        """环境枚举校验 + 弱 JWT 密钥拦截（规格：生产环境拒绝用默认密钥启动）。"""
+        env = (self.env or "").strip().lower()
+        if env not in _ALLOWED_ENVS:
+            raise ValueError(
+                f"COOKRAG_ENV 只允许 dev/test/prod，收到 {self.env!r}（拒绝启动）")
+        self.env = env
+        if self.jwt_secret.strip() in _WEAK_JWT_SECRETS:
+            if env in ("dev", "test"):
+                # DECISION: dev/test 保留 change-me 可用（本地零配置起服务），但必须醒目告警
+                _warn_weak_jwt_once(env)
+            else:
+                raise ValueError(
+                    "生产环境（COOKRAG_ENV=prod）禁止使用默认 JWT_SECRET=change-me/空值，"
+                    "请在 .env 中设置强随机密钥（拒绝启动）")
+        return self
+
     def model_post_init(self, __context: Any) -> None:  # noqa: D401
         self.app_cfg = _load_yaml("app.yaml").get("app", {})
         self.retrieval_cfg = _load_yaml("retrieval.yaml").get("retrieval", {})
+        raw_routing = _load_yaml("routing.yaml")
+        self.routing_cfg = raw_routing.get("routing", raw_routing) or {}
         self.models_cfg = _load_yaml("models.yaml")
         self.vision_cfg = _load_yaml("vision.yaml")
         self.spin_cfg = _load_yaml("spin.yaml").get("spin", {})
@@ -107,6 +154,27 @@ class Settings(BaseSettings):
             value = getattr(self, attr, "")
             if value and not Path(value).is_absolute():
                 setattr(self, attr, str(REPO_ROOT / value))
+
+    # ---- app.yaml 里尚未提升为字段的运行参数（统一从这里取，避免散落硬编码） ----
+    @property
+    def llm_timeout_s(self) -> float:
+        return float((self.app_cfg.get("timeout") or {}).get("llm_s", 30.0))
+
+    @property
+    def critic_timeout_s(self) -> float:
+        return float((self.app_cfg.get("timeout") or {}).get("critic_s", 2.0))
+
+    @property
+    def tool_timeout_s(self) -> float:
+        return float((self.app_cfg.get("timeout") or {}).get("tool_s", 5.0))
+
+    @property
+    def reflex_max_actions(self) -> int:
+        return int((self.app_cfg.get("reflex") or {}).get("max_actions", 3))
+
+    @property
+    def sse_ping_interval_s(self) -> float:
+        return float((self.app_cfg.get("sse") or {}).get("ping_interval_s", 15.0))
 
     @property
     def data_dir(self) -> Path:

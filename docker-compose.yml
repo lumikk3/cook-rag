@@ -1,3 +1,8 @@
+# DECISION: 本地开发仅回环暴露——下面所有 ports 一律绑定 127.0.0.1，避免存储端口
+# （ES/PG/Redis/Neo4j/Milvus）被局域网或公网直接扫到。
+# 部署到服务器时必须：1) 改掉全部默认弱口令（neo4j/postgres/minio 等）；
+# 2) 删除 ports 宿主映射、改用内网/防火墙限制访问。本文件不改任何密码/认证配置，
+# 以免破坏已有数据卷。
 services:
   etcd:
     image: quay.io/coreos/etcd:v3.5.5
@@ -28,7 +33,7 @@ services:
     environment:
       ETCD_ENDPOINTS: etcd:2379
       MINIO_ADDRESS: minio:9000
-    ports: ["19530:19530", "9091:9091"]
+    ports: ["127.0.0.1:19530:19530", "127.0.0.1:9091:9091"]
     depends_on:
       etcd:
         condition: service_healthy
@@ -46,7 +51,7 @@ services:
       discovery.type: single-node
       xpack.security.enabled: "false"
       ES_JAVA_OPTS: "-Xms1g -Xmx1g"
-    ports: ["9200:9200"]
+    ports: ["127.0.0.1:9200:9200"]
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
       interval: 10s
@@ -57,7 +62,7 @@ services:
     image: neo4j:5.22-community
     environment:
       NEO4J_AUTH: neo4j/cookrag123
-    ports: ["7687:7687", "7474:7474"]
+    ports: ["127.0.0.1:7687:7687", "127.0.0.1:7474:7474"]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:7474 || exit 1"]
       interval: 10s
@@ -66,7 +71,7 @@ services:
 
   redis:
     image: redis:7.2-alpine
-    ports: ["6379:6379"]
+    ports: ["127.0.0.1:6379:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -79,7 +84,7 @@ services:
       POSTGRES_USER: cookrag
       POSTGRES_PASSWORD: cookrag
       POSTGRES_DB: cookrag
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U cookrag"]
       interval: 5s

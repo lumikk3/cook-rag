@@ -4,8 +4,15 @@ from __future__ import annotations
 import asyncio
 import time
 
+from ..common.logging import get_logger
 from ..common.models import ReadyCheck
 from ..settings import Settings
+
+log = get_logger("obs.health")
+
+# DECISION: 探测异常常带主机名 / DSN / 连接串等内部信息，响应里只留通用文案，
+# 完整堆栈走 structlog（log.exception），只进日志不进 HTTP 响应。
+_PROBE_ERR = "探测失败"
 
 
 async def _probe(name: str, coro, *, timeout: float = 3.0) -> ReadyCheck:
@@ -17,7 +24,8 @@ async def _probe(name: str, coro, *, timeout: float = 3.0) -> ReadyCheck:
         return ReadyCheck(ok=True, latency_ms=ms)
     except Exception as exc:  # noqa: BLE001
         ms = int((time.perf_counter() - t0) * 1000)
-        return ReadyCheck(ok=False, latency_ms=ms, error=f"{type(exc).__name__}: {exc}")
+        log.exception("readyz_probe_failed", probe=name, error_type=type(exc).__name__)
+        return ReadyCheck(ok=False, latency_ms=ms, error=_PROBE_ERR)
 
 
 async def _redis(s: Settings) -> ReadyCheck:
@@ -91,7 +99,10 @@ async def run_readyz(s: Settings) -> dict[str, ReadyCheck]:
     checks: dict[str, ReadyCheck] = {}
     for name, res in zip(names, results, strict=True):
         if isinstance(res, BaseException):
-            checks[name] = ReadyCheck(ok=False, error=str(res))
+            # 探测协程在 gather 层炸掉（如依赖库没装），同样只回通用文案
+            log.error("readyz_probe_crashed", probe=name, error_type=type(res).__name__,
+                      exc_info=(type(res), res, res.__traceback__))
+            checks[name] = ReadyCheck(ok=False, error=_PROBE_ERR)
         else:
             checks[name] = res
     return checks

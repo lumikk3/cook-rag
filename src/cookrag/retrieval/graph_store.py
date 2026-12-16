@@ -359,7 +359,7 @@ class Neo4jGraphStore:
                         surface = normalize_surface(surface)
                         if surface and n:
                             out.setdefault(surface, {"label": schema.INGREDIENT, "norm": n})
-                for rel, label in ((schema.NEEDS_TOOL, schema.TOOL),
+                for _rel, label in ((schema.NEEDS_TOOL, schema.TOOL),
                                    (schema.USES_TECHNIQUE, schema.TECHNIQUE),
                                    (schema.BELONGS_TO, schema.CATEGORY),
                                    (schema.HAS_FLAVOR, schema.FLAVOR)):

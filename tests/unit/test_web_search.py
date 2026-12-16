@@ -19,6 +19,7 @@ def _settings(**kw) -> SimpleNamespace:
         web_search_cache_ttl_s=60,
         web_search_daily_quota=200,
         redis_url="redis://localhost:6379/0",
+        routing_cfg={},  # web.py 优先读 routing.yaml 的 web.max_results，空 dict 走 env 兜底
     )
     base.update(kw)
     return SimpleNamespace(**base)

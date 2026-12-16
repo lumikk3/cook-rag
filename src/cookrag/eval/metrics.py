@@ -42,7 +42,7 @@ def macro_f1(gold: list[str], pred: list[str]) -> tuple[float, dict]:
     tp: Counter = Counter()
     fp: Counter = Counter()
     fn: Counter = Counter()
-    for g, p in zip(gold, pred):
+    for g, p in zip(gold, pred, strict=True):
         if g == p:
             tp[g] += 1
         else:
@@ -107,17 +107,18 @@ def aggregate_latency(records: list[dict]) -> dict:
 
 def stage_breakdown(records: list[dict], keys: tuple[str, ...] = (
         "intent_verify", "retrieve", "rerank", "judge", "answer")) -> dict:
-    """从 trace 里估各阶段耗时：用相邻事件时间差近似（前端也这么看）。"""
+    """从 trace 里估各阶段耗时：优先用事件时间戳 t_ms，退回 data._offset_ms。"""
     out: dict[str, list[int]] = defaultdict(list)
     for r in records:
-        evs = [e for e in r.get("events", []) if e["event"] == "trace"]
+        evs = [e for e in r.get("events", []) if e.get("event") == "trace"]
         prev = 0
         for e in evs:
             name = (e["data"] or {}).get("span")
-            ms = int((e["data"] or {}).get("_offset_ms") or 0)
+            ms = int((e["data"] or {}).get("_offset_ms") or e.get("t_ms") or 0)
+            if ms and name:
+                out[name].append(max(0, ms - prev))
             if ms:
-                out[name].append(ms - prev)
-            prev = ms
+                prev = ms
     return {k: int(sum(v) / len(v)) for k, v in out.items() if v}
 
 
@@ -138,7 +139,12 @@ def weighted_composite(metrics: dict[str, float | None], weights: dict[str, floa
     if total_w <= 0:
         return {"score": 0.0, "blocked": False, "failed_gates": [],
                 "coverage": {}, "missing_dimensions": missing}
-    score = sum(float(metrics[k]) * w for k, w in avail.items()) / total_w
+    weighted = 0.0
+    for k, w in avail.items():
+        mv = metrics.get(k)
+        if mv is not None:
+            weighted += float(mv) * w
+    score = weighted / total_w
     return {
         "score": round(score * 100, 2),
         "blocked": False,

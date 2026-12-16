@@ -20,11 +20,22 @@ log = get_logger("tools.recipe")
 _MEAT = re.compile(r"(猪|牛|羊|鸡(?!蛋)|鸭|鹅|鱼|虾|蟹|贝|蛤|肉|排骨|培根|火腿|腊肠|香肠|内脏|肝|肚|鱿|墨鱼)")
 
 
+# 菜谱表缓存：一轮对话里 _load_recipes 会被调 6+ 次（候选整理/快照/提示词/渲染），
+# 每次全量解析 recipes.jsonl 纯属浪费。按 (路径, mtime) 缓存，语料重灌后 mtime 变了才重读。
+# DECISION: 缓存的是同一个 dict 对象，调用方只读不写（读点均已确认），不再做深拷贝。
+_recipes_cache: dict[str, tuple[float, dict[str, dict]]] = {}
+
+
 def _load_recipes() -> dict[str, dict]:
     path: Path = get_settings().processed_dir / "recipes.jsonl"
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return {}
+    hit = _recipes_cache.get(str(path))
+    if hit is not None and hit[0] == mtime:
+        return hit[1]
     out: dict[str, dict] = {}
-    if not path.exists():
-        return out
     with path.open(encoding="utf-8") as f:
         for line in f:
             try:
@@ -32,6 +43,7 @@ def _load_recipes() -> dict[str, dict]:
                 out[r["dish_id"]] = r
             except json.JSONDecodeError:
                 continue
+    _recipes_cache[str(path)] = (mtime, out)
     return out
 
 

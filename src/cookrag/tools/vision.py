@@ -7,8 +7,8 @@
 """
 from __future__ import annotations
 
-from ..common.models import Entities, IntentResult, IntentType
 from ..common.logging import get_logger
+from ..common.models import Entities, IntentResult, IntentType
 from ..vision.understand import VisionResult
 
 log = get_logger("tools.vision")
@@ -58,7 +58,8 @@ def vision_to_intent(vr: VisionResult, text: str = "") -> IntentResult:
         clarify_question="这张图我认不准，能说下是什么菜，或者用了哪些食材吗？",
         clarify_options=[ClarifyOption(label="我说菜名", value="这道菜叫什么来着…"),
                          ClarifyOption(label="我说食材", value="图里主要有…")],
-        verify_chain=[{"span": "vision", "tier": vr.tier}] + notes)
+        verify_chain=([{"span": "vision", "tier": vr.tier}]
+                      + [{"span": "note", "text": n} for n in notes]))
 
 
 def vision_prompt_text(vr: VisionResult, text: str = "") -> str:

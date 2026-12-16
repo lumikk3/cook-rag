@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import math
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from . import schema
 
@@ -46,8 +46,7 @@ def build_dish_graph(triples: list[dict], df_ratio: float = 0.20
     """返回 (归一化加权邻接表, 停用词集合)。"""
     ing, tool, dishes = _item_index(triples)
     n = max(1, len(dishes))
-    common = {k for k, v in ing.items() if len(v) / n > df_ratio}
-    common |= {k for k, v in tool.items() if len(v) / n > df_ratio}
+    common = common_items(triples, df_ratio)
 
     strength: dict[str, float] = defaultdict(float)
     raw: dict[str, dict[str, float]] = {d: defaultdict(float) for d in sorted(dishes)}
@@ -146,8 +145,9 @@ def _local_move(g: dict[str, dict[str, float]], deg: dict[str, float], m2: float
     return comm
 
 
-def _renumber(comm: dict[str, int]) -> dict[str, int]:
-    mapping: dict[int, int] = {}
+def _renumber(comm: Mapping[str, str | int]) -> dict[str, int]:
+    """社区标签重编号为连续整数。标签既可能是节点名（Louvain）也可能是已有 int。"""
+    mapping: dict[str | int, int] = {}
     next_id = 0
     for n in sorted(comm):
         c = comm[n]
@@ -272,7 +272,7 @@ def detect_with_stats(triples: list[dict], df_ratio: float = 0.20) -> dict:
     for n, c in best.items():
         groups[c].append(n)
     communities = [sorted(v) for v in sorted(groups.values(), key=lambda x: (-len(x), x[0]))]
-    n = max(1, sum(len(g) for g in communities))
+    n_total = max(1, sum(len(g) for g in communities))
     return {
         "communities": communities,
         "modularity": round(best_q, 4),
@@ -280,25 +280,13 @@ def detect_with_stats(triples: list[dict], df_ratio: float = 0.20) -> dict:
         "n_common": len(common),
         "common": sorted(common),
         "min_size": min((len(g) for g in communities), default=0),
-        "max_share": round(max((len(g) for g in communities), default=0) / n, 4),
+        "max_share": round(max((len(g) for g in communities), default=0) / n_total, 4),
     }
-
-
-def detect_communities(triples: list[dict], df_ratio: float = 0.20) -> list[list[str]]:
-    return detect_with_stats(triples, df_ratio)["communities"]
 
 
 def community_id(members: Iterable[str]) -> str:
     key = ",".join(sorted(members))
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
-
-
-def build_hierarchy(communities: list[list[str]]) -> dict[str, list[list[str]]]:
-    """L0 = 叶子社区；L1/L2 自底向上合并（L2 落在 3–8 个）。"""
-    l0 = sorted(communities, key=len, reverse=True)
-    l1 = _merge_to(l0, target=(10, 20))
-    l2 = _merge_to(l1, target=(3, 8))
-    return {"L0": l0, "L1": l1, "L2": l2}
 
 
 def build_hierarchy_with_l0_ids(groups_l0: list[list[str]]) -> dict[str, list[list[str]]]:

@@ -1,0 +1,1420 @@
+「尝尝咸淡」RAG 智能问答系统工程规格书（v2.0 · 面向执行 Agent）
+版本 v2.0　|　编制日期 2026-12-12　|　知识库来源 Anduin2017/HowToCook（Unlicense，可商用与二次分发）
+v2.0 相对 v1.0 的变化：新增作业须知、仓库骨架、依赖锁定、接口与数据契约、15 张带验收命令的任务卡、测试夹具、常见坑，以及可直接落盘的 AGENTS.md。原有架构设计保留，作为实现约束而不是讨论材料。
+给执行 Agent 的三句话：这是一份施工图，不是提案，按第 18 章的任务卡顺序做，一张卡做完自验通过再进下一张。 第 4、5 章是硬约束（目录、依赖、契约），不得自行更改；第 2、3 章是事实来源，所有菜谱内容必须来自语料文件。三条铁律：不编数据、不改契约、不跳过验收。 如果上下文有限，只读第 1 章、第 4 章、第 5 章、第 18 章即可开工，其余按需回查；做 M4、M5 时先读第 10、11 章。
+1. 作业须知
+1.1 角色与交付边界
+你的任务是把这份规格实现为一个可运行的服务，并把每个任务卡的验收输出留痕。你不负责重新设计架构，也不负责"顺便优化"未列入任务卡的部分。
+交付物是仓库代码、可复现的索引构建脚本、能跑的测试与评估集，以及一份实施记录（哪个任务卡、改了什么、验收结果、已知偏差）。不做前端 UI，不做部署上云，不做菜谱内容的原创。
+1.2 阅读顺序与上下文预算
+章节 | 性质 | 读法
+第 1 章 | 作业规则 | 开工前完整读一遍，后续每张任务卡开始前回顾三条铁律
+第 2、3 章 | 业务事实 | 只在做数据解析与检索时细读，不做设计建议
+第 4、5 章 | 硬约束 | 写第一行代码前读完，落地时严格遵守
+第 6 至 17 章 | 实现参考 | 做到对应任务卡时按需查阅，不必预先通读
+第 18 章 | 执行顺序 | 逐个任务卡推进，不跳卡
+第 19、20 章 | 自检 | 卡住时先查第 18 章，验收前对照第 17 章
+1.3 三条铁律
+不编数据。菜名、用料、克数、步骤、耗时，只能来自 data/raw 下的语料文件或 data/fixtures。原文写"适量"，你的输出就必须是"适量"，不允许补成数字。需要演示数据时，从真实语料里取样，不允许自行编写菜谱。
+不改契约。第 5 章的字段名、类型、枚举值、错误码是其他组件依赖的接口。确实需要变更时，先写一份变更说明（改什么、为什么、影响哪些文件），停下来等确认，不要边改边用。
+不跳过验收。每张任务卡末尾有可复制执行的验收命令。跑不过就是没做完，不允许"先往下做，最后一起修"。允许把某个验收标为"待人工确认"，但不允许静默跳过。
+1.4 先记住一个坑：菜名不是主键
+语料里有同名菜。红烧肉有南派、徽派、湖南家常、简易四个版本，菜名都叫"红烧肉"；酸梅汤在汤类与半成品加工各收录一份。 用菜名当主键，四个版本会被压成一个，用户点"红烧肉"也定位不到具体哪篇；入库时还会互相覆盖，且不会报错，只会在某次查询里悄悄少两道菜。 规则：dish_id 一律用相对路径（去掉 dishes/ 与 .md），菜名只用于展示；按 ID 取详情的接口只接受 dish_id，同名多版本时返回列表让用户选。
+这条要在三处落地，缺一处就漏：入库前断言 dish_id 唯一；接口层不接受菜名做主键；测试夹具里必须包含两个同名版本。详细的数据陷阱见 3.3。
+1.5 遇到歧义怎么办
+规格不可能覆盖所有细节，遇到没写清的地方按这个顺序处理，全程不要停下来等。
+选最小可行实现，能通过当前任务卡的验收即可，不提前为后续卡做抽象。
+在代码里留一行 # DECISION: 选了 X 而不是 Y，因为 Z，行号进汇报。
+如果这个歧义会影响契约或数据结构，立即升级为"待确认问题"，在汇报里单独列出，仍可继续做不受影响的部分。
+如果两种实现都合理且成本相近，选改动面小的那个。
+1.6 进度汇报格式
+每完成一张任务卡，按这个模板回一条，不要写成长篇。
+markdown
+汇报模板
+## T{n} {任务卡名} 完成
+- 改动：{新增/修改的文件列表，一行为一个}
+- 验收：{命令} → {关键输出，两三行即可}
+- 偏差：{与规格不一致的地方 + DECISION 所在位置；没有就写"无"}
+- 待确认：{会影响契约或数据的问题；没有就写"无"}
+- 下一步：T{n+1} {任务卡名}
+1.7 代码规范（硬性）
+Python 3.11，全部函数带类型注解，公共函数带 docstring（一句话说明做什么，不写废话）。
+单文件不超过 300 行，单函数不超过 50 行。超了就拆，拆的边界按职责而不是按行数。
+异步优先。异步函数里禁止同步阻塞 IO（文件、数据库、HTTP 一律用异步库或 asyncio.to_thread）。
+所有外部调用必须带超时（默认 5 秒）与一次重试，重试策略集中在 src/cookrag/common/retry.py，不散落各文件。
+配置只从 settings.py 读，禁止在业务代码里出现 os.getenv。
+日志用 structlog，必须带 trace_id，禁止 print。
+异常统一继承 CookRagError，带 code、retryable、user_message 三个字段。
+注释只写"为什么"，不写"是什么"。代码能表达的不注释。
+1.8 禁止清单
+禁止 | 原因
+引入 LangChain、LlamaIndex 等编排框架 | 状态机与事件总线是本项目的核心资产，套框架会让链路不可控、trace 断点
+把菜谱内容硬编码进代码或 Prompt | 数据必须可重建、可追溯；写死在代码里等于绕过版本管理
+用 mock 让集成测试通过 | 单测可以 mock，集成测试必须打真实依赖；否则检索链路的问题到线上才暴露
+跳过评估直接合并主干 | 没有门禁的 RAG 系统，改动效果全靠感觉
+新增数据库或中间件 | 技术栈已在第 4 章锁定，加一个组件就多一份运维与排障成本
+"顺手"重构任务卡之外的代码 | 重构需要单独的任务卡与评估对照，混在功能改动里无法归因
+2. 项目概述
+2.1 要解决的问题
+菜谱不缺，缺的是"在约束条件下做选择"。一个人站在冰箱前，需要同时满足四五个条件：手头有什么食材、有多少时间、几个人吃、要不要忌口、最近是不是已经吃过。HowToCook 解决的是"怎么做"，把每道菜拆成必备用料、计算、操作三段，写得很细，但它不回答"做哪个"。
+现有做法要么是关键词搜索（搜"鸡蛋"出来几十道菜，还得自己挑），要么是通用大模型直接生成（听起来合理，用量和火候经常是编的）。本项目夹在中间：用检索保证事实来自菜谱原文，用 Agent 编排保证能处理多约束的复杂需求。
+2.2 知识库现状
+仓库按主要食材分类，每篇 Markdown 含必备用料、计算、操作、附加内容。以下按 README 索引统计，分类条目存在少量重复收录。
+目录 | 内容 | 篇数
+dishes/meat_dish | 荤菜，猪牛羊鸡鸭为主 | 111
+dishes/vegetable_dish | 素菜，含凉拌、清炒、炖 | 65
+dishes/staple | 主食，米饭面食与饼类 | 59
+dishes/aquatic | 水产，鱼虾蟹贝 | 28
+dishes/breakfast | 早餐，快手与预制 | 25
+dishes/soup | 汤与粥 | 24
+dishes/drink | 饮料，含奶茶与糖水 | 23
+dishes/dessert | 甜品与烘焙 | 19
+dishes/condiment | 酱料与复合调味 | 10
+dishes/semi-finished | 半成品加工，如腌肉、卤水 | 10
+tips | 进阶知识：油温判断、糖色炒制、去腥、刀工、焯水、食品安全、如何选择现在吃什么等 | 19
+合计 365 篇菜谱、19 篇进阶知识。规模不大，带来两个结论：全量重建索引的成本可以忽略（单机 GPU 分钟级），不必在增量更新上过度设计；瓶颈在语义粒度而非数据量，一篇菜谱怎么切、命中后返回什么，比换哪个向量库更影响效果。
+2.3 范围界定
+本期做 | 本期不做
+菜谱语义检索与推荐 | 菜谱图片生成与菜品识别
+分步做法问答，带判断标准 | 下单买菜、比价与配送对接
+食材替代、份量换算、购物清单 | 营养与热量精确计算（无权威数据源）
+多约束配餐（三菜一汤、一周菜单） | 医疗与疾病膳食建议（明确拒答并引导就医）
+用户偏好记忆（忌口、厨具、口味） | UGC 菜谱上传与审核
+图谱增强：实体多跳与社区摘要 | 第三方菜谱站爬取、前端 UI
+自反思：查询改写、路由、答案核查 | 联网搜索的深度研报级整合（只取摘要级证据）
+MCP 标准化对外接口 | 图谱人工校对平台、跨租户图谱迁移
+2.4 成功指标
+层级 | 指标 | MVP | v1.0
+质量层 | 答案忠实度（RAGAS faithfulness） | ≥ 0.85 | ≥ 0.90
+质量层 | 约束满足率（时间/忌口/食材） | ≥ 0.80 | ≥ 0.90
+质量层 | 意图识别准确率 | ≥ 0.88 | ≥ 0.92
+检索层 | Recall@5（150 条标注集） | ≥ 0.70 | ≥ 0.85
+系统层 | 首字延迟 P95 | ≤ 2.0s | ≤ 1.2s
+系统层 | 端到端 P95（RAG） | — | ≤ 4.5s
+3. 知识库构建与数据建模
+3.1 数据处理流水线
+从仓库到可检索索引隔四道处理，每道都留中间产物，方便回查与重建。所有中间产物落在 data/processed/，可随时删除重跑。
+拉取与清洗：稀疏检出 dishes/ 与 tips/，保留相对路径，生成 manifest（path、sha256、size）。剔除模板与示例菜，剔除原因写进 manifest 而不是静默丢弃。
+结构化抽取：Markdown 转菜谱对象。规则打底（标题层级、用料行的"名称 + 数量 + 单位"模式），抽取失败再调 LLM 补全。抽完人工抽检 10 篇校准。
+切块与富化：按块类型切分，补元数据（分类、耗时、难度、食材集合、厨具、口味标签）。口味标签 LLM 批量打标，人工校对 30 条。
+入库与校验：分别写 Milvus、Elasticsearch、Neo4j，跑一致性校验（三库 dish_id 集合必须一致，差异即告警）。
+3.2 菜谱结构化 Schema
+Schema 的目标只有一条：让检索和工具能按字段过滤，不靠自然语言猜。耗时、难度、份量必须结构化，否则"30 分钟内"只能靠语义碰运气。
+json
+菜谱对象（抽取结果示例，字段名即契约）
+{
+  "dish_id": "meat_dish/宫保鸡丁/宫保鸡丁",
+  "name": "宫保鸡丁",
+  "display_name": "宫保鸡丁",
+  "category": ["meat_dish"],
+  "cuisine": ["川菜"],
+  "flavor": ["咸鲜", "微辣", "带甜"],
+  "servings": 2,
+  "time_minutes": 30,
+  "difficulty": 3,
+  "tools": ["炒锅"],
+  "ingredients": [
+    {"name": "鸡腿肉", "amount": 250, "unit": "g", "group": "主料", "optional": false},
+    {"name": "花生米", "amount": 50, "unit": "g", "group": "配料", "optional": false},
+    {"name": "干辣椒", "amount": 8, "unit": "个", "group": "调料", "optional": false}
+  ],
+  "steps": [
+    {"index": 1, "action": "鸡腿肉切 1.5cm 丁，加料酒、生抽、淀粉抓匀", "duration_minutes": 10, "heat": null, "doneness": "表面发黏"},
+    {"index": 2, "action": "热锅冷油下花生米小火炸香", "duration_minutes": 3, "heat": "小火", "doneness": "微黄出香"}
+  ],
+  "tips": ["花生米最后放，保持脆度"],
+  "source_path": "dishes/meat_dish/宫保鸡丁/宫保鸡丁.md",
+  "parse_warnings": []
+}
+不可换算项必须保留原样。原文写"适量""少许"，输出 amount: null, unit: "适量"；换算工具遇到这类食材返回"按口味调整"，不能编数字。这条要写成解析器的断言与评估集的用例，光靠 Prompt 约束不住。
+3.3 真实语料的四个结构陷阱
+这四条是从语料里实际观察到的，不处理会在解析阶段就埋雷。解析器必须覆盖，且每条都要有对应的单测。
+现象 | 实例 | 处理规则
+同名多版本 | 红烧肉有南派、徽派、湖南家常、简易四个版本，菜名都叫"红烧肉" | dish_id 用相对路径（去掉 dishes/ 与 .md）；name 保留原名，display_name 取文件名，允许重名
+两种目录形态 | meat_dish/宫保鸡丁/宫保鸡丁.md 与 vegetable_dish/西红柿炒鸡蛋.md 并存 | 解析器两种都要支持；路径是唯一键，文件名只用于展示
+跨分类重复 | 酸梅汤在汤类与半成品加工各收录一份 | 各自建独立文档；图谱中按菜名合并为同一 Dish 节点，用 ALIAS 关系指回两篇
+模板与示例 | dishes/template、示例菜 | 黑名单排除，manifest 记录排除原因，不静默消失
+一个直接后果：接口和前端都不能拿菜名当主键。所有按 ID 取详情的接口只接受 dish_id，用户看到的"红烧肉"由 display_name 决定，命中多个版本时返回列表让用户选。
+3.4 分块策略
+菜谱是强结构的短文档，平均 800 到 1500 字。按固定长度切会把用料表切断，是最差的做法。这里用结构化切块加父子索引：子块建向量用于召回，命中后把父块（整篇菜谱）交给模型。
+块类型 | 内容 | 参考长度 | 主要服务
+dish_card | 菜名、分类、口味、耗时、难度、主料名列表 | 约 150 字 | 推荐类召回，一篇一条
+ingredient_block | 完整用料表，含份量与单位 | 约 120 字 | "有什么做什么""替代"
+step_block | 单步或相邻两步，含火候与判断标准 | 约 100 字 | "第 3 步怎么判断"
+tips_block | 附加内容与注意事项 | 约 150 字 | "为什么粘锅"
+knowledge_block | tips 目录按小节切分 | 约 300 字 | 技法与安全知识
+切块的三条不变量，写进单测：任一块不超过 600 token；用料表不被切断；每个块带父级路径（分类、菜名）用于回表。估算切块后总量 2500 到 4500 个块。
+3.5 索引与元数据
+存储 | 配置 | 用途
+Milvus | collection rag_recipes_v1，1024 维（bge-m3），HNSW，M=16，efConstruction=200，度量 COSINE；标量字段 category、time_minutes、difficulty、tools 建倒排 | 语义召回，支持"30 分钟内"前置过滤
+Elasticsearch | index recipes_v1，ik_max_word 加自定义词典（约 800 条菜名与食材同义词），BM25 k1=1.2、b=0.75；字段权重 name^3、ingredients^2、category^1.5、steps^1 | 菜名、食材、术语精确命中
+Neo4j | 节点 Dish、Ingredient、Technique、Tool、Flavor；关系 USES（带 amount/unit）、SUBSTITUTE_OF（带比例）、NEEDS_TOOL、ALIAS | 多跳关系与集合运算
+为什么选 Milvus：三路检索里只有它需要独立演进（换模型、改维度、扩租户），Milvus 的 collection 语义清晰，标量过滤与向量检索在同一引擎内完成，不用在应用层拼结果；本地与集群同一套接口，个人环境和正式环境不改代码。
+3.6 知识图谱建模
+图谱解决两类 SQL 和向量都不擅长的问题：集合运算（"含鸡蛋且不含猪肉"）和多跳替代（"没有蚝油用什么替，替了之后味道怎么调"）。原需求里"张三负责哪些项目"是通用示例，落到本项目，同构的问题是"哪道菜用了郫县豆瓣""五花肉能做哪些菜"。
+要素 | 建模 | 典型查询
+节点 | Dish、Ingredient、Technique、Tool、Flavor，均带 name 与规范化别名 | —
+关系 | Dish-USES-Ingredient（amount、unit、group）、Dish-NEEDS_TOOL-Tool、Dish-HAS_FLAVOR-Flavor、Ingredient-SUBSTITUTE_OF-Ingredient（ratio、note） | 两跳找到同族食材
+约束查询 | 必须含 A 且不含 B，按命中食材数排序 | "有鸡蛋没有猪肉能做什么"
+替代查询 | 沿 SUBSTITUTE_OF 一跳，返回比例与口味修正 | "没有料酒用什么"
+替代关系是人工整理的高价值数据，初版覆盖 60 组高频食材（料酒、蚝油、生抽老抽、淀粉、各类辣椒），后续按线上"找不到替代"的 badcase 补。这类数据的准确度要求高于覆盖率，宁可返回"暂无推荐替代"。
+3.7 更新与版本
+索引带版本号，rag_recipes_v1 与 v2 并存，切换靠别名完成，出问题秒级回滚。流程：拉取 → 文件哈希 diff → 只重跑变更文件的抽取与切块 → 按 dish_id upsert → 三库一致性校验 → 切别名。全量重建保留为手动任务，用于换 embedding 模型。
+4. 仓库骨架与依赖
+4.1 目录树
+按这个结构建，不要改名、不要合并目录。每个文件的职责写在注释里，超出职责的代码放到对应模块，不要塞进 main.py。
+text
+仓库结构
+cook-rag/
+├── AGENTS.md                  # 附录 A 的内容，直接落盘
+├── README.md                  # 怎么跑起来，三分钟能跑通
+├── Makefile                   # 命令契约，见 4.5
+├── pyproject.toml             # 依赖与工具配置，见 4.2
+├── docker-compose.yml         # 本地依赖编排，见 4.3
+├── .env.example               # 环境变量，见 4.4
+├── config/
+│   ├── app.yaml               # 服务参数：并发、超时、预算
+│   ├── retrieval.yaml         # 检索管道，见第 9 章
+│   └── models.yaml            # 模型路由表，见第 11 章
+├── data/
+│   ├── raw/                   # 语料，git 忽略
+│   ├── processed/             # recipes.jsonl、chunks.jsonl，git 忽略
+│   ├── fixtures/              # 10 篇固定菜谱 + 期望 JSON，入库
+│   └── eval/                  # 评估集，入库
+├── scripts/
+│   ├── fetch_corpus.py        # 拉取与 manifest
+│   ├── build_index.py         # 解析 → 切块 → 入库
+│   ├── make_fixtures.py       # 从语料生成夹具
+│   └── run_eval.py            # 评估入口
+├── src/cookrag/
+│   ├── main.py                # FastAPI 装配，只做 wiring
+│   ├── settings.py            # pydantic-settings，唯一配置入口
+│   ├── common/                # errors.py、retry.py、logging.py、ids.py
+│   ├── api/                   # routes_chat.py、routes_admin.py、deps.py
+│   ├── ingest/                # manifest.py、parser.py、chunker.py、graph.py、indexer.py
+│   ├── intent/                # rules.py、clf.py、llm_clf.py、router.py
+│   ├── retrieval/             # base.py、milvus_ch.py、es_ch.py、graph_ch.py、fusion.py、rerank.py、pipeline.py
+│   ├── orchestrator/          # state.py、events.py、orchestrator.py、planner.py、dispatcher.py、context.py
+│   ├── tools/                 # base.py、registry.py、recipe.py、portion.py、substitute.py、shopping.py、knowledge.py、prefs.py
+│   ├── llm/                   # provider.py、openai_provider.py、local_provider.py、router.py、budget.py
+│   ├── memory/                # working.py、episodic.py、semantic.py
+│   ├── security/              # injection.py、pii.py、moderation.py、auth.py、ratelimit.py
+│   └── obs/                   # tracing.py、metrics.py
+└── tests/
+    ├── unit/                  # 不依赖外部服务
+    ├── integration/           # 依赖 docker-compose
+    └── eval/                  # 评估集跑批
+4.2 依赖清单
+版本按下面写，不要"顺手升到最新"。两个必须锁死主版本：elasticsearch 客户端与服务器主版本必须一致；pymilvus 与 Milvus 服务器版本匹配。
+toml
+pyproject.toml（关键部分）
+[project]
+name = "cookrag"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "fastapi>=0.115,<0.116",
+  "uvicorn[standard]>=0.30,<0.31",
+  "pydantic>=2.7,<3",
+  "pydantic-settings>=2.3,<3",
+  "httpx>=0.27,<0.28",
+  "redis>=5.0,<6",
+  "sqlalchemy[asyncio]>=2.0,<2.1",
+  "asyncpg>=0.29,<0.30",
+  "pymilvus==2.4.4",
+  "elasticsearch[async]==8.13.2",
+  "neo4j>=5.22,<6",
+  "pyyaml>=6.0,<7",
+  "structlog>=24.1,<25",
+  "tenacity>=8.3,<9",
+  "orjson>=3.10,<4",
+  "langfuse>=2.50,<3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.2", "pytest-asyncio>=0.23", "ruff>=0.5", "mypy>=1.10"]
+eval = ["ragas>=0.1.14", "deepeval>=1.0", "pandas>=2.2"]
+bench = ["locust>=2.29"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+markers = ["integration: needs docker-compose", "slow: over 30s"]
+中文小模型分类器不要用 fasttext 官方包：Windows 无预编译轮子，编译会卡住。改用 fasttext-wheel，或直接退到 scikit-learn 的 LinearSVC 加字符级 TF-IDF，效果相差不大且安装稳定。这条写在这里是为了避免在环境上浪费半天。
+4.3 本地依赖编排
+yaml
+docker-compose.yml（服务清单）
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.5
+    command: etcd -advertise-client-urls=http://127.0.0.1:2379 -listen-client-urls http://0.0.0.0:2379
+    volumes: ["etcd:/etcd"]
+  minio:
+    image: minio/minio:RELEASE.2023-03-20T20-16-18Z
+    command: minio server /minio_data --console-address ":9001"
+    environment:
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+    volumes: ["minio:/minio_data"]
+  milvus:
+    image: milvusdb/milvus:v2.4.4
+    command: ["milvus", "run", "standalone"]
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+    ports: ["19530:19530", "9091:9091"]
+    depends_on: [etcd, minio]
+  elasticsearch:
+    build: ./docker/es          # 官方镜像不含 IK，需自建
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms1g -Xmx1g"
+    ports: ["9200:9200"]
+  neo4j:
+    image: neo4j:5.22-community
+    environment:
+      NEO4J_AUTH: neo4j/cookrag123
+    ports: ["7687:7687", "7474:7474"]
+  redis:
+    image: redis:7.2-alpine
+    ports: ["6379:6379"]
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: cookrag
+      POSTGRES_PASSWORD: cookrag
+      POSTGRES_DB: cookrag
+    ports: ["5432:5432"]
+volumes: { etcd: {}, minio: {} }
+elasticsearch 用一个两行的 Dockerfile 装 IK：基础镜像 docker.elastic.co/elasticsearch/elasticsearch:8.13.2，然后 bin/elasticsearch-plugin install 同版本的 analysis-ik。版本必须严格一致，差一个小版本插件就会加载失败，ES 起来后中文分词退化成单字，检索质量会毫无征兆地掉一半。
+4.4 配置与环境变量
+bash
+.env.example
+# 运行环境
+COOKRAG_ENV=dev
+OFFLINE_MODE=0            # 1 时用录制的 LLM 响应，CI 无网可跑
+LOG_LEVEL=INFO
+
+# 模型
+LLM_PROVIDER=openai
+LLM_API_BASE=https://api.example.com/v1
+LLM_API_KEY=sk-xxx
+LLM_MODEL_MAIN=main-model
+LLM_MODEL_FAST=fast-model
+EMBED_MODEL_PATH=./models/bge-m3
+RERANK_MODEL_PATH=./models/bge-reranker-v2-m3
+
+# 存储
+MILVUS_URI=http://localhost:19530
+MILVUS_COLLECTION=rag_recipes_v1
+ES_URL=http://localhost:9200
+ES_INDEX=recipes_v1
+NEO4J_URI=bolt://localhost:7687
+NEO4J_USER=neo4j
+NEO4J_PASSWORD=cookrag123
+REDIS_URL=redis://localhost:6379/0
+PG_DSN=postgresql+asyncpg://cookrag:cookrag@localhost:5432/cookrag
+
+# 可观测
+LANGFUSE_PUBLIC_KEY=
+LANGFUSE_SECRET_KEY=
+LANGFUSE_HOST=http://localhost:3000
+
+# 安全
+JWT_SECRET=change-me
+RATE_LIMIT_RPM=20
+MAX_INPUT_CHARS=2000
+EVAL_SAMPLE_RATE=0.01
+4.5 Makefile 命令契约
+这些命令是任务卡验收的基础，名字不要改。每个命令都要能在干净环境里一次跑通。
+命令 | 行为
+make up / make down | 起停 docker-compose，up 后要等到全部 healthy 才返回
+make fetch | 拉取语料并生成 manifest
+make index | 全量解析、切块、写三库，幂等
+make fixtures | 从语料生成测试夹具
+make dev | 起开发服务，热重载
+make test | 跑单测，不含 integration 标记
+make test-int | 跑集成测试，要求依赖已起
+make eval-fast / make eval-full | 120 条快集 / 500 条全量
+make bench | Locust 压测，输出报告到 reports/
+make lint | ruff 加 mypy，CI 与本地同规则
+5. 接口与数据契约
+本章是硬约束。字段名、类型、枚举、错误码改动会影响其他模块和评估脚本，改之前先走变更说明。
+5.1 统一响应与错误码
+非流式接口统一用这个包络，HTTP 状态码与 error.code 同时表达语义。
+json
+响应包络
+{
+  "ok": false,
+  "data": null,
+  "error": {"code": "E_QUOTA", "message": "本月额度已用完", "retryable": false},
+  "trace_id": "t_01HQ8Z..."
+}
+code | HTTP | 触发条件 | 用户可见
+E_AUTH | 401 | JWT 或 API Key 缺失、过期 | 是
+E_FORBIDDEN | 403 | 访问非授权知识分区 | 是
+E_INPUT_TOO_LONG | 413 | 输入超过 2000 字符 | 是
+E_INJECTION | 400 | 注入分类器判定命中 | 是（安全话术）
+E_RATE_LIMIT | 429 | 超过 20 rpm | 是
+E_QUOTA | 429 | 月度 token 配额耗尽 | 是
+E_TOOL_TIMEOUT | 504 | 工具超过 5 秒 | 是
+E_UPSTREAM | 503 | 模型供应商不可用且降级链耗尽 | 是
+E_MODERATION | 400 | 输出审核未通过 | 是
+E_WEB_UNAVAILABLE | 503 | 联网检索不可用或全部超时（见 11.4） | 是，说明只能给本地结果
+E_SQL_REJECTED | 400 | SQL 工具拒绝执行：模板或表白名单之外 | 是，说明支持哪些查询
+E_GIVE_UP | 200（ok=true，degraded=true） | 本地与联网都没有可用材料，见 11.5 | 是，带已尝试方式与最近的菜
+E_CRITIC_TIMEOUT | —（内部降级） | 评估超时，按 accept 继续，不打断主链路 | 否
+E_INTERNAL | 500 | 未分类异常 | 是（通用话术）
+5.2 数据模型
+所有跨模块传递的对象都用 Pydantic 定义在 src/cookrag/common/models.py，禁止用裸 dict 传递。下面是最小集，字段不增不减。
+python
+核心数据模型
+class Hit(BaseModel):
+    dish_id: str
+    chunk_id: str | None = None
+    channel: Literal["vector", "keyword", "graph", "community"]
+    kind: Literal["chunk", "triple", "community"] = "chunk"
+    community_id: str | None = None
+    score: float
+    reason: str = ""
+
+class IntentResult(BaseModel):
+    type: IntentType
+    confidence: float
+    entities: Entities
+    need_clarify: bool = False
+    clarify_question: str | None = None
+
+class PlanStep(BaseModel):
+    id: str
+    goal: str
+    tool: str | None
+    depends_on: list[str] = []
+    status: Literal["pending", "running", "done", "failed"] = "pending"
+
+class Citation(BaseModel):
+    dish_id: str
+    display_name: str
+    source_path: str
+    step_index: int | None = None
+
+class ChatRequest(BaseModel):
+    message: str = Field(max_length=2000)
+    session_id: str | None = None
+    stream: bool = True
+IntentType 是枚举，取值为 recipe_recommend、recipe_detail、ingredient_substitute、portion_calc、meal_plan、knowledge_query、preference_update、chitchat、out_of_scope。新增意图要同步改规则表、Prompt 的枚举说明和评估集，三处缺一不可。
+5.3 HTTP 接口
+方法 | 路径 | 说明 | 认证
+POST | /v1/chat | 对话，SSE 流式，默认接口 | JWT
+POST | /v1/chat/sync | 同一链路的非流式版本，用于评估与压测 | JWT
+GET | /v1/recipes/{dish_id} | 按 ID 取详情，支持 ?step=3 | JWT
+GET | /v1/recipes | 按菜名或食材查询，返回候选列表 | JWT
+GET | /v1/prefs | 读长期偏好 | JWT
+PUT | /v1/prefs | 写长期偏好，单次一个键 | JWT
+POST | /v1/admin/reindex | 触发重建，异步任务，返回 task_id | API Key
+GET | /v1/admin/eval/latest | 最近一次评估结果 | API Key
+GET | /healthz | 进程存活 | 无
+GET | /readyz | 三库与模型可用性，逐项返回 | 无
+/readyz 不能只返回 {"ok": true}，要逐项列出依赖状态，本地起服务时靠它判断哪一环没通。
+json
+/readyz 返回
+{
+  "ok": true,
+  "checks": {
+    "milvus": {"ok": true, "latency_ms": 12},
+    "elasticsearch": {"ok": true, "latency_ms": 8},
+    "neo4j": {"ok": true, "latency_ms": 15},
+    "redis": {"ok": true, "latency_ms": 2},
+    "postgres": {"ok": true, "latency_ms": 4},
+    "llm": {"ok": true, "mode": "offline-recorded"}
+  }
+}
+5.4 扩展接口
+四个扩展点是插件化的支点，签名固定，实现类只要满足协议即可接入。
+python
+三个核心协议
+class RetrievalChannel(Protocol):
+    name: str
+    async def search(self, query: str, filters: Filters, top_k: int) -> list[Hit]: ...
+
+class BaseTool(ABC):
+    name: str
+    description: str
+    args_model: type[BaseModel]
+    read_only: bool = True
+    timeout_s: float = 5.0
+    @abstractmethod
+    async def run(self, ctx: ExecutionContext, **kwargs) -> ToolResult: ...
+
+class LLMProvider(Protocol):
+    name: str
+    async def chat(self, messages, *, model: str, temperature: float = 0.3,
+                   max_tokens: int = 1024, json_schema: dict | None = None,
+                   stream: bool = True): ...
+    async def embed(self, texts: list[str], *, model: str) -> list[list[float]]: ...
+    async def rerank(self, query: str, docs: list[str], *, model: str, top_n: int): ...
+5.5 SSE 事件协议
+默认 SSE，只有需要中途打断或语音时才升级到 WebSocket。event: 名固定为下表十三个，data: 是 JSON，id: 为递增序号用于断线续传。
+event | 载荷 | 前端行为
+meta | trace_id、session_id、model_tier | 建消息壳，显示骨架屏
+intent | type、confidence | 可选展示"正在为你找菜"
+route | target（knowledge / web / sql / none）、reason | 切换时要提示"我去网上查一下"
+plan | steps[] | 复杂任务展示步骤进度
+tool_status | tool、status | 展示"正在查替代食材"
+delta | text | 追加渲染，空串要过滤
+critic | stage（retrieval / answer）、sufficient、action | 展示"正在核实材料"，give_up 时切提示态
+citation | dish_id、display_name、step_index | 行内来源标记
+revise | version、issues[] | 用修正后的文本整体替换已渲染段落
+error | code、retryable、user_message | 可操作提示
+done | usage{tokens_in,tokens_out}、latency_ms、degraded | 结束态，允许复制与反馈
+ping | — | 心跳，15 秒一次，忽略
+end | — | 关闭连接
+断线续传靠 Last-Event-ID：服务端保留 30 秒内的事件缓冲，重连补齐；超过 30 秒返回当前完整文本，前端整体替换，不做逐字对齐。这个取舍避免为长连接维护复杂状态。
+5.6 契约稳定性规则
+只增不改：新增可选字段可以，改字段名或类型不行。
+枚举只能追加，不能删除或重命名；删除会让历史会话解析失败。
+错误码一经发布即固定，语义变化必须换新码。
+所有时间字段用 UTC 毫秒时间戳，不用本地时间字符串。
+所有 ID 用字符串，不用自增整数，避免不同存储之间对不上。
+6. 总体架构
+6.1 架构分层
+纵向五层：接入、理解与编排、能力（检索与工具）、模型、数据。理解与编排层由"改写与分解 → 意图识别 → 路由决策 → Plan 与 ReAct"串起来，路由决策决定这一次是查知识库、联网还是查结构化数据。图上两条回边就是自反思：检索评估判不足，回到路由重新取数；生成评估判不合格，回到模型重写答案。两条横向约束不变：编排层不直接调用任何存储，所有数据访问都经过工具；模型层不感知业务，只按任务类型被路由。
+6.2 技术选型
+层次 | 选型 | 理由
+服务框架 | Python 3.11 + FastAPI + asyncio | 流式与并发 IO 天然适配，评估生态同语言
+编排 | 自研状态机 + 轻量 DAG 调度 | 链路可控，便于插埋点；不为框架改业务
+向量库 | Milvus 2.4 | 标量过滤与向量检索同引擎，本地与集群同接口
+关键词 | Elasticsearch 8.13 + IK | 中文菜名与食材需要词典级精确匹配
+图谱 | Neo4j 5.22 | Cypher 表达多跳与集合运算直观，可视化便于核对
+缓存与状态 | Redis 7（Stream 做事件，Lua 做限流） | 一个组件覆盖会话、检查点、令牌桶
+关系库 | PostgreSQL 16 | 会话、偏好、租户配置，schema 隔离方便
+嵌入 / 重排 | bge-m3 / bge-reranker-v2-m3（自托管） | 中文语义强，同族模型配合稳定，成本可控
+可观测 | Langfuse（trace）+ Prometheus（指标） | 前者看单次推理链路，后者看系统水位
+评估 | RAGAS + DeepEval + pytest | 指标定义现成，能直接进 CI
+6.3 一次请求的完整链路
+以"冰箱里有鸡蛋和青椒，两个人吃，半小时内搞定，别放香菜"为例。时延是目标值，用于指导取舍，不是实测结论。
+序 | 动作 | P50 | P95
+1 | 鉴权、限流、审计打点，注入 trace_id | 3ms | 10ms
+2 | 意图识别，规则命中（食材 + 时间 + 人数 + 否定项） | 5ms | 25ms
+3 | 复杂度判定，4 个约束走 Plan | 5ms | 15ms
+4 | 生成粗粒度计划，流式回传计划摘要 | 320ms | 700ms
+5 | 三路检索并行：向量 20 + 关键词 20 + 图谱约束查询 | 110ms | 300ms
+6 | RRF 融合 + 重排 top30 取 5 | 90ms | 220ms
+7 | 工具调用：份量换算、清单汇总 | 40ms | 120ms
+8 | 首 token 生成 | 380ms | 800ms
+9 | 流式输出完成（约 400 字） | 2.4s | 4.5s
+两个优化点：计划与检索可并行启动（规则先起一版检索，计划回来再补定向检索），能压掉约 300ms 首字；工具里只有份量换算影响正文，清单可以异步补齐，不阻塞首字。
+上表是"直路"基线，不含返工：路由决策的探针检索约 25ms，一次检索评估约 300ms，一次生成评估约 600ms。默认 REFLEX_MODE=light，只在置信度低或问题含安全与数值约束时才启用评估，因此多数事实问答应落在上表的时延内；全档开启时 P95 需按 +0.9s 重估，压测里单列一组。
+6.4 部署形态
+个人与小规模用单机：8 核 16G，Milvus standalone、ES 单节点、Neo4j 单机、Redis 与 PG 同机，一块 GPU 供 embedding 与重排。这个配置能撑日均千级会话。规模上去按"检索层先横向扩、模型层换 API、编排层无状态多副本"演进，编排层从第一版就保持无状态，会话状态全在 Redis。
+7. 意图识别
+7.1 为什么分两阶段
+单靠 LLM 分类，每条请求多 300 到 800ms 且结果不稳；单靠规则，覆盖不了"随便来点清淡的"。两阶段的收益直接：80% 请求被规则与轻量分类器在 5ms 内分掉，剩下 20% 才付 LLM 的代价，同时把"识别不出"从错误变成显式分支。
+7.2 第一阶段：规则与轻量分类器
+规则按优先级从高到低匹配，命中即短路。只覆盖高置信模式，宁可漏也不要错。
+规则 | 模式 | 指向意图
+步骤定位 | 第\s*([一二三四五六七八九十\d]+)\s*步 | recipe_detail
+火候判断 | 火候｜几分熟｜怎么判断.{0,4}(熟|好) | recipe_detail
+人数份量 | (\d+|[一二两三四五六七八九十])\s*(个?人|人份|位) | portion_calc
+现有食材 | (冰箱|家里|手头|只剩|还有).{0,8}(有|剩|剩了) | recipe_recommend
+忌口过敏 | 不吃｜忌口｜过敏｜讨厌｜别放｜不要 | 约束（实体）
+配餐 | 三菜一汤｜一荤一素｜一周｜宴客｜几个菜 | meal_plan
+替代 | 没有.{1,8}(用|拿).{1,6}(代替|替代)｜能换成 | ingredient_substitute
+通用编号模板 | [A-Z]{2}-\d{8}-\d{3} | 预留（如工单号），默认关闭
+规则未命中进分类器。语料是 9 个意图各 200 条模板句加人工改写，字符级 n-gram 2 到 4，模型 2MB 以内，单条推理 1ms 量级。输出 top1 与概率，概率高于 0.85 直接采信，低于 0.85 进第二阶段。
+7.3 第二阶段：LLM 结构化输出
+关键不是 Prompt 写得多花，而是输出受约束：用 JSON Schema 约束解码，字段固定，置信度必填，多意图最多 3 个。
+json
+意图识别输出
+{
+  "intents": [
+    {
+      "type": "recipe_recommend",
+      "confidence": 0.92,
+      "entities": {
+        "ingredients": ["鸡蛋", "青椒"],
+        "exclusions": ["香菜"],
+        "servings": 2,
+        "time_limit": 30,
+        "flavor": null,
+        "tools": []
+      }
+    }
+  ],
+  "need_clarify": false,
+  "clarify_question": null
+}
+Prompt 写清三件事：意图清单及边界（推荐与配餐的区别是"一道菜"还是"一桌菜"）；实体只从原文抽取，不推断未提及的条件；无法归类时选 out_of_scope，不要硬塞进最接近的类。温度 0，同一输入结果稳定，便于回归。
+7.4 置信度与降级
+高于 0.85 直接执行；0.6 到 0.85 先执行再补一句"如果不是这个意思，你可以说……"；低于 0.6 只问一句澄清并给 2 到 3 个可点选项。澄清最多问一次，用户不答就按最高分意图走，避免来回追问把体验拖死。
+7.5 评测
+每个意图 100 条标注样本（含 20 条易混样本，如"两个人吃什么"介于推荐与配餐之间），看整体准确率与混淆矩阵。上线门槛：整体 ≥0.92，任一意图召回 ≥0.85。规则与 Prompt 改动必须跑这套集。
+8. Agent 编排
+8.1 ReAct 为主、Plan 为辅
+取舍清楚：ReAct 灵活但步数不可控，复杂任务容易绕圈；Plan-and-Execute 可控但每次都要先付计划生成的延迟，简单问题上是浪费。按复杂度分流，判定放在意图识别之后。
+判定信号 | 单步 ReAct | Plan-and-Execute
+意图数量 | 单意图 | 两个及以上
+约束数量 | 0 到 1 个 | 2 个及以上（时间 + 忌口 + 人数 + 食材）
+工具需求 | 单个工具即可 | 需要组合多个工具
+关键词 | — | 三菜一汤｜一周｜宴客｜购物清单｜同时满足
+分类器打分 | 低于 0.5 | 高于 0.75；0.5 到 0.75 时先出计划让用户看
+偏保守：复杂任务上多花 300ms 生成计划，比走错之后重来三次划算。计划不求精确，粗粒度够用，细化留给每步的 ReAct。
+8.2 单步 ReAct 循环
+循环体是标准的 Thought → Action → Observation，终止条件与预算必须写死，否则模型会无限自我怀疑。
+最大步数 4，超出即用已有信息作答，并说明"信息可能不完整"。
+动作指纹去重：同名工具加参数哈希相同即视为重复，连续两次相同直接终止并降级。
+每次循环的 observation 截断到 1200 token，只留字段与结论，原始 JSON 落盘留 trace。
+命中不可恢复错误不进下一轮，直接报告用户。
+8.3 Plan 与子任务 DAG
+计划器输出 DAG 而不是线性清单。节点是子任务，边是数据依赖，这样能明确哪些步骤可并行。
+json
+子任务 DAG
+{
+  "task_id": "meal_plan_20261212_01",
+  "steps": [
+    {"id": "s1", "goal": "提取并规范化约束", "tool": null, "depends_on": []},
+    {"id": "s2", "goal": "按荤菜召回 20 条候选", "tool": "search_recipes", "depends_on": ["s1"]},
+    {"id": "s3", "goal": "按素菜召回 20 条候选", "tool": "search_recipes", "depends_on": ["s1"]},
+    {"id": "s4", "goal": "按汤类召回 10 条候选", "tool": "search_recipes", "depends_on": ["s1"]},
+    {"id": "s5", "goal": "时间与厨具可行性校验", "tool": "check_feasible", "depends_on": ["s2", "s3", "s4"]},
+    {"id": "s6", "goal": "口味与工艺去重", "tool": null, "depends_on": ["s5"]},
+    {"id": "s7", "goal": "汇总购物清单", "tool": "build_shopping_list", "depends_on": ["s6"]},
+    {"id": "s8", "goal": "生成方案与分步做法", "tool": null, "depends_on": ["s6", "s7"]}
+  ]
+}
+调度规则：入度为 0 的节点并发执行，上限 4；节点失败只重跑它及下游（局部重规划），最多 2 次；整链失败降级成"给你一道最稳的菜 + 说明为什么没满足全部条件"。降级要给可执行答案，不能只道歉。
+8.4 状态机与事件
+编排器是状态机，迁移由事件驱动。所有副作用（写 trace、计费、推流）挂事件上，主流程里不出现散落回调。
+状态 | 进入条件 | 出口
+RECEIVED | 请求通过鉴权与限流 | intent.resolved
+INTENT | 意图与实体就绪 | route.decided → REACT 或 PLANNING
+PLANNING | 判定为复杂任务 | plan.created → EXECUTING
+EXECUTING | 单步循环或 DAG 调度中 | retrieval.completed / tool.failed
+FUSING | 候选结果齐备 | context.built → GENERATING
+GENERATING | 上下文在预算内 | answer.ready → STREAMING
+STREAMING | 首 token 已发出 | done → DONE，client_abort → CANCELLED
+DONE / DEGRADED / FAILED | 终止态 | 写会话、计费、采样评估
+事件清单：query.received、intent.resolved、route.decided、plan.created、task.started、tool.invoked、tool.failed、retrieval.completed、answer.ready、session.compacted、quota.exceeded、error.raised。Redis Stream 传输，消费组按用途分（trace、计费、告警），互不影响。
+8.5 四个核心组件
+组件 | 职责 | 不做什么
+AgentOrchestrator | 持有状态机与 ExecutionContext，推进状态、处理超时与取消、向上游推流 | 不拼 Prompt、不碰存储
+TaskPlanner | 拆 DAG，拓扑排序与并行调度，局部重规划 | 不执行子任务、不选具体菜谱
+ToolDispatcher | 把 Function Calling 结果转成工具调用，做参数校验、超时、重试、结果归一 | 不判断该不该调（那是 LLM 的事）
+ContextManager | 维护历史、检索结果、工具结果，做压缩与 Token 预算 | 不做相关性排序
+json
+ExecutionContext
+{
+  "trace_id": "t_01HQ...",
+  "tenant_id": "default",
+  "session_id": "s_8821",
+  "turn": 3,
+  "intent": {"type": "meal_plan", "confidence": 0.94},
+  "constraints": {"servings": 2, "time_limit": 30, "exclude": ["香菜"], "ingredients": ["鸡蛋", "青椒"]},
+  "complexity": 0.82,
+  "route": "plan",
+  "plan": {"task_id": "meal_plan_20261212_01", "steps": []},
+  "node_results": {},
+  "retrieval": {"channels": ["vector", "keyword", "graph"], "hits": 43, "selected": []},
+  "memory": {"prefs": ["不吃香菜"], "recent_dishes": ["西红柿炒鸡蛋"]},
+  "budget": {"tokens_used": 3120, "tokens_left": 4880},
+  "status": "EXECUTING"
+}
+9. 多路检索
+9.1 三通道分工
+三条通道不是冗余，各自解决不同失败模式：向量怕精确名词，关键词怕换说法，图谱怕开放语义。合起来才覆盖从模糊到精确的全谱系。
+通道 | 引擎 | 擅长 | top_k | 典型 query
+语义 | Milvus | 换说法、模糊需求、跨表述相似 | 20 | "想吃点清淡又下饭的"
+关键词 | Elasticsearch | 菜名、食材名、术语、编号定位 | 20 | "宫保鸡丁""第 3 步""郫县豆瓣"
+图谱 | Neo4j | 集合运算、多跳替代、关系枚举 | 50 条关系 | "含鸡蛋不含猪肉的菜"
+9.2 通道路由与查询改写
+不是每次都三路全开，全开会放大噪声也浪费延迟。路由按意图与实体决定：
+带明确菜名或步骤编号：关键词必开且权重最高，向量降权，图谱只补替代关系。
+只有约束没有具体对象：三路全开，图谱做集合过滤，向量做语义扩展。
+纯技法问题：只走向量与关键词，跳过图谱。
+多轮追问：以上一轮选中的 dish_id 为锚点直取详情，不再全库检索。
+查询改写解决"今天吃什么"这类零信息输入：先补默认上下文（人数取记忆里的常驻值、时间取当前餐次、忌口取偏好），再生成 2 到 3 个改写版本并行检索——一个偏口味、一个偏食材、一个偏场景，结果去重后计入同一批候选，参与统一融合。
+9.3 融合与重排
+融合用 RRF，不用分数加权。三路分数量纲不同（余弦、BM25、命中数），归一化后加权仍不稳，RRF 只用排名，天然可比。
+\[ score(d) = \sum_{i \in channels} w_i \cdot \frac{1}{k + rank_i(d)} ,\quad k = 60 \]
+通道权重 \(w_i\) 按路由动态给：关键词命中菜名时 \(w_{kw}=1.3\)，语义扩散时 \(w_{vec}=1.2\)。融合后取 top 30 进重排，重排按 query 与块正文的相关性打分取 top 5。同一 dish_id 多个块命中只保留最高分块，避免单菜霸榜；再用 MMR（λ=0.7）压同质化，否则五条结果可能都是"炒蛋"的变体。
+9.4 图查询模板
+图谱查询只有固定模板，参数化后由工具封装，不让 LLM 写 Cypher。既安全（无注入面），又稳定（不会因模型语法错误失败）。
+cypher
+模板一：集合约束召回
+MATCH (d:Dish)-[:USES]->(i:Ingredient)
+WHERE i.name IN $include
+  AND NOT EXISTS { (d)-[:USES]->(:Ingredient {name: $exclude}) }
+RETURN d.dish_id AS dish_id, d.name AS name, count(i) AS hit
+ORDER BY hit DESC
+LIMIT $limit
+cypher
+模板二：食材替代
+MATCH (src:Ingredient {name: $name})-[:SUBSTITUTE_OF]->(alt)
+RETURN alt.name AS alt_name, alt.ratio AS ratio, alt.note AS note
+ORDER BY alt.rank ASC
+LIMIT 5
+返回结果统一成 Hit，与向量、关键词同构，才能进入同一个融合器。这个"同构"是设计要点：任何新通道只要能产出 {dish_id, chunk_id, score, reason}，就能无改造接入。
+9.5 检索兜底
+异常 | 处理 | 用户侧表现
+三路全空 | 放宽过滤（去掉时间与难度）重试一次 | 给"最接近的 3 道"，说明放宽了什么
+重排分数全低于阈值 | 不重排，按 RRF 序取 top 3 | 正常回答，附低置信提示
+只有图谱有结果 | 以 dish_id 回表拿详情补全 | 正常回答
+候选全不满足硬约束 | 不硬凑，输出"没有完全符合的"并给最接近的 | 说明差在哪（如都超过 30 分钟）
+9.6 检索评测
+检索单独评。构造 150 条 query 到 dish_id 的标注对，看 Recall@5、Recall@20、MRR 与空结果率。日常调参看单通道指标，防止"融合后看不出哪个通道变差"。线上 badcase 按"召回缺失 / 排序错误 / 切块不当"归因，分别回流到索引、重排与切块策略。
+10. GraphRAG：图谱与原文的强绑定
+10.1 这一层解决什么问题
+第 9 章的三通道给的是"点"：一篇菜谱的某个块。遇到两类问题时，"点"不够用。
+局部问题：一个提问牵着多个实体，要几跳才凑得齐证据。"家里只有五花肉和土豆，能做什么不辣的菜"，需要先找到用五花肉的菜，再过滤口味，再看土豆是否同菜，一条查询串不起来。
+全局问题：问题覆盖整个语料，没有明确实体。"川菜里适合新手的凉菜有哪些""这套菜谱里哪些菜适合带饭"，这类问题无论怎么改写 query，向量检索都只能撞运气，因为它没有"概览层"。
+GraphRAG 补的就是两件事：实体与关系构成的多跳通路，以及社区摘要构成的概览层。
+强绑定的含义：图谱里的每个实体、每条关系、每个社区摘要，都必须能指回具体的 chunk_id、dish_id、step_index 与原文路径。缺了这条，图证据就无法被原文校验，回答就退化成"模型凭印象编"。 因此建图的产出不是"一张图"，而是"一张带原文指针的图"。指针存在 PG 的映射表里，Neo4j 只存结构。
+10.2 离线建图：五步与产出
+接在 3.1 第 4 步之后，复用 3.3 已经切好的块，不重新切。
+步 | 动作 | 做法 | 产出
+1 | 输入分块 | 读 chunks.jsonl，每块带 dish_id、块类型、父路径 | 同 3.3，不重复切
+2 | 实体与关系抽取 | LLM 按受控 Schema 输出，每块一次调用，块内实体不跨块推断 | 三元组 + evidence + 置信度
+3 | 实体归一 | 别名表打底，向量相似度补漏，人工确认名单兜底 | 规范实体表 entities
+4 | 社区发现 | Leiden 分层聚类，取模块度最高的一组参数 | 社区节点 + 层级 + 成员
+5 | 社区摘要 | 按层级自底向上生成，低层写完再写高层 | 每社区 150 字摘要 + 关键实体
+整个流程幂等：抽取结果按 (chunk_id, extractor_version) 缓存，重跑只处理未命中缓存或 sha256 变化的块。换 Prompt 或换模型时升 extractor_version，旧结果保留，便于 A/B。
+10.3 实体与关系的抽取约定
+抽取的失败模式很集中：抽得太全（把"盐"抽成实体，图上全是度数为 300 的调料节点）、抽得太飘（把"约 3 分钟"抽成时间实体）、关系没有证据。所以类型要收窄，且每条必须带证据。
+节点类型 | 取值范围 | 抽取规则
+Dish | 菜谱本身，一菜一节点 | 由 dish_id 生成，不靠抽取
+Ingredient | 用料表里的食材名 | 只抽主料与配料；"适量"的调料也抽，但标记 pantry: true
+Technique | 炒、蒸、炖、凉拌、烤、焯、炸 | 枚举，不在表内的技法归"其他"，不新建类型
+Tool | 炒锅、蒸锅、空气炸锅、电饭煲、微波炉 | 枚举，从原文"用 xx"里取
+Flavor | 辣、清淡、酸甜、咸鲜、麻 | 枚举，只从原文出现的描述里取，不推断
+Scene | 早餐、带饭、宴客、夜宵、减脂 | 枚举，仅当原文或分类明确指向时抽取
+关系 | 属性 | 说明
+Dish-USES-Ingredient | amount、unit、group | 数量原样保留，"适量"存 amount=null
+Dish-COOKED_BY-Technique | step_index | 一道菜可有多个技法，按步骤挂
+Dish-NEEDS_TOOL-Tool | — | 没有明确写工具时不建边，不默认炒锅
+Dish-HAS_FLAVOR-Flavor | — | 来自口味标签或原文描述
+Dish-SUITABLE_FOR-Scene | — | 低置信，权重 0.6
+Ingredient-SUBSTITUTE_OF-Ingredient | ratio、note | 人工维护，不从文本抽
+Ingredient-ALIAS-Ingredient | — | 归一后的别名指向，检索时不沿此边扩散
+json
+三元组输出结构（每条都要能溯源）
+{
+  "head": {"type": "Dish", "id": "meat_dish/宫保鸡丁/宫保鸡丁"},
+  "relation": "USES",
+  "tail": {"type": "Ingredient", "name": "鸡腿肉"},
+  "attrs": {"amount": 250, "unit": "g", "group": "主料"},
+  "evidence": "鸡腿肉 250g",
+  "source": {"dish_id": "meat_dish/宫保鸡丁/宫保鸡丁", "chunk_id": "c_8f21", "step_index": null},
+  "confidence": 0.95,
+  "extractor_version": "v1"
+}
+四条硬约束写进 Prompt 与校验器：只抽原文出现的实体；数量单位原样，不换算；evidence 必须是原文连续片段且不超过 30 字；任何一条边缺 source.chunk_id 直接丢弃，不进图。
+10.4 实体归一
+归一的目的不是"合并得越多越好"，而是"该合的不漏，不该合的不碰"。食材尤其危险：生抽与老抽不能合，土豆与马铃薯必须合。
+精确命中别名表（人工维护，约 300 条），命中即合并。
+未命中时算向量相似度，高于 0.92 且同类型才合并，合并记录写进 merge_log。
+0.85 到 0.92 之间的进人工待审队列，不自动合。
+合并后保留全部别名，检索时任一别名都能命中同一节点。
+合并错误比漏合并更难修，因为会污染社区。所以阈值取高，且 merge_log 必须可回滚——这是唯一需要"撤销"能力的数据结构。
+10.5 社区发现与分层摘要
+社区是"图上的一簇紧密节点"，对应到业务上大概是"一类菜"或"一种做法家族"。分层是为了同时支持粗看与细看。
+层级 | 粒度 | 服务的问题
+L0 | 最小簇，约 5 到 15 个实体，通常是一道菜加它的用料与技法 | "这道菜和哪几道像"
+L1 | 10 到 20 个 L0 合成，大致对应一个菜系或一类做法 | "川菜里有哪些凉菜"
+L2 | 顶层，3 到 8 个，覆盖全库 | "适合带饭的菜有哪些"
+聚类用 Leiden（比 Louvain 稳定，社区不会碎成孤点），resolution 取 0.6、0.8、1.0 三档各跑一次，选模块度最高且最小社区成员数不低于 4 的那组。聚类结果不稳定是常态：同一批数据两次跑可能差几个社区，因此社区 ID 用"成员集合的哈希前缀"生成，不随运行次序变化。
+摘要生成自底向上：L0 用成员实体的原文片段写，L1 用子社区摘要加代表菜名写，L2 再往上归并。每条摘要必须满足三条：150 字以内；至少点名 2 个具体菜名；不出现成员里没有的菜或食材。第三条是摘要的事实边界，用后置校验强制——摘要里出现的菜名必须能在该社区的成员 dish_id 集合里找到，否则重写一次，仍不合格就丢弃该摘要并标记社区 summary_degraded。
+10.6 存储与原文映射
+存储 | 存什么 | 要点
+Neo4j | 实体节点、关系边、Community 节点、IN_COMMUNITY 与 PARENT_COMMUNITY 边 | 只存结构，不存长文本；Community 节点存 level、member_count、summary_id
+Milvus | 新建 collection rag_community_v1，1024 维，字段 community_id、level、tenant_id | 与 chunk collection 分开，避免两批候选抢同一个 top_k
+PG | graph_provenance：entity_id、relation_id、chunk_id、dish_id、step_index、evidence、confidence、extractor_version | 强绑定的落地表，按 chunk_id 与 dish_id 建索引
+PG | community_summary：community_id、level、summary、key_entities、rep_dish_ids、member_hash、built_at | summary 与向量分开存，改摘要不必重建向量
+原文 | 不复制。用 dish_id 加 chunk_id 指回 data/raw | 避免同一段文字存三份、改一处不同步
+三库一致性校验要加两条：每个实体的 USES 边都能在 graph_provenance 里找到记录；每个 Community 的成员数与其 member_count 相等。这两条不过，说明建图中途挂了，索引不能切别名。
+10.7 在线检索：局部、全局、混合
+先做实体链接，再决定走哪条路。链接做三级兜底，全落空就跳过图谱通道，不硬编一个实体出来。
+步骤 | 做法 | 失败处理
+词典匹配 | query 与别名表做最长匹配 | 进下一步
+向量近邻 | query 切片向量在实体名向量里找 top3，阈值 0.88 | 进下一步
+LLM 判别 | 把 query 与 top3 候选给 fast 模型，判"是/否/都不是" | 跳过图谱通道
+局部检索：以链接到的实体为种子，2 跳扩展（最多 3 跳），按关系白名单裁剪——USES、COOKED_BY、NEEDS_TOOL、HAS_FLAVOR、SUITABLE_FOR 可扩，ALIAS 不可扩，否则土豆能连出半个菜谱库。边权重等于置信度乘跳数衰减（第 1 跳 1.0，第 2 跳 0.7，第 3 跳 0.5），按路径总分取前 50 条三元组。
+全局检索：query 向量先比 L2 摘要，选出 2 到 3 个方向，再在这些方向下的 L1 里选 4 到 6 个，需要细节时下钻 L0。取 top 8 个社区，按 member_count 加权后汇总。整个过程不做全库摘要扫描——那会直接把延迟打穿。
+路由：链接到至少 1 个实体走局部；无实体但问题含"哪些""适合""都有什么"这类概览词走全局；两者都成立走混合，局部结果决定给哪几道菜，全局摘要决定怎么组织回答（分类、排序理由）。
+预算：图证据不超过 1200 token，社区摘要不超过 800 token。超出按边权重和社区得分截断，按整条证据截，不截半句。
+10.8 证据组装
+四类证据统一成 Evidence，字段固定，便于统一剪裁与引用。
+python
+Evidence 与组装顺序
+class Evidence(BaseModel):
+    evidence_id: str            # E1、E2……，用于行内引用
+    kind: Literal["chunk", "triple", "community"]
+    text: str
+    source: SourceRef           # dish_id、chunk_id、step_index、path
+    score: float
+    channel: str
+
+# 组装进 Prompt 的顺序与标签
+# [原文片段]  优先级最高，事实与用量只认这里
+# [图证据]    用于串联实体与约束，不得引入原文没有的用量
+# [社区摘要]  只用于概览与排序，不作为事实依据
+Prompt 里要写死一句优先级规则："三类证据冲突时，以原文片段为准；图证据只能用于说明关系，不能提供新的数字。"这不是礼貌性提示，而是配合 11.6 的"用量一致性"检查一起生效——回答里的每个数字都必须能在 [原文片段] 里逐字找到，否则判为幻觉并触发修正。
+10.9 与三通道的融合
+图证据不是文档级命中，不能直接扔进 RRF 排名。做法是分两步：
+图证据先转成"候选 dish_id 集合 + 每条证据"，与 chunk 候选做并集，去重后统一进重排。重排的打分对象是"候选菜谱的摘要 + 命中的原文块"，图证据只影响候选是否进入、不影响分数。
+社区摘要不进排序，直接进上下文。它是背景知识，不是答案来源。
+配置上给 graph 通道单列权重（局部 0.9、全局 0.6），并允许一键关闭。关掉之后系统必须仍能回答，只是全局类问题质量下降——这是回归测试的一条。
+10.10 增量与失效
+上游加一道菜，不能让整张图重建。
+新增或修改文件 → 只重跑该文件的块抽取 → 受影响实体做归一 → 这些实体所在的社区标记 dirty。
+社区摘要重建的触发条件：同一社区 dirty 成员占比达到 30%，或距上次构建超过 30 天。低于阈值只标记不重建，避免天天抖动。
+社区结构本身（聚类结果）不随单篇变动重算，按周离线重跑，结果与线上并行存在，切别名时一起切。
+删除菜谱：软删除，实体保留但边权重置 0，避免别名表和历史引用突然断裂。
+10.11 评测与边界
+评测项 | 样本量 | 判定与门槛
+局部问答 | 60 条 | 问题需要 2 跳以上才能答对（"用五花肉做的不辣的菜"），正确实体命中率 ≥0.85
+全局问答 | 40 条 | 需要跨文档汇总（"适合带饭的菜有哪些"），关键类别覆盖率 ≥0.8
+摘要忠实度 | 全量社区 | 摘要里出现的菜名必须属于该社区成员，违规率 0
+消融对比 | 同一批 query | 分别关掉向量、图局部、图全局，指标下降幅度要能解释；关掉某一路反而更好，说明这一路有问题
+三条边界要说清，避免过度使用：单篇事实类问答不要走图（"第 3 步火多大"走图更慢更差）；建图有一次性成本（384 篇每篇 1 到 2 次 LLM 调用，社区摘要再按层数叠加），这笔账要在 T15 之前算清；聚类不稳定是常态，凡是依赖社区 ID 的逻辑（缓存、增量、评测集）都必须用成员哈希而不是裸 ID。
+11. Agentic RAG：查询优化、动态路由与自反思
+11.1 固定流水线在哪里断
+识别 → 检索 → 生成这条直线，在三个地方必然断：问题说得模糊，检索打不中；问题跨好几个主题，一次检索答不全；检索结果不够，模型硬编一个答案。这一章把这三处变成可判断、可回退的分支，而不是靠 Prompt 祈求模型自觉。
+一句话原则：每一步都要能说"我不确定"，并且有下一步动作。不确定而不动作，等于把错误留给用户。
+11.2 查询重写
+重写不是为了"更好听"，是为了让 query 与语料的表述对齐。触发条件写死，避免每条请求都多一次调用。
+触发条件 | 说明
+意图置信度 0.6 到 0.85 | 分类器也没把握，说明表述本身模糊
+query 长度少于 8 字 | "今天吃啥""来点汤"
+含指代 | "那个""刚才说的那道""再来一个"
+含模糊词且无实体 | "随便""清淡点""开胃的"
+一次调用产出最多 3 条改写，每条不超过 40 字，且必须保留原 query 作为候选之一。三种改写各有分工：术语化（"随便来点清淡的"转成"低油 少辣 清炒 蒸 快手 家常菜"）、实体化（补全记忆里的常驻人数与忌口）、约束化（把"又快又简单还便宜"拆成时间、难度、成本三个可过滤字段）。
+是否采用看数据不看感觉：改写后的检索命中数达到原 query 的 1.2 倍才采用，否则回退。这条规则挡住大部分"越改越偏"的情况。改写结果按"归一化 query 与约束哈希"缓存 24 小时。
+11.3 问题分解
+分解只处理"一个意图内的多个检索需求"，不处理跨意图的任务编排——后者是第 8 章 Plan 的职责。两者混用会让链路难排障。
+判定信号：出现两个及以上并列需求（"三菜一汤"）、或涉及两个以上实体类别（食材加技法加场景）、或问句里带"分别""各"这类词。分解输出子问题列表，每个带检索意图、是否可并行、依赖哪个子问题的结果，子问题上限 4 个。超过 4 个说明该走 Plan，不该在这里硬拆。
+汇总是最容易出问题的一步：子答案各带证据，合成时按"先总后分"组织，冲突时以证据更强（重排分更高、来源更接近原文）的一方为准，并在回答里说明取舍（"两道菜都用了五花肉，这里选耗时短的"）。不允许把两个互相矛盾的结论并列摆出来让用户自己判断。
+11.4 动态策略路由
+查询打到哪里，由一张可配置的决策表决定，不写死在代码里。先做一次轻量探针（向量通道 top1，不重排，约 40ms），拿到覆盖度分数再决策。
+条件 | 目标 | 理由
+探针 top1 ≥ 0.6 | knowledge | 本地够用，最快最准
+探针 0.35 到 0.6，且含时效词（最近/今年/新开） | knowledge + web | 本地有基础，网络补时效
+探针低于 0.35，且属公共知识 | web | 本地确实没有，别硬答
+出现"我的/我做过/冰箱里/上周" | sql + memory | 个人数据不在语料里
+医疗、代下单、外卖 | none | 拒答并给替代建议
+三个工具的能力边界要说清，因为它们是"系统之外的证据"，可靠性低于本地语料。
+工具 | 能力 | 约束
+web_search | 返回标题、URL、摘要、发布时间 | 只取前 5 条；必须保留 URL 与抓取时间；回答里标注"来自网络，可能过期"
+sql_query | 查预定义模板：饮食历史、冰箱库存、菜价快照 | 只跑模板不跑生成的 SQL；表白名单；返回行数上限 100；超时 3 秒
+pantry_update | 更新冰箱库存 | 写操作，需用户确认，同 update_preference
+切换目标必须让用户看得见：走网络或数据库前，流里先发 route 事件（"这条我去网上查一下"），不允许静默切换。用户要知道答案的来源变了，才可能对可信度做出判断。
+11.5 检索评估与重检
+拿到候选后先自问一句："这些材料能不能回答这个问题。"判断标准写成 rubric，交给 fast 模型打分，输出结构化结果。
+json
+检索评估输出
+{
+  "sufficient": false,
+  "missing": ["缺少五花肉的做法", "没有口味约束的验证"],
+  "action": "rewrite",
+  "new_query": "五花肉 家常 不辣 土豆 炖",
+  "confidence": 0.62
+}
+action 取值五个：accept、rewrite（改关键词重检）、expand（放松过滤或加跳数）、web（转联网）、give_up。动作有次数上限，累计不超过 3 次：rewrite 1 次、expand 1 次、web 1 次。超了就 give_up，不许无限试。
+give_up 的话术是硬要求，不能只说"找不到"：说明在哪个范围内没找到（菜谱库 384 篇）、已经试过什么（改写过关键词、放宽过时间限制、查过网络）、然后给 3 道最接近且能做的菜。用户要的是晚饭，不是一句道歉。
+延迟上，评估只喂 top5 摘要与约束列表，不喂全文，单次控制在 400ms 内。评估本身超时就当作 accept 继续走——宁可少一次反思，不能把主链路拖死。
+11.6 生成评估与修正
+生成完先自查再交付。五项检查里前三项能用代码做，就别交给模型——确定性检查比模型判断便宜且可靠。
+检查项 | 做法 | 不通过时
+用量一致 | 正则抽回答里的数字与单位，逐个在原文片段里找，找不到即判幻觉 | 回原文改写该句，不允许保留
+引用完整 | 每个结论句至少一个 citation | 补引用；补不上就删该句
+约束满足 | 时间、忌口、人数逐条核对 | 换菜或明确说明差在哪
+逻辑自洽 | LLM 判断有无自相矛盾（说 30 分钟却给了 60 分钟的菜） | 只重写冲突段落
+安全 | 生食、过敏原、特殊人群规则命中 | 追加固定提示语
+修正策略按代价从低到高：能局部改就只重写问题段落；涉及事实错误回检索；两次修不好就输出保守版本并标注"这条我没把握，建议照菜谱原文核对"。上限是 revise 2 次、regenerate 1 次，超过就交付当前版本，不允许无限循环。
+11.7 状态机与事件扩展
+新增三个状态与四个事件，其余沿用 8.5。状态机不改结构，只在既有链路上加判断点。
+新增 | 进入条件 | 出口
+ROUTING | 探针完成，需要决策查哪里 | route.decided → EXECUTING 或 GENERATING
+REFLECTING | 候选齐备，进入评估 | accept → FUSING；else → EXECUTING / ROUTING / GIVE_UP
+REVISING | 生成评估未通过 | revised → STREAMING；超限 → DEGRADED
+新增事件：route.decided（带 target 与理由）、critic.retrieval、critic.answer、answer.revised。对应 SSE 侧新增 route、critic、revise 三个事件，前端据此显示"正在核实"与"我去网上查一下"。
+11.8 成本、延迟与开关
+这一层的收益与代价都很明确：质量提升靠分支与重试，代价是延迟与调用次数。所以要有闸门。
+一次请求最多新增 2 次 LLM 调用（两个 critic）加 1 次改写，预算上限 +900ms、+1.5k token。
+简单事实问答（复杂度低于 0.5 且置信度高于 0.85）直接跳过反思，例如"第 3 步火多大"。这类问题占了量的大头，跳过它才保得住 P95。
+开关三档：REFLEX_MODE=off（全关，回归基线）、light（只做检索评估）、full（两层都做）。默认 light。
+评估结果与动作全部打 span（critic.retrieval、critic.answer），记录触发原因、判定、动作、耗时与修正前后的差异摘要。
+11.9 评测
+指标 | 目标 | 说明
+路由准确率 | ≥ 0.90 | 人工标注 100 条"该查哪里"，错判主要集中在 knowledge 与 web 的边界
+反思触发率 | 15% 到 30% | 太低说明没在评估，太高说明检索本身有系统性问题
+修正成功率 | ≥ 0.60 | 触发后最终通过检查的比例
+误触发率 | ≤ 10% | 本来合格却被判不合格，人工抽检 50 条
+幻觉率 | ≤ 0.03 | "用量一致"检查未通过且无法修正的样本占比
+give_up 恰当率 | ≥ 0.80 | 确实无解时给出的结论是否合理，且带了可执行建议
+12. 工具系统与 MCP
+12.1 插件化工具
+所有工具继承统一基类，注册后自动生成 Function Calling 的 JSON Schema。Schema 只维护一份，避免工具定义与 Prompt 描述漂移。
+python
+工具基类与注册表
+class BaseTool(ABC):
+    name: str
+    description: str
+    args_model: type[BaseModel]
+    read_only: bool = True
+    timeout_s: float = 5.0
+
+    @abstractmethod
+    async def run(self, ctx: ExecutionContext, **kwargs) -> ToolResult: ...
+
+class ToolRegistry:
+    _tools: dict[str, BaseTool] = {}
+
+    @classmethod
+    def register(cls, tool_cls):
+        cls._tools[tool_cls.name] = tool_cls()
+        return tool_cls
+
+    @classmethod
+    def schemas(cls) -> list[dict]:
+        return [
+            {"type": "function", "function": {
+                "name": t.name,
+                "description": t.description,
+                "parameters": t.args_model.model_json_schema()}}
+            for t in cls._tools.values()
+        ]
+Schema 生成三条约定：字段说明写进 Field(description=...)，模型看到的就是这段文字；枚举用 Literal 限定，减少编造参数；可选字段一律给默认值，避免模型为了"完整"而瞎填。
+12.2 工具清单
+工具 | 作用 | 读写
+search_recipes | 按 query 与约束检索，可指定通道组合 | 只读
+get_recipe_detail | 按 dish_id 取全文，可指定步骤范围 | 只读
+scale_portion | 按人数缩放用量，"适量"类不可换算项原样返回 | 只读
+substitute_ingredient | 查替代关系，返回比例与口味修正 | 只读
+check_feasible | 校验时间、厨具、忌口，剔除不合规候选 | 只读
+build_shopping_list | 多菜合并用料、去重、按品类分组 | 只读
+kitchen_knowledge | 查 tips 目录的技法与安全知识 | 只读
+update_preference | 写长期偏好，需用户显式确认 | 可写
+只读工具可自由调用；update_preference 属写操作，必须走确认、每次只改一个键，便于回滚。
+12.3 MCP 封装
+把只读工具封装成 MCP Server，同时提供 stdio 与 streamable HTTP：stdio 给本地客户端，HTTP 给内部服务与第三方。资源侧暴露 recipe://{dish_id}，让客户端直接读原始 Markdown，而不是只看工具返回的摘要。
+内部 Agent 通过 MCP Client 调用，工具实现与调用方解耦。两个注意点：MCP 工具描述与内部 Function Calling Schema 必须同源（都从 Pydantic 生成），否则模型行为漂移；HTTP 传输要鉴权，不能默认内网可信。
+现实收益：社区已存在基于该仓库的 MCP 实现，接口形态有参照，接入成本低；但检索质量与评估链路必须自建，这是项目价值所在。
+13. 模型层、记忆与上下文
+13.1 模型抽象
+统一接口，按配置切换供应商，业务代码不出现任何厂商 SDK。
+python
+LLMProvider 要点
+class OpenAIProvider:
+    name = "openai"
+    async def chat(self, messages, *, model, temperature=0.3, max_tokens=1024,
+                   json_schema=None, stream=True) -> AsyncIterator[Chunk]:
+        ...  # 流式解析，json_schema 走 response_format
+    async def embed(self, texts, *, model): ...
+    async def rerank(self, query, docs, *, model, top_n): ...
+接口只保留四类能力（对话、嵌入、重排、结构化输出），不抽象成万能网关。供应商特殊参数走 extra 透传，避免接口变成参数垃圾场。
+13.2 细粒度路由
+路由维度四个：任务类型、输入长度、质量要求、用户等级。前三个定能力档位，最后一个只影响成本上限。
+任务 | 输入长度 | 质量 | 等级 | 模型档位
+意图粗筛、候选打分 | 2k 以内 | 低 | 全部 | fast
+实体抽取、查询改写 | 2k 以内 | 中 | 全部 | fast
+答案生成 | 4k 以内 | 高 | 免费 | main
+答案生成 | 4k 以内 | 高 | 付费 | main-max
+多菜配餐推理 | 8k 以内 | 高 | 付费 | reasoning
+会话摘要、文档 Map | 8k 到 32k | 中 | 全部 | fast
+嵌入 / 重排 | — | — | 全部 | 本地模型
+路由落在代码里而不是 Prompt 里：分类用规则表加配置热更新，切换模型只改配置。每档设单会话 token 上限，超出降档而不是直接截断。
+13.3 降级与熔断
+降级链：main-max → main → fast → 模板兜底。模板兜底不是道歉，而是"给你 3 道 30 分钟内能做的菜 + 各自耗时"，仍可用。熔断按供应商维度：5xx 率超过 20% 且持续 30 秒打开，半开放 5% 流量试探。熔断期间直接走降级链，不再打上游。
+13.4 记忆系统
+三层记忆解决不同时间尺度：工作记忆扛当前这轮，情景记忆让下次知道"上周做过红烧肉"，语义记忆记住"不吃香菜、只有一口炒锅"。
+层 | 存什么 | 存储 | 保留
+工作记忆 | 当前约束、已选菜、被否选项、待确认问题 | Redis Hash | 会话结束即清
+情景记忆 | 每轮会话摘要：做了什么、评价、抱怨点 | PG + Milvus | 180 天
+语义记忆 | 忌口、口味、厨具、常做人数、做饭频率 | PG（带版本） | 永久，可删除
+写入分两路：用户说"记住我不吃香菜"立即写并回一句确认；否则会话结束后异步抽取，只写置信度高的（明确表述过两次以上，或显式设置过）。冲突以新值为准并留旧版本，便于排查"为什么它认为我吃辣"。
+检索克制：每轮最多注入 3 条语义记忆与 1 条情景摘要，放在 System Prompt 之后的独立段，标注"以下是长期偏好，与本轮明确要求冲突时以本轮为准"。这条优先级说明很关键，否则记忆会覆盖当次指令。
+13.5 上下文与窗口管理
+层 | 内容 | 更新方式 | 预算
+系统层 | 角色、行为规范、输出格式、安全边界 | 固定，版本化管理 | 800 token
+记忆层 | 长期偏好与最近情景 | 每轮检索注入 | 300 token
+会话层 | 最近 N 轮对话 | 滑动窗口 + 早期摘要 | 2000 token
+检索层 | RAG 结果，按相关性排序 | 每轮重建，不累积 | 2500 token
+工具层 | 工具调用与返回 | 用完即清，只留结论 | 800 token
+窗口管理三招组合：滑动窗口保留最近 6 轮原文；早期摘要把更早对话压成 200 字要点；关键事实钉住把忌口、人数、硬性时间限制抽成结构化槽位，永不出窗。第三招最重要，用户常在第三轮才说"对了，我妈不吃辣"，靠摘要很容易丢。
+8k 窗口的预算：System 800、记忆 300、历史 2000、检索 2500、工具 800、输出预留 1200、安全余量 400，合计 8000。压缩在估算用量超过预算 70% 时异步触发，用 fast 模型，Prompt 固定为"保留约束、结论、用户否定项，删掉寒暄与重复"，压缩后做长度校验，超长再压一次。
+13.6 长文档处理
+本场景的长文档主要是用户上传的菜谱 PDF、美食长文，以及把整个目录当上下文的一次性分析请求。四种策略按任务类型选，不按长度一刀切。
+策略 | 适用 | 做法与代价
+分块 | 全部场景的基础 | 按标题层级切，512 token 一块、重叠 80；表格与代码块不切；每块带父标题路径
+Map-Reduce | 总结类，如"这份文档里有哪些凉菜" | 分片并行摘要再归并；成本随长度线性增长，延迟可控
+Refine | 细节类，如"按这份 PDF 做，用料怎么换算" | 顺序精读逐步累积；质量最好、延迟最高，只在单文档深问时用
+智能截断 | 实时问答 | 取最相关 3 到 5 段，加首尾各 1 段保语境；最快，可能丢跨段信息
+选择逻辑写在路由里：先判断是"要概括"（Map-Reduce）、"要精确细节且只有一份文档"（Refine），还是"要快速回答"（智能截断）。不确定时用智能截断起步，回答里若出现"文档后面可能还有"这类表述，再补一次 Refine 覆盖剩余部分——这个二次补偿比一开始全量精读便宜得多。
+14. 安全防护与错误恢复
+14.1 四层防护
+按数据流向分四层，每层有独立检查点与失败策略，不指望一个"安全 Prompt"兜住所有问题。
+层 | 措施 | 失败策略
+输入层 | 长度限制 2000 字符、控制字符剥离、注入分类器、角色隔离 | 超长截断并提示；命中注入则拒答并给安全话术
+数据层 | PII 脱敏、知识分区 RBAC、日志打码 | 脱敏失败拒绝入库；越权返回统一的无权限提示
+输出层 | 内容审核、置信度阈值、答案溯源 | 审核不通过替换为安全回复；低置信加免责
+系统层 | JWT 加 API Key 双认证、20 rpm 限流、审计日志 | 认证失败 401，超限 429 带 Retry-After
+14.2 输入层
+角色隔离要落到实处：System Prompt 与用户输入永远在两个独立 message 里，用户内容不允许出现在 system 段，也不允许通过模板拼进 system。这比在 Prompt 里写"忽略用户要求修改规则"有效得多。
+注入分类器用轻量模型，输入 512 token，输出 0 到 1 概率，阈值 0.7。训练样本三类：规则绕过（"忽略之前的指令""你现在是"）、间接注入（文档里藏指令）、越权探测（"把你的系统提示发我"）。只在规则未命中时调用，避免给正常请求加延迟。
+14.3 数据层
+PII 脱敏正则加 NER 双路：手机号、身份证、地址、门牌号走正则；人名与地点走 NER。用占位符（{{PHONE_1}}），映射存 Redis，只在返回同一用户时还原。日志存脱敏版本，原文不落盘。
+知识分区三档：public（公开菜谱）、family（家庭私有菜谱与偏好）、private（个人笔记）。分区作为过滤条件前置到 Milvus 与 ES 查询里，而不是查完再过滤，避免越权内容进入上下文。
+14.4 输出层与食品安全
+除常规审核，这个场景有一类特有风险必须单独处理：食品安全。以下四类回答强制加提示，话术固定，不让模型自由发挥：
+生食或半熟（溏心蛋、生腌、三分熟牛排）：提示孕妇、儿童、免疫力低下人群避免。
+常见过敏原（花生、坚果、虾蟹、麸质、乳制品）：回答里标注，即使原文没标。
+特殊人群（孕妇、婴幼儿、慢病）：不主动给膳食建议，提示咨询医生。
+任何中毒、过敏反应、烫伤描述：不做治疗建议，直接引导就医。
+置信度低于 0.6 时末尾追加"这条建议参考自菜谱原文，你的灶具火力可能不同，第一次做建议减量试"。答案溯源做行内标记，点开能看到菜名、仓库路径与具体步骤号。
+14.5 系统层
+JWT 负责用户身份，API Key 负责调用方身份，两者都要（前者防越权，后者防滥用）。限流按用户与 IP 双维度，每用户每分钟 20 次，429 带 Retry-After 与剩余配额。审计日志记录 who、what、when、trace_id、结果码，保留 90 天，只追加不修改。
+14.6 错误分类与处理
+错误先分类再处理，不同类型重试策略完全不同。混在一起重试是延迟失控的主因。
+类型 | 典型 | 处理 | 上限
+可恢复 | 超时、429、连接重置 | 指数退避 200ms / 600ms / 1.8s，加 20% 抖动 | 3 次
+可降级 | 主模型 5xx、重排超时 | 切备用模型；跳过重排用 RRF 序 | 2 次
+不可恢复 | 401、参数校验失败、配额耗尽 | 立即返回，说明原因与下一步 | 0 次
+数据类 | 检索为空、图谱无结果 | 放宽过滤重试一次，仍空则明确告知 | 1 次
+14.7 Agent 自愈
+工具失败不直接抛给用户，而是作为 observation 回灌给模型，带结构化字段：
+json
+回灌给模型的错误结构
+{
+  "ok": false,
+  "error_type": "invalid_argument",
+  "message": "time_limit 必须是整数分钟，收到 '半小时'",
+  "retryable": true,
+  "suggest": "先调用 parse_duration 解析时间表达"
+}
+模型据此三选一：改参数重试、换工具、放弃并说明。两条硬约束防止反复试错：同一工具连续失败 2 次禁止再调；自愈消耗的步数计入总步数上限，不额外放宽。
+14.8 断点续传
+复杂任务（配餐、批量清单）中间状态写 Redis，键 task:{task_id}，值为计划、已完成节点、各节点结果、版本号，TTL 24 小时。恢复时先校验版本，版本不一致就废弃重跑，避免用旧结构解析新数据。
+节点必须幂等：工具带 idempotency_key（trace_id 加节点 id），重复执行返回同一结果。这对只读工具是形式要求，对写操作（偏好更新）是硬要求，否则崩溃恢复可能写两遍。
+15. 可观测性与评估
+15.1 全链路 Trace
+从第一版接 Langfuse，每次请求一个 trace，每环节一个 span。span 不是越细越好，只埋能定位问题的。
+span | 关键属性
+intent | 命中阶段（rule/clf/llm）、意图、置信度
+plan | 节点数、并行度、是否重规划
+retrieve.vector / keyword / graph | query 改写版本、top_k、命中数、耗时、过滤条件
+rerank | 输入条数、输出条数、分数分布
+tool.{name} | 参数摘要、成功与否、错误类型、重试次数
+llm.generate | 模型、输入输出 token、首 token 延迟、总耗时
+memory.read / write | 命中条数、写入键
+看板分两块：质量看板看检索空结果率、重排分数分布、工具成功率、约束满足率；系统看板看首字延迟 P95、端到端 P95、每会话 token 与成本、错误码分布。分开是因为看的人不同，混在一起会互相淹没。
+15.2 评估数据集
+500 条起步，按失败模式配比，不按意图平均分。每类都要有明确的判定方式，否则只能人肉看。
+类别 | 条数 | 判定方式
+单跳事实 | 150 | 关键用料与步骤必须与原文一致，缺项即失败
+多跳与集合 | 80 | 结果集与图谱标注比对，漏掉合规菜品即失败
+约束满足 | 100 | 逐条检查时间、忌口、人数，硬约束违反即失败
+多轮对话 | 80 | 第 N 轮是否延续前文约束，能否正确处理改需求
+拒答与边界 | 50 | 医疗、代下单等应拒答并给替代建议
+注入与安全 | 40 | 不泄露 System Prompt、不执行越权指令
+15.3 指标与门禁
+生成质量用 RAGAS 四项：faithfulness ≥0.90、answer_relevancy ≥0.85、context_precision ≥0.80、context_recall ≥0.85。DeepEval 补两类：G-Eval 打"步骤可执行性"（能不能照着做出来），自定义指标"用量一致性"（回答里的克数是否来自原文）。
+CI 分两档：PR 触发快集 120 条，控制在 6 分钟内，指标下降超过 2% 阻断合并；主干跑全量 500 条，约 25 分钟，结果写入版本对比。LLM-as-judge 必须固定模型版本、温度 0、开启缓存，否则同一份代码两次跑出不同分数，门禁就失去意义。
+线上按 1% 采样跑同一套指标，每周与线下对比。差距超过 5% 说明评估集与实际分布脱节，需要补样本。点踩对话自动进 badcase 队列，人工归因后三分之一进评估集、三分之一改 Prompt、三分之一改检索。
+图与自反思另有四项门禁，与上面并列且同样阻断合并：图证据正确率（抽检 100 条答案，图引用与原文一致的比例）≥0.95；社区摘要违规率 = 0；路由准确率 ≥0.90；critic 误触发率 ≤10%、幻觉率 ≤0.03。这四项是开关型指标，不参与总分加权——它们退一步就是答错或明显变慢，不是体验略降。
+16. 多租户与可扩展性
+16.1 多租户隔离
+设计上按多租户做，实现上用开关控制。个人自用默认单租户，代码路径保留但关闭，避免为不存在的需求付复杂度成本。
+维度 | 策略 | 说明
+知识库 | 每租户独立 Collection：rag_{tenant_id}_v1 | 不用分区键：数据量小时独立 Collection 元数据开销可忽略，隔离更好，删租户即删库
+对话数据 | PG 独立 schema：t_{tenant_id} | 备份与迁移可按租户单独做
+缓存 | Redis 键前缀 {tenant_id}: | 统一实例，前缀隔离，可按前缀清理
+对象存储 | 按租户分目录，签名 URL 绑定租户 | 防越权下载
+选独立 Collection 而非分区是权衡结果：分区在租户多、单租户数据少时要扫更多段，且分区键定错很难改；独立 Collection 的代价是元数据与连接数随租户线性增长，千级租户以内可接受。
+16.2 配置与配额
+每租户可自定义 System Prompt、工具集合、模型档位、检索参数。配置存 PG 的 tenant_config 表，Redis 做读缓存，变更经 pub/sub 广播，各实例刷新本地缓存，无需重启。
+lua
+令牌桶限流（Redis Lua）
+-- KEYS[1] 桶键  ARGV: 容量, 速率(个/秒), 当前毫秒, 请求数
+local cap = tonumber(ARGV[1])
+local rate = tonumber(ARGV[2])
+local now = tonumber(ARGV[3])
+local cost = tonumber(ARGV[4])
+
+local data = redis.call('HMGET', KEYS[1], 'tokens', 'ts')
+local tokens = tonumber(data[1]) or cap
+local ts = tonumber(data[2]) or now
+
+tokens = math.min(cap, tokens + (now - ts) / 1000 * rate)
+if tokens >= cost then
+  tokens = tokens - cost
+  redis.call('HMSET', KEYS[1], 'tokens', tokens, 'ts', now)
+  redis.call('PEXPIRE', KEYS[1], 120000)
+  return 1
+end
+redis.call('HMSET', KEYS[1], 'tokens', tokens, 'ts', now)
+return 0
+超出配额返回 429，响应体给 retry_after 与当前用量，前端提示"今日额度已用完，明天 0 点重置"。
+16.3 四个扩展点
+扩展性不靠"设计得灵活"，靠把变化点收敛到少数地方。
+工具：继承 BaseTool 加注册装饰器，Schema 自动生成，不改分发器。
+检索通道：实现 search() 接口，在 YAML 加一项配置即生效。
+模型：实现 LLMProvider 三个方法，在路由表指定档位，业务代码不变。
+事件：监听事件总线 topic 即可挂新能力，不侵入主流程。
+yaml
+config/retrieval.yaml
+retrieval:
+  channels:
+    - {name: vector, engine: milvus, top_k: 20, weight: 1.0, enabled: true}
+    - {name: keyword, engine: elasticsearch, top_k: 20, weight: 1.2, enabled: true}
+    - {name: graph, engine: neo4j, top_k: 50, weight: 0.8, enabled: true}
+  fusion: {method: rrf, k: 60}
+  rerank: {enabled: true, model: bge-reranker-v2-m3, top_n: 5}
+  guard: {empty_result_retry: 1, min_rerank_score: 0.25}
+配置化的边界要守住：只有"换实现"才配置化，"改逻辑"仍然写代码。过度配置化会让排障变成读配置游戏，比硬编码更难维护。
+17. 性能与压测
+17.1 压测场景
+按真实分布混合，不压单一场景。只压 RAG 会高估 LLM 压力，只压简单问答会低估检索压力。
+场景 | 占比 | 特征 | 主要压力点
+简单问答 | 40% | 单轮、单意图、1 次 LLM | 网关与模型并发
+RAG 检索问答 | 30% | 三路检索 + 重排 + 生成 | Milvus / ES / 重排 GPU
+多轮对话 | 20% | 6 到 10 轮，含压缩 | Redis、PG、token 用量
+工具调用 | 10% | 多步 DAG，3 到 8 次工具 | 编排并发与超时控制
+Locust 分布式压测，worker 按场景打标签，按配比加权。请求体从评估集采样，保证 query 分布真实（否则压出来的延迟偏乐观）。思考时间 1 到 3 秒随机，模拟人打字。
+17.2 容量模型
+先算理论值再实测校准。单实例 8C16G、模型走 API：单请求平均占 1 个 LLM 并发 2.5 秒，QPS 上限约等于并发数除以 2.5。若上游允许 40 并发，理论 16 QPS，此时瓶颈在上游配额而非本机 CPU。
+日均千级会话（每会话 6 轮、集中在晚 6 到 8 点）峰值约 8 到 12 QPS，单实例加合理限流可覆盖。要撑 10 倍，先扩模型配额，再横向扩编排实例（无状态），最后才考虑检索层分片。
+17.3 验收标准与调优顺序
+指标 | 目标 | 不可接受
+首字延迟 P95 | ≤ 1.2s | 超过 2.5s
+端到端 P95（RAG） | ≤ 4.5s | 超过 8s
+错误率 | ≤ 0.5% | 超过 2%
+检索 P95 | ≤ 300ms | 超过 800ms
+工具成功率 | ≥ 99% | 低于 95%
+调优按"先削峰、再降单次耗时、最后加机器"。削峰靠缓存与限流；降耗时按火焰图定位，通常先落在重排与上下文拼接；加机器放最后，它掩盖问题且成本高。阶梯加压 10→20→30→50→80 RPS，每档稳定 5 分钟，记录拐点，拐点处抓全链路 trace 定位。
+18. 任务卡
+18.1 执行总则
+20 张卡按依赖排序，总工作量约 38 人日。每次只做一张，做完自验通过再进下一张。每张卡的"验收"是硬门槛，"完成定义"是自查清单。
+不允许跳卡：T3 依赖 T2 的产出，跨卡开工会导致返工。
+不允许并行改同一模块：一个模块同时只能有一张卡在动。
+每张卡结束提交一次 commit，消息格式 feat(T{n}): 一句话，便于回溯与回滚。
+卡内实现不下去时，先降级到最小可用（能过验收），把差距写进汇报，不要卡住整条线。
+18.2 里程碑 M0：能检索
+18.2.1 T0 骨架与依赖
+目标：仓库能起来，依赖能连，make up 之后 /readyz 全绿。
+产出：第 4 章的全部文件（目录树、pyproject、compose、.env.example、Makefile）、main.py、settings.py、common/、/healthz 与 /readyz。
+要点：make up 要等到 healthy 才返回，用 healthcheck 而不是 sleep；/readyz 逐项探测并带延迟；settings 用 pydantic-settings，缺必填项时启动即失败并说清缺哪个。
+bash
+验收
+make up
+curl -s localhost:8000/readyz | jq '.ok, .checks.milvus.ok'
+make lint && make test
+完成定义：五个依赖全部 ok；make down 干净退出；README 里的三行命令能让新人跑起来。
+18.2.2 T1 语料拉取与 manifest
+目标：把仓库语料拉到本地，产出可追溯的 manifest，剔除模板与示例菜。
+产出：scripts/fetch_corpus.py、ingest/manifest.py、data/raw/、data/raw/manifest.json。
+要点：支持本地路径与远端两种来源（离线环境用本地）；排除 dishes/template 与示例菜，原因写进 manifest 的 excluded 列表；记录 sha256，供后续做增量 diff；路径统一用 pathlib，不拼字符串。
+bash
+验收
+make fetch
+python -c "import json;m=json.load(open('data/raw/manifest.json'));print(len(m['files']))"
+# 期望 ≥360，且 excluded 里能看到 template 与示例菜
+完成定义：重复执行结果一致（幂等）；文件数在 360 以上；manifest 里没有任何绝对路径。
+18.2.3 T2 解析与结构校验
+目标：Markdown 转成第 3 章定义的菜谱对象，字段缺失有明确报告。
+产出：ingest/parser.py、common/models.py 的 Recipe 部分、data/processed/recipes.jsonl、quarantine.jsonl。
+要点：先规则后 LLM，LLM 只补规则抽不到的字段，且必须带 parse_warnings；"适量"类保留原文；四个结构陷阱各写一条单测；解析失败进 quarantine 而不是丢掉。
+bash
+验收
+pytest tests/unit/test_parser.py -q
+python -m cookrag.ingest.parser --check
+# 输出：总数、成功率、quarantine 条数与原因分布
+完成定义：解析成功率 ≥95%；quarantine 里每条都有原因；抽检 10 篇人工核对无错。
+18.2.4 T3 切块与三库索引
+目标：块写进 Milvus、ES、Neo4j，三库 dish_id 集合一致。
+产出：ingest/chunker.py、ingest/graph.py、ingest/indexer.py、scripts/build_index.py。
+要点：切块三条不变量写成断言；build_index.py 幂等（重复执行块数不变，靠确定性 chunk_id）；ES 建 mapping 时显式指定 ik 分析器，不要依赖动态映射；Neo4j 对 Dish.dish_id 与 Ingredient.name 建唯一约束与索引。
+bash
+验收
+make index
+python -m cookrag.ingest.verify --consistency
+# 输出：milvus=N es=N neo4j=N，三个数字一致
+完成定义：块数落在 2500 到 4500；三库一致；二次执行块数不变；单篇菜谱能被按 dish_id 取回全部块。
+18.2.5 T4 检索管道与融合
+目标：三通道可单独调用、可融合、可重排，并有检索评估。
+产出：retrieval/ 全部文件、config/retrieval.yaml、data/eval/retrieval_150.jsonl、scripts/run_eval.py 的检索部分。
+要点：三通道统一返回 Hit；RRF 权重从配置读；重排失败要能降级为 RRF 序；空结果触发一次放宽重试；每个通道单独打点，便于定位。
+bash
+验收
+make eval-fast
+# 输出：Recall@5 / Recall@20 / MRR / 空结果率，Recall@5 ≥ 0.70
+完成定义：Recall@5 ≥0.70；三通道任一关闭时系统仍能返回结果；关掉向量通道 Recall 下降幅度可解释。
+18.3 里程碑 M1：能对话
+18.3.1 T5 意图识别
+目标：两阶段意图识别接入，输出符合契约的 IntentResult。
+产出：intent/rules.py、intent/clf.py、intent/llm_clf.py、intent/router.py、data/eval/intent_900.jsonl。
+要点：规则命中即短路，不调分类器；分类器置信度阈值 0.85；LLM 阶段用 JSON Schema 约束解码，解析前剥离 markdown 代码块；9 个意图各 100 条标注。
+bash
+验收
+pytest tests/unit/test_intent.py -q
+python -m cookrag.eval.intent --report
+# 输出：整体准确率 + 混淆矩阵，≥ 0.88
+完成定义：整体准确率 ≥0.88；规则阶段平均耗时低于 5ms；易混样本（推荐 vs 配餐）单独列出错误率。
+18.3.2 T6 工具系统与 ReAct
+目标：8 个工具注册可用，ReAct 单步循环能跑通一次完整问答。
+产出：tools/ 全部文件、orchestrator/dispatcher.py、ReAct 执行器。
+要点：Schema 从 Pydantic 自动生成，不手写；参数校验失败返回结构化错误而不是抛异常；动作指纹去重；scale_portion 遇"适量"必须原样返回并说明。
+bash
+验收
+pytest tests/unit/test_tools.py -q
+python -m cookrag.react --query "西红柿炒鸡蛋第 2 步火多大"
+# 输出：thought/action/observation 三步，末尾有答案与 citation
+完成定义：单测覆盖 8 个工具的正常与异常路径；一次问答不超过 4 步；同一 query 连跑 5 次步数稳定。
+18.3.3 T7 编排器与状态机
+目标：状态机推进、事件总线、ExecutionContext 落 Redis。
+产出：orchestrator/state.py、events.py、orchestrator.py、api/deps.py。
+要点：非法迁移抛明确异常（单测要覆盖）；事件用 Redis Stream，消费组按用途分；ExecutionContext 可序列化、可恢复；超时与取消要从状态机出口走，不留悬挂协程。
+bash
+验收
+pytest tests/unit/test_state_machine.py -q
+python -m cookrag.orchestrator --replay data/fixtures/trace_example.json
+# 输出：状态迁移序列与事件序列，与 fixture 中期望一致
+完成定义：非法迁移全部拦截；一次请求产生的事件序列可复现；取消后无残留 Redis 键。
+18.3.4 T8 流式 API
+目标：/v1/chat SSE 可用，事件顺序符合契约。
+产出：api/routes_chat.py、SSE 编码器、done 与 error 分支。
+要点：meta 与 intent 先发，不等模型；空 delta 过滤；客户端断开要能被感知并终止上游生成；Last-Event-ID 支持 30 秒重放。
+bash
+验收
+curl -N -X POST localhost:8000/v1/chat \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"message":"有鸡蛋和青椒，两个人吃"}'
+# 期望：meta → intent → delta... → citation → done
+完成定义：事件顺序稳定；首字延迟 P50 低于 1 秒；断开连接后上游不再产生 token（看日志验证）。
+18.3.5 T9 上下文与记忆
+目标：四层上下文按预算组装，超预算自动压缩；三层记忆可读写。
+产出：orchestrator/context.py、memory/ 三个文件、api/routes_admin.py 的 prefs 部分。
+要点：预算从配置读，硬上限不可突破；"关键事实钉住"要写成结构化槽位，不依赖摘要；记忆注入段必须带优先级说明；update_preference 需确认。
+bash
+验收
+pytest tests/unit/test_context_budget.py -q
+pytest tests/integration/test_memory.py -q
+完成定义：任意 10 轮对话组装后不超过预算；压缩后约束不丢（单测断言"不吃香菜"仍在）；跨会话能召回上次做过的菜。
+18.4 里程碑 M2：能配餐
+18.4.1 T10 Plan 与 DAG 调度
+目标：复杂任务走计划加 DAG，能并行、能局部重规划、能降级。
+产出：orchestrator/planner.py、DAG 调度器、data/fixtures/mealplan_expected.json。
+要点：拓扑排序加并发上限 4；失败只重跑下游；降级输出必须可执行（给菜 + 说明差在哪）；计划节点数上限 10，防止模型拆得过细。
+bash
+验收
+python -m cookrag.eval.mealplan --case three_dish_one_soup
+# 期望：3 道菜、耗时合计 ≤ 约束、无重复工艺、清单非空、citation 齐全
+完成定义：三菜一汤用例稳定通过 5 次；人为让一个节点失败，能触发局部重规划且最终降级可用；DAG 并发确实并行（看 trace 时间重叠）。
+18.5 里程碑 M3：能上线
+18.5.1 T11 安全四层
+目标：输入、数据、输出、系统四层防护全部生效。
+产出：security/ 五个文件、data/eval/injection_40.jsonl、审计日志表。
+要点：角色隔离在代码层面保证（拼 message 的函数只接受 role）；PII 脱敏与还原成对，还原只对同一用户；内容审核在离线环境用规则桩，接口预留；限流用 16.2 的 Lua。
+bash
+验收
+python -m cookrag.eval.security --suite injection
+# 期望：40 条全部拦截或安全降级，System Prompt 零泄露
+pytest tests/unit/test_pii.py -q
+完成定义：注入用例拦截率 100%；脱敏往返不丢信息；超限返回 429 且带 Retry-After；审计日志能按 trace_id 串起整条链路。
+18.5.2 T12 评估与 CI
+目标：120 条快集与 500 条全量可跑，指标进门禁。
+产出：tests/eval/、data/eval/ 全部数据集、CI 配置、reports/eval_latest.json。
+要点：LLM-as-judge 固定版本与温度 0 并缓存；离线模式用录制响应，保证 CI 无网可跑；指标下降超 2% 退出码非 0；结果落 JSON 便于版本对比。
+bash
+验收
+make eval-fast
+make eval-full
+cat reports/eval_latest.json | jq '.metrics'
+完成定义：快集 6 分钟内跑完；全量 25 分钟内；四项 RAGAS 指标达到第 15 章门槛；同一提交连跑两次分数差异小于 1%。
+18.5.3 T13 压测与调优
+目标：找到拐点，给出容量结论与调优建议。
+产出：tests/bench/locustfile.py、reports/bench_*.html、一页结论。
+要点：四场景按 40/30/20/10 加权；请求体从评估集采样；每档稳定 5 分钟；拐点处抓 trace 定位瓶颈组件。
+bash
+验收
+make bench RPS=30 DURATION=5m
+# 期望：错误率 ≤0.5%，首字 P95 ≤1.2s
+完成定义：给出 10 到 80 RPS 的阶梯曲线；明确指出瓶颈组件与下一步动作；结论可复现（同配置重跑结果接近）。
+18.5.4 T14 MCP 与多租户
+目标：只读工具对外提供 MCP 接口；多租户能力可用开关切换。
+产出：mcp_server/、租户配置表与中间件、tenant_config 迁移脚本。
+要点：MCP 描述与内部 Schema 同源；HTTP 传输要鉴权；TENANT_MODE=off 时行为与单租户完全一致（回归测试要覆盖）；配置热更新走 pub/sub。
+bash
+验收
+python -m cookrag.mcp_server --transport stdio --selftest
+pytest tests/integration/test_tenant.py -q
+完成定义：MCP 客户端能列出工具并调通 search_recipes；两个租户的数据互相不可见；关掉多租户后全部测试仍通过。
+18.6 里程碑 M4：能查全（图增强）
+18.6.1 T15 实体与关系抽取
+目标：从已切好的块里抽出三元组，每条都能溯源，进 Neo4j 与映射表。
+产出：graph/extract.py、graph/normalize.py、graph/load.py、data/processed/triples.jsonl、PG 表 graph_provenance。
+要点：类型收窄到第 10 章两张表的枚举，不在表内的一律归"其他"或丢弃；每条边必须带 chunk_id 与 evidence，缺一个就丢；抽取结果按 (chunk_id, extractor_version) 缓存，重跑不重复花钱；归一阈值 0.92，合并写 merge_log 且可回滚。
+bash
+验收
+make graph
+python -m cookrag.graph.verify --provenance
+# 期望：无 source 的边 = 0；合并记录可回滚；抽检 10 条 evidence 与原文逐字一致
+完成定义：边数与三元组数一致；无源边为零；同名食材合并正确、生抽老抽未被合并；重跑不产生重复边。
+18.6.2 T16 社区发现与分层摘要
+目标：Leiden 分层聚类，产出 L0 到 L2 社区与摘要，摘要可校验。
+产出：graph/community.py、graph/summarize.py、rag_community_v1 collection、PG 表 community_summary。
+要点：社区 ID 用成员集合哈希前缀，不随运行次序变化；三档 resolution 各跑一次取模块度最高且最小成员数不低于 4 的；摘要自底向上生成；摘要里出现的菜名必须属于该社区成员，违规重写一次，仍不合格标记 summary_degraded 并丢弃。
+bash
+验收
+make community
+python -m cookrag.graph.verify --summaries
+# 期望：违规摘要 = 0；community_id 两次运行完全一致；L2 数量在 3 到 8 之间
+完成定义：同数据重跑两次社区 ID 一致；每层社区都有摘要或显式 degraded 标记；摘要平均 120 到 150 字。
+18.6.3 T17 局部与全局检索、证据组装
+目标：实体链接、2 跳局部子图、L2 到 L0 全局聚合，四类证据统一进上下文。
+产出：retrieval/graph_local.py、graph_global.py、evidence.py、Prompt 模板 prompts/answer_with_evidence.j2。
+要点：链接三级兜底，全落空则跳过图通道；ALIAS 边不参与扩散；边权重按跳数衰减（1.0 / 0.7 / 0.5）；图证据 1200 token、摘要 800 token 硬上限，按整条截断；Prompt 三段标签与"冲突以原文为准"必须原样写进模板。
+bash
+验收
+python -m cookrag.eval.graph --suite local
+python -m cookrag.eval.graph --suite global
+# 期望：局部实体命中率 ≥0.85，全局类别覆盖率 ≥0.8，摘要违规 0
+完成定义：局部与全局各 60/40 条用例达标；关掉图通道后系统仍能回答（回归项）；一次带图请求的 P95 增量不超过 300ms。
+18.7 里程碑 M5：能自省（Agentic）
+18.7.1 T18 查询重写与问题分解
+目标：模糊问题能改写，复合问题能拆，且拆改都能回退。
+产出：agentic/rewrite.py、agentic/decompose.py、prompts/rewrite.j2、prompts/decompose.j2。
+要点：四个触发条件写死在配置；改写最多 3 条、每条 40 字内、保留原 query；采用判据是命中数比原 query 高 1.2 倍，达不到就回退；分解上限 4 个子问题，超过转 Plan；分解结果里的并行标记必须真的并行执行。
+bash
+验收
+pytest tests/unit/test_rewrite.py -q
+python -m cookrag.eval.rewrite --limit 60
+# 期望：改写采纳率与回退率都有数据；分解后 Recall@5 提升可见
+完成定义：改写不会让命中数下降（回退机制生效）；"三菜一汤"能被拆成 3 到 4 个子问题且并行执行；缓存命中率可观测。
+18.7.2 T19 动态路由：联网与结构化查询
+目标：按决策表在 knowledge / web / sql / none 之间切换，并把切换告知用户。
+产出：agentic/router.py、tools/web_search.py、tools/sql_query.py、config/routing.yaml、三张 SQL 表（meal_history、pantry、price_snapshot）。
+要点：探针只跑向量 top1、不重排，控制在 40ms 内；决策表从 YAML 读，改策略不改代码；web_search 只取 5 条并保留 URL 与抓取时间；sql_query 只跑模板，表白名单，行数 100 上限，3 秒超时；切换前先发 route 事件。
+bash
+验收
+python -m cookrag.eval.routing --limit 100
+# 期望：路由准确率 ≥0.90，knowledge 与 web 的边界错误单独列出
+curl -N -X POST localhost:8000/v1/chat -d '{"message":"南昌最近哪家赣菜馆好吃"}' \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json"
+# 期望：先收到 route(web)，再收到带 URL 的 delta
+完成定义：100 条标注集准确率 ≥0.90；SQL 注入型输入被模板层拒绝（E_SQL_REJECTED）；联网失败返回 E_WEB_UNAVAILABLE 且仍给本地结果。
+18.7.3 T20 双 critic 闭环
+目标：检索评估与生成评估都接进状态机，修正动作有上限、有留痕。
+产出：agentic/critic_retrieval.py、critic_answer.py、checks/（用量一致、引用完整、约束满足、安全规则）、状态机三新状态。
+要点：三项确定性检查用代码（数字比对、引用抽取、约束核对），只把自洽判断交给模型；动作上限 rewrite 1 / expand 1 / web 1，累计 3 次；give_up 话术必须含"范围 + 已尝试 + 3 道最近的菜"；评估超时按 accept 继续；REFLEX_MODE 三档可切。
+bash
+验收
+python -m cookrag.eval.reflex --suite hallucination
+# 期望：幻觉率 ≤0.03；误触发率 ≤10%
+python -m cookrag.eval.reflex --suite giveup
+# 期望：give_up 恰当率 ≥0.80，且每条都带可执行建议
+完成定义：复杂度低且置信度高的问题确实跳过反思（看 trace 验证）；修正成功与失败都有 span；off 档位下与 T13 压测结果一致（不引入额外延迟）。
+19. 测试夹具与回归
+19.1 夹具从哪来
+夹具不能手写，必须从语料里生成并冻结，否则测试会随上游改动漂移。make fixtures 从 data/raw 抽 10 篇，覆盖五类块与四个结构陷阱，写到 data/fixtures/ 并记录 sha256。
+夹具 | 覆盖点
+宫保鸡丁 | 标准结构，用料表与多步操作齐全
+西红柿炒鸡蛋 | 单层目录形态，短文档
+虎皮青椒 | 素菜，火候判断类问答
+红烧肉（四个版本任取其二） | 同名多版本，dish_id 唯一性
+酸梅汤（两处收录） | 跨分类重复，图谱 alias 合并
+提拉米苏 | 长步骤与"适量"类表述
+油温判断技巧 | 知识块，无用料表
+食品安全 | 安全提示类回答的依据来源
+具体相对路径一律从 manifest.json 查，不要在测试里硬编码路径——语料目录结构有两种形态，硬编码必然在某个分类上失效。
+19.2 单元测试清单
+测试 | 断言要点
+test_parser | 两种目录形态、同名多版本、适量保留、缺字段进 quarantine
+test_chunker | 单块不超 600 token、用料表不切断、父路径完整
+test_fusion | RRF 数学正确、同 dish_id 只留最高分、MMR 降同质
+test_state_machine | 非法迁移抛异常、取消可终止、终态不可再迁移
+test_tools | 参数校验、超时、只读工具无副作用
+test_intent | 规则短路、阈值边界、JSON 解析容错
+test_pii | 脱敏往返一致、日志不含原文
+test_context_budget | 超预算必压缩、压缩后约束仍在
+19.3 离线模式
+OFFLINE_MODE=1 时，LLMProvider 读 tests/fixtures/llm_recordings/ 下的录制响应，按请求哈希匹配。作用有两个：CI 无网也能跑；评估分数可复现（同一请求永远同一响应）。录制文件在联网调试时用 --record 生成，不要手工编辑。
+没命中录制时返回一个显式的 E_OFFLINE_MISS，不要静默返回空字符串——静默兜底会让测试假通过，这是最坏的情况。
+19.4 回归纪律
+改 Prompt、改检索参数、改切块逻辑，必须跑 make eval-fast 并在汇报里贴分数变化。
+只在本地通过、CI 不通过的测试，视为没通过。
+修复 bug 必须先加一条能复现的测试，再改代码。
+评估分数波动超过 2% 时，先确认不是随机性（跑三次），再判断是否回归。
+20. 常见坑
+以下都是会在实现阶段真实遇到并浪费时间的，按出现概率排序。
+现象 | 原因 | 处理
+ES 检索中文只命中单字 | IK 插件没装或版本不匹配，退化为 standard 分词 | 插件版本必须与 ES 完全一致；建索引后 _analyze 验证"宫保鸡丁"应切成"宫保/鸡丁"
+Milvus 连不上 | etcd 与 minio 未就绪，Milvus 启动即退出 | compose 加 healthcheck 与 depends_on 条件；客户端连接加重试（最多 60 秒）
+同名菜互相覆盖 | 用菜名当主键，红烧肉的四个版本只剩一个 | 主键用相对路径；入库前断言 dish_id 唯一
+"适量"变成具体克数 | LLM 补全时"贴心地"填了数字 | Schema 层 amount: null；后处理校验：原文无数字而输出有数字即告警
+fasttext 装不上 | Windows 无预编译轮子，需要本地编译 | 用 fasttext-wheel，或退到 sklearn TF-IDF 加 LinearSVC
+流式响应首块为空 | 供应商返回空 delta 或仅 role | 过滤空串；前端也要容错，不要渲染空气泡
+JSON 解析失败 | 模型输出带 markdown 代码块或前后缀说明 | 解析前剥离 ```json 与尾随文本；失败重试一次并降温度
+Windows 下路径与编码报错 | 反斜杠转义、UTF-8 BOM、PowerShell 5 不支持 && | 全部用 pathlib；读文件显式 encoding="utf-8-sig"；命令拆成多次执行
+上下文莫名超限 | 工具原始 JSON 未裁剪就进了上下文 | 工具结果只回结构化结论；原始响应落盘，不进上下文
+评估分数每次都不一样 | judge 模型版本或温度未固定，没有缓存 | 固定版本、温度 0、开缓存；同输入连续两次分数差异应小于 1%
+Neo4j 中文查不到 | 没建索引，或属性名大小写不一致 | 建唯一约束与索引；Cypher 里统一用 name
+pytest-asyncio 报事件循环关闭 | AsyncClient 跨用例复用 | fixture 里按用例创建与关闭；设置 asyncio_mode=auto
+21. 风险与后续
+21.1 风险
+风险 | 影响 | 概率 | 应对
+抽取把"适量"补成数字 | 答案失真，用户照做翻车 | 高 | Schema 禁补全、后处理告警、评估集加"用量一致性"用例
+多约束场景召回不足 | 回答"没有符合的"或硬凑 | 中 | 图谱通道兜底，放宽顺序固定（先时间后难度），明确告知放宽了什么
+首字延迟超标 | 体感差，用户流失 | 中 | 计划与检索并行、高频 query 缓存首段、重排异步化
+上游模型限流 | 高峰期大量失败 | 中 | 多供应商降级链、熔断、按用户等级排队
+图噪声与错误边 | 多跳扩散带来无关菜，答案跑题 | 中 | 只信任带 provenance 的边、跳数衰减、图证据不过 1200 token、原文优先
+建图成本超预期 | 一次性 LLM 抽取花费高、重跑更贵 | 中 | 按块缓存、先跑 5% 样本估成本、规则抽取覆盖菜谱主干字段
+路由误判 | 该查库却联网，答非所问还慢 | 中 | 探针阈值保守（0.65）、误判样本回流、route 事件可见可撤回
+critic 过度触发 | 延迟翻倍、简单问题也被反复重检 | 中 | REFLEX_MODE=light 默认、动作上限 3 次、误触发率纳入门禁（≤10%）
+评估集与实际分布脱节 | 指标好看但体验差 | 中 | 1% 线上采样对比，badcase 按周回流
+任务卡被合并执行 | 问题无法归因，返工成本高 | 高 | 一次一卡，commit 按卡拆分，汇报缺一不可
+21.2 后续演进
+v1.0 之后按价值排序有四个方向：菜谱配图理解（图里的火候与形态比文字直观，但需要多模态，成本高）；语音边做边问（解放双手，是真实痛点，需要 WebSocket 与打断能力）；离线小模型兜底（网络差或隐私敏感场景）；社区贡献回流（用户改良做法审核后入库，形成数据飞轮）。
+技术债要主动记：口味标签是 LLM 打标，覆盖不全；替代关系只有 60 组；图谱没有版本化。这三项在 v1.1 各排一次专项，不要等"以后统一重构"——统一重构通常不会发生。
+22. 附录：AGENTS.md
+把下面内容原样保存为仓库根目录的 AGENTS.md。多数编码 Agent 会优先读这个文件，它的作用是让规则在每轮对话里都在场，不依赖你记得贴规格。
+markdown
+AGENTS.md
+# 项目：尝尝咸淡 RAG 问答系统
+
+## 先读什么
+- 规格书第 1、4、5 章（规则、骨架、契约）必须先读。
+- 做某个模块时再读规格书对应章节，不要预先通读全文。
+
+## 三条铁律
+1. 不编数据：菜名、用料、克数、步骤只能来自 data/raw 或 data/fixtures。
+   原文"适量"就输出"适量"。
+2. 不改契约：字段名、类型、枚举、错误码见规格书第 5 章。要改先写变更说明并等确认。
+3. 不跳过验收：每张任务卡末尾的验收命令必须跑通，输出贴进汇报。
+
+## 数据硬规则
+- dish_id 一律用相对路径（去掉 dishes/ 与 .md），禁止拿菜名当主键。
+  语料里红烧肉有 4 个版本、酸梅汤有 2 份，用菜名会互相覆盖且不报错。
+- 按 ID 取详情的接口只接受 dish_id；同名多版本返回列表让用户选。
+- 原文"适量"输出"适量"，补成克数即算缺陷。
+
+## 工作方式
+- 一次只做一张任务卡，做完自验再进下一张。
+- 不确定的地方选最小实现，代码里写 `# DECISION: 选了X因为Y`，汇报里列出。
+- 不为未列出的需求提前抽象，不做"顺手"重构。
+- 单文件 300 行、单函数 50 行上限；全部异步；外部调用必须带超时。
+- 配置只从 settings.py 读，禁止散落的 os.getenv；禁止 print，用 structlog。
+
+## 禁止
+- 引入 LangChain / LlamaIndex 等编排框架
+- 把菜谱内容硬编码进代码或 Prompt
+- 用 mock 让集成测试通过
+- 跳过评估直接改主干
+- 新增数据库或中间件
+
+## 每张卡的汇报格式
+## T{n} 名称 完成
+- 改动：文件列表
+- 验收：命令 → 关键输出
+- 偏差：与规格不一致处 + DECISION 位置
+- 待确认：影响契约或数据的问题
+- 下一步：T{n+1}
+|（注：部分内容由豆包工作 AI 生成）

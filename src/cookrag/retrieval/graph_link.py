@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 import re
 import time
-from pathlib import Path
 
 from ..common.logging import get_logger
 from ..graph import schema
@@ -135,13 +134,9 @@ def link_sync(query: str, settings: Settings | None = None, store=None,
     llm_candidates: list[str] = []
     if surfaces and vecs is not None:
         try:
-            import numpy as np
-            from ..llm.embed import get_embedder
-            qv = np.asarray(get_embedder(s).embed([query])[0], dtype="float32")
-            sims = vecs @ qv / (np.linalg.norm(vecs, axis=1) * (np.linalg.norm(qv) + 1e-9) + 1e-9)
-            order = sims.argsort()[::-1][:3]
-            picked = [(surfaces[i], float(sims[i])) for i in order if sims[i] >= threshold]
-            llm_candidates = [surfaces[i] for i in order][:3]
+            top = _top_surfaces(query, surfaces, vecs)
+            picked = [(surface, sc) for surface, sc in top if sc >= threshold]
+            llm_candidates = [surface for surface, _ in top][:3]
             for surface, _score in picked:
                 hit = vocab.get(surface)
                 if hit:
@@ -188,6 +183,7 @@ def _top_surfaces(query: str, surfaces: list[str], vecs):
         return []
     try:
         import numpy as np
+
         from ..llm.embed import get_embedder
         qv = np.asarray(get_embedder(get_settings()).embed([query])[0], dtype="float32")
         sims = vecs @ qv / (np.linalg.norm(vecs, axis=1) * np.linalg.norm(qv) + 1e-9)

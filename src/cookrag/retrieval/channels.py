@@ -34,11 +34,10 @@ class VectorRetriever:
         self._embedder = embedder
 
     async def search(self, query: str, f: Filters, top_k: int) -> list[Hit]:
-        vec = self._embedder.embed([query])[0]
-        must, must_not, ran = _es_filter_clause(f)  # Milvus 用近似过滤
-        expr_parts = []
-        for ing in f.include_ingredients:
-            expr_parts.append(f'array_contains(ingredients, "{ing}")')
+        # DECISION: embed 是同步 CPU 推理（bge-m3），在协程里直跑会卡住事件循环；
+        # 与 pipeline 的 _post_filter 一致放进线程池。embedder 只读推理、无可变态，
+        # 并发安全（filters 在这里只用于上层后置过滤，不参与向量检索表达式）。
+        vec = (await asyncio.to_thread(self._embedder.embed, [query]))[0]
         try:
             res = await asyncio.to_thread(
                 self._client.search, self._coll, data=[vec], limit=top_k,
@@ -86,37 +85,3 @@ class KeywordRetriever:
     async def close(self) -> None:
         await self._es.close()
 
-
-class GraphRetriever:
-    """T3/T4 局部图召回：按食材/工具实体找菜谱（T16/T17 再扩全局与社区）。"""
-
-    def __init__(self, settings: Settings) -> None:
-        from neo4j import GraphDatabase
-        self._driver = GraphDatabase.driver(
-            settings.neo4j_uri, auth=(settings.neo4j_user, settings.neo4j_password))
-
-    async def search(self, query: str, f: Filters, top_k: int) -> list[Hit]:
-        terms = f.include_ingredients or f.tools
-        if not terms:
-            # 无实体时退化为关键词在图节点名上的模糊匹配
-            terms = [query]
-        cypher = (
-            "MATCH (i:Ingredient) WHERE i.name IN $terms "
-            "MATCH (d:Dish)-[:用了]->(i) "
-            "RETURN d.dish_id AS dish_id, count(i) AS shared "
-            "ORDER BY shared DESC LIMIT $k"
-        )
-
-        def run():
-            with self._driver.session() as s:
-                return list(s.run(cypher, terms=terms, k=top_k))
-        try:
-            recs = await asyncio.to_thread(run)
-            return [Hit(dish_id=r["dish_id"], channel="graph", kind="triple",
-                        score=float(r["shared"])) for r in recs]
-        except Exception as exc:  # noqa: BLE001
-            log.warning("graph_search_failed", error=str(exc))
-            return []
-
-    def close(self) -> None:
-        self._driver.close()

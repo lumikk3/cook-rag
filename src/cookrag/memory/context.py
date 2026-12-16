@@ -11,6 +11,7 @@ from .conversation import (  # noqa: F401  re-export
     resolve_anaphora,
     rolling_summary,
     session_history,
+    session_messages,
 )
 
 
@@ -21,6 +22,22 @@ def estimate_tokens(text: str) -> int:
     cjk = sum(1 for ch in text if "\u4e00" <= ch <= "\u9fff")
     other = len(text) - cjk
     return cjk + other // 4
+
+
+def trim_to_tokens(text: str, budget: int) -> str:
+    """按 estimate_tokens 的同一口径把一段文本裁到预算内（保留开头）。"""
+    if not text or budget <= 0 or estimate_tokens(text) <= budget:
+        return text
+    cjk = 0
+    other = 0
+    for i, ch in enumerate(text):
+        if "\u4e00" <= ch <= "\u9fff":
+            cjk += 1
+        else:
+            other += 1
+        if cjk + other // 4 > budget:
+            return text[:i]
+    return text
 
 
 class ContextBudget:

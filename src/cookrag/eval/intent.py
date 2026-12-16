@@ -21,7 +21,10 @@ def _load(path) -> list[dict]:
 
 def run(limit: int | None = None) -> dict:
     s = get_settings()
-    cases = _load(s.data_dir / "eval" / "intent_900.jsonl")
+    # DECISION: legacy 的 intent_900.jsonl 已挪到 data/eval/legacy/，改读现行
+    # golden_intent_test.jsonl（字段同为 query/label，结构兼容）；本入口是旧口径
+    # 独立脚本（正式口径是 suites.run_intent），只求链路不断。
+    cases = _load(s.data_dir / "eval" / "golden_intent_test.jsonl")
     if limit:
         cases = cases[:limit]
     names = _load_dish_names()

@@ -8,7 +8,6 @@ from __future__ import annotations
 from ..common.logging import get_logger
 from ..common.models import Filters
 from ..graph import schema
-from ..settings import Settings
 from .graph_store import LinkedEntities, LocalResult
 
 log = get_logger("graph.local")
@@ -39,7 +38,10 @@ def local_retrieve(store, filters: Filters, linked: LinkedEntities,
     res = store.local_search(linked, terms["include"], terms["exclude"], terms["tools"],
                              terms["techniques"], terms["categories"], k=top_k)
     dish_ids = list(res.dish_scores)[:10]
-    evidence = store.evidence_for(dish_ids, limit=evidence_limit)
+    wl_cfg = cfg.get("whitelist")
+    evidence = store.evidence_for(
+        dish_ids, limit=evidence_limit,
+        whitelist=tuple(str(x) for x in wl_cfg) if wl_cfg else None)
     # 有食材条件的菜标为 pinned：融合后要保证它们出现在前 5
     if terms["include"]:
         res.pinned = [d for d in res.pinned if res.matched.get(d)]

@@ -118,7 +118,7 @@ def predict(query: str, k: int = 3) -> tuple[str, float, float, list[tuple[str, 
         return "", 0.0, 0.0, []
     _patch_numpy()
     labels, probs = model.predict(normalize(query), k=k)
-    cands = [(str(l).replace("__label__", ""), float(p)) for l, p in zip(labels, probs)]
+    cands = [(str(lbl).replace("__label__", ""), float(p)) for lbl, p in zip(labels, probs, strict=True)]
     if not cands:
         return "", 0.0, 0.0, []
     top1, p1 = cands[0]

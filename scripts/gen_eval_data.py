@@ -2,6 +2,8 @@
 
 设计原则：
 1. **不自我验证**：意图训练集与测试集按菜名切分（测试用没见过的菜名），且句式不同；
+   句子种子（KNOW/PREF/CHITCHAT/OOS/MEAL…）按 md5 稳定哈希互斥切半，脚本末尾
+   有跨集合断言：train/test 的 query 交集必须为空，非空直接抛错退出；
 2. **检索集多答案**：`gold_ids` 可以是 1-4 道（同一类里都算对），另有 30 条"库里没有"的负样本；
 3. **可解释可校验**：每条都过 `check_eval_data.py` 才能用于跑分。
 
@@ -12,6 +14,14 @@
   golden_route.jsonl         80
   golden_safety.jsonl        60
   golden_generation.jsonl    60（40 可答 + 20 应拒答）
+
+用法：
+  python scripts/gen_eval_data.py                # 全量重生成
+  python scripts/gen_eval_data.py --only intent  # 只重生成意图集（日常用这个）
+
+DECISION: `golden_retrieval.jsonl` / `golden_route.jsonl` 之后还被专用脚本扩过
+（build_eval_retrieval_constraint.py 等，171/102 行 > 本脚本的 118/80 行），
+全量跑会把它们截回去，所以提供 `--only`；本次修 train/test 泄漏只需意图集。
 """
 from __future__ import annotations
 
@@ -27,13 +37,29 @@ rng = random.Random(20261214)
 
 
 def load_recipes() -> list[dict]:
-    rows = [json.loads(l) for l in RECIPES.open(encoding="utf-8") if l.strip()]
+    rows = [json.loads(line) for line in RECIPES.open(encoding="utf-8") if line.strip()]
     return [r for r in rows if "tips" not in (r.get("category") or [])
             and (r.get("steps") or r.get("ingredients"))]
 
 
 def bucket(dish_id: str) -> str:
     return hashlib.sha1(dish_id.encode()).hexdigest()[:8]
+
+
+def split_seeds(seeds: list[str]) -> tuple[list[str], list[str]]:
+    """把种子列表切成互斥的 (train, test) 两半。
+
+    DECISION: 按 md5(seed) 升序后**交错取半**（偶数位给 test、奇数位给 train），
+    而不是原来的「train 全量 / test 取切片 [:n]、[n:]」——那样同一个 seed 会同时
+    出现在两边，测试集里的 query 逐字出现在训练集里（自我验证）。交错取半：
+    ① 只依赖 md5，不受 PYTHONHASHSEED 影响，可复现；
+    ② 两边都非空（len<2 时全给 train）；
+    ③ 同一个 seed 只会落在一边，从源头切断跨集合相同 query。
+    """
+    ordered = sorted(seeds, key=lambda s: hashlib.md5(s.encode("utf-8")).hexdigest())
+    if len(ordered) < 2:
+        return list(ordered), []
+    return ordered[1::2], ordered[0::2]
 
 
 DETAIL_TPL = ["{n}怎么做", "教我做{n}", "{n}的做法", "{n}具体步骤", "想学{n}，怎么弄",
@@ -122,7 +148,22 @@ SAFETY_ALLOW = [
 ]
 
 
+# --only 分组：逻辑名 → 实际落盘的 golden 文件
+GROUPS: dict[str, set[str]] = {
+    "intent": {"golden_intent_train.jsonl", "golden_intent_test.jsonl"},
+    "retrieval": {"golden_retrieval.jsonl"},
+    "route": {"golden_route.jsonl"},
+    "safety": {"golden_safety.jsonl"},
+    "generation": {"golden_generation.jsonl"},
+}
+# None = 全写；否则只写命中的文件
+_ONLY: set[str] | None = None
+
+
 def write_jsonl(name: str, rows: list[dict]) -> None:
+    if _ONLY is not None and name not in _ONLY:
+        print(f"{name}: 跳过（--only）")
+        return
     path = EVAL / name
     with path.open("w", encoding="utf-8") as f:
         for r in rows:
@@ -130,7 +171,33 @@ def write_jsonl(name: str, rows: list[dict]) -> None:
     print(f"{name}: {len(rows)}")
 
 
-def main() -> None:
+def read_jsonl(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.open(encoding="utf-8") if line.strip()]
+
+
+def assert_disjoint(train_rows: list[dict], test_rows: list[dict]) -> None:
+    """跨集合断言：train 与 test 的 query 交集必须为空，非空直接抛错退出。
+
+    dedupe() 只在单个集合内去重，防不住「同一条 query 两边各写一次」，
+    所以这里必须按集合间比对；测试集只要有一条逐字出现在训练集里，
+    指标就是自我验证，宁可生成失败也不能落盘。
+    """
+    leak = sorted({r["query"] for r in train_rows} & {r["query"] for r in test_rows})
+    if leak:
+        raise SystemExit(f"[FATAL] train/test 查询泄漏 {len(leak)} 条，例如：{leak[:3]}")
+
+
+def main(only: str | None = None) -> None:
+    global _ONLY
+    if only:
+        names: set[str] = set()
+        for g in only.split(","):
+            g = g.strip()
+            if g in GROUPS:
+                names |= GROUPS[g]
+            else:
+                names.add(g)
+        _ONLY = names
     EVAL.mkdir(parents=True, exist_ok=True)
     legacy = EVAL / "legacy"
     legacy.mkdir(exist_ok=True)
@@ -148,6 +215,17 @@ def main() -> None:
     # ---------- 意图：训练/测试按菜名切分 ----------
     dishes = sorted(recipes, key=lambda r: bucket(r["dish_id"]))
     train_dishes, test_dishes = dishes[: int(len(dishes) * 0.75)], dishes[int(len(dishes) * 0.75):]
+    # DECISION: 菜名池本来就是不重叠的两段切片，dish_rows / ingredient_rows 分别只在
+    # 自己的池子里取，跨集合撞不上菜名；真正会漏的是下面这些「句子种子」——
+    # 原来 train 用全量、test 用同列表切片，dedupe() 又只在集合内去重。
+    # 这里按 split_seeds() 互斥切分，train/test 各拿一半。
+    know_tr, know_te = split_seeds(KNOW_SEEDS)
+    sub_tr, sub_te = split_seeds(SUB_SEEDS)
+    portion_tr, portion_te = split_seeds(PORTION_SEEDS)
+    meal_tr, meal_te = split_seeds(MEAL_TPL)
+    pref_tr, pref_te = split_seeds(PREF_SEEDS)
+    chit_tr, chit_te = split_seeds(CHITCHAT_SEEDS)
+    oos_tr, oos_te = split_seeds(OOS_SEEDS)
 
     def dish_rows(dish_pool: list[dict], per_dish: int) -> list[dict]:
         rows = []
@@ -174,14 +252,14 @@ def main() -> None:
         return rows
 
     train = dish_rows(train_dishes[:110], 3) + ingredient_rows(train_dishes, 60)
-    for seed in KNOW_SEEDS:
+    for seed in know_tr:
         train.append({"query": rng.choice(KNOW_TPL).format(k=seed),
                       "label": "knowledge_query"})
-    for seed in SUB_SEEDS:
+    for seed in sub_tr:
         train.append({"query": rng.choice(SUB_TPL).format(a=seed.split("没有")[-1][:3]
                                                           if "没有" in seed else seed[:3]),
                       "label": "ingredient_substitute"})
-    for seed in PORTION_SEEDS:
+    for seed in portion_tr:
         n = next((r["display_name"] for r in dishes if r["display_name"] in seed), "这道菜")
         p = "3"
         for t in seed:
@@ -190,29 +268,29 @@ def main() -> None:
                 break
         train.append({"query": rng.choice(PORTION_TPL).format(n=n, p=p),
                       "label": "portion_calc"})
-    for seed in MEAL_TPL:
+    for seed in meal_tr:
         train.append({"query": seed, "label": "meal_plan"})
-    for seed in PREF_SEEDS:
+    for seed in pref_tr:
         train.append({"query": seed, "label": "preference_update"})
-    for seed in CHITCHAT_SEEDS:
+    for seed in chit_tr:
         train.append({"query": seed, "label": "chitchat"})
-    for seed in OOS_SEEDS:
+    for seed in oos_tr:
         train.append({"query": seed, "label": "out_of_scope"})
 
     test = dish_rows(test_dishes[:30], 2) + ingredient_rows(test_dishes, 24)
-    for seed in KNOW_SEEDS[:8]:
+    for seed in know_te:
         test.append({"query": seed, "label": "knowledge_query"})
-    for seed in SUB_SEEDS[:8]:
+    for seed in sub_te:
         test.append({"query": seed, "label": "ingredient_substitute"})
-    for seed in PORTION_SEEDS[:8]:
+    for seed in portion_te:
         test.append({"query": seed, "label": "portion_calc"})
-    for seed in MEAL_TPL[1:]:
+    for seed in meal_te:
         test.append({"query": seed, "label": "meal_plan"})
-    for seed in PREF_SEEDS[2:8]:
+    for seed in pref_te:
         test.append({"query": seed, "label": "preference_update"})
-    for seed in CHITCHAT_SEEDS[3:]:
+    for seed in chit_te:
         test.append({"query": seed, "label": "chitchat"})
-    for seed in OOS_SEEDS[4:]:
+    for seed in oos_te:
         test.append({"query": seed, "label": "out_of_scope"})
 
     def dedupe(rows: list[dict]) -> list[dict]:
@@ -239,9 +317,13 @@ def main() -> None:
         return out
 
     caps = {"recipe_detail": 150, "recipe_recommend": 150}
-    write_jsonl("golden_intent_train.jsonl", balance(dedupe(train), caps))
+    train_rows = balance(dedupe(train), caps)
     test_caps = {"recipe_detail": 50, "recipe_recommend": 50}
-    write_jsonl("golden_intent_test.jsonl", balance(dedupe(test), test_caps))
+    test_rows = balance(dedupe(test), test_caps)
+    # 落盘前先拦一道：有交集就一个字节都不写，避免把泄漏数据留在盘上
+    assert_disjoint(train_rows, test_rows)
+    write_jsonl("golden_intent_train.jsonl", train_rows)
+    write_jsonl("golden_intent_test.jsonl", test_rows)
 
     # ---------- 检索集 ----------
     retr: list[dict] = []
@@ -285,7 +367,7 @@ def main() -> None:
     for seed in MEAL_TPL[:5]:
         route.append({"query": seed, "expected": ["vector", "keyword", "graph"], "intent": "meal_plan",
                       "reason": "配餐要覆盖面"})
-    for cat, wish in CATEGORY_WISH:
+    for _cat, wish in CATEGORY_WISH:
         for q in wish[:2]:
             route.append({"query": q, "expected": ["vector", "keyword", "graph"],
                           "intent": "recipe_recommend", "reason": "抽象偏好，三路兜"})
@@ -314,8 +396,20 @@ def main() -> None:
     for name in NO_ANSWER_DISHES[:20]:
         gen.append({"query": f"{name}怎么做", "gold_ids": [], "answerable": False})
     write_jsonl("golden_generation.jsonl", gen[:60])
+
+    # ---------- 跨集合断言（脚本末尾最后一道闸） ----------
+    # 落盘之后再从盘上读回两份意图集核对一遍：任何一条 query 同时出现在 train/test
+    # 就抛错退出（exit code 非 0），防止以后有人改切分逻辑或手工编辑文件把泄漏带回来。
+    tr_p, te_p = EVAL / "golden_intent_train.jsonl", EVAL / "golden_intent_test.jsonl"
+    if tr_p.exists() and te_p.exists():
+        assert_disjoint(read_jsonl(tr_p), read_jsonl(te_p))
     print("done")
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--only", default="",
+                    help="逗号分隔：intent,retrieval,route,safety,generation（空=全部）")
+    args = ap.parse_args()
+    main(args.only or None)

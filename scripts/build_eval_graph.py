@@ -15,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from cookrag.graph import schema  # noqa: E402
-from cookrag.graph.normalize import norm  # noqa: E402
 
 random.seed(20261215)
 DATA = ROOT / "data" / "processed"
@@ -25,7 +24,7 @@ SPICY = {"辣"}
 
 
 def load_triples() -> list[dict]:
-    return [json.loads(l) for l in (DATA / "triples.jsonl").open(encoding="utf-8") if l.strip()]
+    return [json.loads(line) for line in (DATA / "triples.jsonl").open(encoding="utf-8") if line.strip()]
 
 
 def main() -> None:
@@ -50,7 +49,6 @@ def main() -> None:
     for ings in uses.values():
         for i in ings:
             freq[i] += 1
-    common = [i for i, c in freq.items() if 25 <= c <= 250 and 2 <= len(i) <= 4]
 
     cases: list[dict] = []
 

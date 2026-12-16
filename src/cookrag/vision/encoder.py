@@ -8,6 +8,7 @@ from __future__ import annotations
 import threading
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from ..common.logging import get_logger
 from ..settings import REPO_ROOT, get_settings
@@ -24,8 +25,8 @@ class ClipEncoder:
 
     def __init__(self, model_dir: str | Path) -> None:
         self.model_dir = str(model_dir)
-        self._model = None
-        self._processor = None
+        self._model: Any = None
+        self._processor: Any = None
         self._lock = threading.Lock()
 
     @property

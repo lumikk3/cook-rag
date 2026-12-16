@@ -14,7 +14,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from cookrag.settings import REPO_ROOT  # noqa: E402
 
 OUT = ROOT / "data" / "eval" / "golden_vision.jsonl"
 IMAGES = ROOT / "data" / "processed" / "images.jsonl"
@@ -24,7 +23,7 @@ RECIPES = ROOT / "data" / "processed" / "recipes.jsonl"
 def load_jsonl(p: Path) -> list[dict]:
     if not p.is_file():
         return []
-    return [json.loads(l) for l in p.open(encoding="utf-8") if l.strip()]
+    return [json.loads(line) for line in p.open(encoding="utf-8") if line.strip()]
 
 
 def main() -> None:

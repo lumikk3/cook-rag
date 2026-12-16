@@ -33,8 +33,14 @@ ALIAS_MAP: dict[str, str] = {
 
 # 括号注释：中文/英文括号整段去掉（括号里通常是「或酱油」「可选」这类补充说明）
 _PAREN = re.compile(r"[（(][^）)]{0,30}[）)]")
-# 量词/修饰尾巴：「适量」「少许」「碎」「末」「丝」「片」
-_TAIL = re.compile(r"(适量|少许|适量即可|碎|末|丝|片|块|段|丁)$")
+# 量词/修饰尾巴：「适量」「少许」以及预处理形态「碎|末|丝」。
+# DECISION: 从 _TAIL 移除 片|块|段|丁 —— 它们是切形成分，常与完整食材名连写，
+# 剥掉会改变食材本名（肉片→肉、鸡丁→鸡、五花肉薄片→五花肉薄），且在数词后产生残词
+# （吐司两片→吐司两、香叶两片→香叶两）。真正的量词/单位类后缀（适量/少许）与
+# 语料里主流的预处理形态（姜末→姜、蒜末→蒜、姜丝→姜）保留；
+# 已知边界损失（芥末→芥、粉丝→粉）属别名表范畴，不靠后缀规则兜。
+# 注意：norm 变更后需重建图：python scripts/build_graph.py --rebuild
+_TAIL = re.compile(r"(适量即可|适量|少许|碎|末|丝)$")
 
 
 def norm(name: str) -> str:
@@ -92,8 +98,3 @@ def load_merge_log(path: Path | None = None) -> list[dict]:
         if line:
             out.append(json.loads(line))
     return out
-
-
-def rollback(rows: list[dict]) -> dict[str, str]:
-    """按合并日志还原：返回 {规范名: 原写法}（只用于人工回滚，不自动改库）。"""
-    return {r["to"]: r["from"] for r in rows}

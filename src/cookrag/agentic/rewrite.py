@@ -1,7 +1,9 @@
 """查询改写（规格 11.2 / T18）：触发条件写死，改写最多 3 条、每条 ≤40 字，保留原 query。
 
-DECISION: 离线无 LLM，用规则模板改写（补全「怎么做/做法/家常做法」）；
-是否采纳由命中数 1.2× 判据决定，达不到回退原 query。非离线时由 llm/rewrite 增强。
+DECISION: 离线无 LLM，用规则模板改写（补全「怎么做/做法/家常做法」）。
+现状如实描述：生产链路（orchestrator._judge_loop）采纳时直接取第一条候选
+cands_q[0]，不做命中数比较；1.2× 判据的 should_adopt 目前只有 eval/rewrite
+在用（离线评估采纳率），不参与线上选取。非离线时由 llm/rewrite 增强。
 """
 from __future__ import annotations
 

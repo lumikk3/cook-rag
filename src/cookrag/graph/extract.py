@@ -194,6 +194,34 @@ def _known_in(raw: str, known: set[str]) -> str | None:
     return None
 
 
+def _alias_edges(recipes: list[dict], chunks: dict[str, list[dict]]) -> list[dict]:
+    """别名边：同 display_name 的多个 dish_id，取 source 顺序第一个为 canonical。"""
+    by_name: dict[str, list[dict]] = {}
+    for r in recipes:
+        if r["dish_id"].startswith("tips/"):
+            continue
+        name_key = r.get("display_name") or r.get("name") or ""
+        if name_key:
+            by_name.setdefault(name_key, []).append(r)
+    out: list[dict] = []
+    for _name, group in by_name.items():
+        if len(group) < 2:
+            continue
+        group = sorted(group, key=lambda x: x.get("source_path", ""))
+        canonical = group[0]
+        for other in group[1:]:
+            # DECISION: 旧写法 `_pick_chunk(...) or {} and (...).get("chunk_id")`
+            # 因 `and` 优先级高于 `or` 恒等于 chunk dict 或 {}，永不是字符串。
+            pc = _pick_chunk(chunks.get(other["dish_id"], []), "dish_card")
+            out.append(_edge(
+                rel=schema.ALIAS_OF, head=other["dish_id"], head_type=schema.DISH,
+                tail=canonical["dish_id"], tail_type=schema.DISH, dish_id=other["dish_id"],
+                chunk_id=(pc or {}).get("chunk_id"),
+                evidence=f"{other.get('source_path','')} ↔ {canonical.get('source_path','')}",
+            ))
+    return out
+
+
 def extract_all() -> list[dict]:
     """返回全部边（不写盘）。计数与丢弃原因在日志里。"""
     recipes = _load_recipes()
@@ -305,27 +333,7 @@ def extract_all() -> list[dict]:
 
         triples.extend(_extract_substitutes(r, ings, ing_chunk, tips_chunk, known, skipped))
 
-    # 别名：同 display_name 的多个 dish_id，取 source 顺序第一个为 canonical
-    by_name: dict[str, list[dict]] = {}
-    for r in recipes:
-        if r["dish_id"].startswith("tips/"):
-            continue
-        key = r.get("display_name") or r.get("name") or ""
-        if key:
-            by_name.setdefault(key, []).append(r)
-    for name, group in by_name.items():
-        if len(group) < 2:
-            continue
-        group = sorted(group, key=lambda x: x.get("source_path", ""))
-        canonical = group[0]
-        for other in group[1:]:
-            triples.append(_edge(
-                rel=schema.ALIAS_OF, head=other["dish_id"], head_type=schema.DISH,
-                tail=canonical["dish_id"], tail_type=schema.DISH, dish_id=other["dish_id"],
-                chunk_id=_pick_chunk(chunks.get(other["dish_id"], []), "dish_card") or {}
-                and (_pick_chunk(chunks.get(other["dish_id"], []), "dish_card") or {}).get("chunk_id"),
-                evidence=f"{other.get('source_path','')} ↔ {canonical.get('source_path','')}",
-            ))
+    triples.extend(_alias_edges(recipes, chunks))
 
     kept = [t for t in triples if t["chunk_id"] and t["evidence"]]
     merges.flush()

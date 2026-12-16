@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from ..common.logging import get_logger, get_trace_id
-from ..common.models import Envelope
+from ..common.models import Envelope, ErrorBody
 from ..security.accounts import get_account_store
 from ..security.auth import (
     ACCESS_TTL_S,
@@ -37,7 +37,8 @@ class RefreshIn(BaseModel):
 
 
 class ClaimIn(BaseModel):
-    anon_id: str = Field(default="", max_length=40)
+    # 格式由 claim_anon 内部用同一白名单再校验一次（防绕过），这里只限长
+    anon_id: str = Field(default="", max_length=64)
 
 
 def _session_payload(user: dict) -> dict:
@@ -61,12 +62,12 @@ async def register(body: RegisterIn):
         password = check_password(body.password)
     except AuthError as exc:
         return Envelope(ok=False, trace_id=get_trace_id(),
-                        error={"code": exc.code, "message": exc.message, "retryable": False})
+                        error=ErrorBody(code=exc.code, message=exc.message))
     try:
         user = await get_account_store().register(username, password, body.display_name)
     except AuthError as exc:
         return Envelope(ok=False, trace_id=get_trace_id(),
-                        error={"code": exc.code, "message": exc.message, "retryable": False})
+                        error=ErrorBody(code=exc.code, message=exc.message))
     log.info("user_registered", uid=user["uid"])
     return Envelope(ok=True, trace_id=get_trace_id(), data=_session_payload(user))
 
@@ -77,7 +78,7 @@ async def login(body: LoginIn):
         user = await get_account_store().login(body.username.strip(), body.password)
     except AuthError as exc:
         return Envelope(ok=False, trace_id=get_trace_id(),
-                        error={"code": exc.code, "message": exc.message, "retryable": False})
+                        error=ErrorBody(code=exc.code, message=exc.message))
     log.info("user_login", uid=user["uid"])
     data = _session_payload(user)
     data["user"]["created_at"] = user.get("created_at")
@@ -90,11 +91,15 @@ async def refresh(body: RefreshIn):
         payload = decode_token(body.refresh_token, expect="refresh")
     except AuthError as exc:
         return Envelope(ok=False, trace_id=get_trace_id(),
-                        error={"code": exc.code, "message": exc.message, "retryable": False})
+                        error=ErrorBody(code=exc.code, message=exc.message))
     user = await get_account_store().get(payload.get("sub") or "")
     if not user:
         return Envelope(ok=False, trace_id=get_trace_id(),
-                        error={"code": "E_TOKEN", "message": "账号不存在", "retryable": False})
+                        error=ErrorBody(code="E_TOKEN", message="账号不存在"))
+    # 停用账号不能用旧 refresh token 续期（与 current_user 的状态校验同口径）
+    if (user.get("status") or "active") != "active":
+        return Envelope(ok=False, trace_id=get_trace_id(),
+                        error=ErrorBody(code="E_DISABLED", message="账号已被停用"))
     return Envelope(ok=True, trace_id=get_trace_id(), data=_session_payload(user))
 
 
@@ -108,7 +113,15 @@ async def me(user: dict = Depends(current_user)):
 
 @router.post("/auth/claim-anon")
 async def claim(body: ClaimIn, user: dict = Depends(current_user)):
-    """登录前用的匿名 uid 里的口味记忆，登录后认领到账号，避免刚登录就失忆。"""
-    moved = await get_account_store().claim_anon(body.anon_id.strip(), user["uid"])
+    """登录前用的匿名 uid 里的口味记忆，登录后认领到账号，避免刚登录就失忆。
+
+    anon_id 由 claim_anon 做严格白名单校验 + 目录归属校验（防路径穿越），
+    已被其他账号认领过的编号不会被二次认领。
+    """
+    try:
+        moved = await get_account_store().claim_anon(body.anon_id.strip(), user["uid"])
+    except AuthError as exc:
+        return Envelope(ok=False, trace_id=get_trace_id(),
+                        error=ErrorBody(code=exc.code, message=exc.message))
     log.info("anon_claimed", uid=user["uid"], moved=moved)
     return Envelope(ok=True, trace_id=get_trace_id(), data={"claim_anon": moved})
