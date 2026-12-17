@@ -10,6 +10,10 @@ from cookrag.settings import get_settings
 
 RAW = get_settings().raw_dir
 
+pytestmark = pytest.mark.skipif(
+    not (RAW / "manifest.json").exists(),
+    reason="需要本地 HowToCook 语料；CI 干净检出不含 data/raw，跳过语料解析用例")
+
 
 def _read(rel: str) -> str:
     return (RAW / rel).read_text(encoding="utf-8-sig")

@@ -1,8 +1,15 @@
 """忠实性判官看到的证据必须覆盖答案能引用的全部内容（曾经只给前 12 种料/前 8 步）。"""
 from __future__ import annotations
 
+import pytest
+
 from cookrag.eval.suites import _evidence_of
+from cookrag.settings import get_settings
 from cookrag.tools.recipe import _load_recipes
+
+pytestmark = pytest.mark.skipif(
+    not (get_settings().processed_dir / "recipes.jsonl").exists(),
+    reason="需要本地构建的 recipes.jsonl；CI 干净检出不含语料，跳过数据依赖用例")
 
 
 def _key(name: str) -> str:

@@ -5,7 +5,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from cookrag.settings import get_settings
 from cookrag.vision import understand
+
+pytestmark = pytest.mark.skipif(
+    not (get_settings().processed_dir / "recipes.jsonl").exists(),
+    reason="VLM 候选校验依赖本地 recipes.jsonl；CI 干净检出跳过")
 
 
 def _cfg(**kw) -> SimpleNamespace:
