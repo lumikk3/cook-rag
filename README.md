@@ -17,6 +17,10 @@
 |---|---|
 | ![回答](docs/assets/answer.jpg) | ![原文](docs/assets/lib_doc.png) |
 
+链路 Trace：意图秒判 + LLM 复核 → 复杂度评分 → 通道选择 → 双通道召回 → 重排 → judge → 工具调用 → 预算护栏，每一步都能回放：
+
+![链路](docs/assets/trace.jpg)
+
 ## 30 秒了解
 
 - **它不是「把菜谱塞进向量库再拼 prompt」**：向量 + BM25 + Neo4j 图 + ColBERT 晚交互四路召回，
@@ -31,7 +35,7 @@
   延迟更高），因此权重降到 6%；但修复社区摘要落库后，全局概览问句的品类覆盖达到
   0.9（9/10），这块价值单独保留，不吹成排序提升。拍照找菜 top1 0.41 / 端到端 0.60，
   不吹成「已解决」。
-- **工程完整度**：120 条后端单测 + 29 条前端测试、CI、Dockerfile、MCP server、多租户、
+- **工程完整度**：128 条后端单测 + 29 条前端测试、CI、Dockerfile、MCP server、多租户、
   审计、限流、PII/注入防护、结构化日志、SSE 流式。
 
 ## 架构
@@ -149,7 +153,7 @@ python -m uvicorn cookrag.main:app --port 8000
 
 | 命令 | 作用 |
 |---|---|
-| `make test` | 120 条后端单测 |
+| `make test` | 128 条后端单测 |
 | `cd web && npm test` | 29 条前端测试 |
 | `make eval-fast` | 意图/路由/检索/安全快集 |
 | `python scripts/run_eval.py --suite standard --stable-fast` | 加 judge + 生成 |
