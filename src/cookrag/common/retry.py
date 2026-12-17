@@ -5,7 +5,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import TypeVar
 
-from .errors import EToolTimeout, EUpstream
+from .errors import CookRagError, EToolTimeout, EUpstream
 
 T = TypeVar("T")
 
@@ -29,6 +29,10 @@ async def call_with_timeout(
     for attempt in range(retries + 1):
         try:
             return await asyncio.wait_for(coro_factory(), timeout=timeout_s)
+        except CookRagError:
+            # 领域错误（如 E_SQL_REJECTED / E_OFFLINE_MISS）语义明确，不该被
+            # 包装成 E_UPSTREAM，也不该重试——重试可能重复计费或重复写入。
+            raise
         except TimeoutError as exc:
             last_exc = exc
         except retry_on as exc:  # noqa: PERF203

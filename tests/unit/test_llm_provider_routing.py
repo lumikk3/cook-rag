@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import httpx
+import pytest
 
+from cookrag.common.errors import EUpstream
 from cookrag.llm.client import OpenAIClient
 from cookrag.settings import Settings
 
@@ -64,16 +66,18 @@ class _FakeResponse:
 class _FakeHttp:
     """记录请求并按 provider 名返回内容，用来断言路由到了哪个厂商。"""
 
-    def __init__(self, name: str, *, fail: bool = False) -> None:
+    def __init__(self, name: str, *, fail: bool = False, text: str | None = None) -> None:
         self.name = name
         self.fail = fail
+        self.text = text
         self.calls: list[dict] = []
 
     async def post(self, path: str, json: dict | None = None) -> _FakeResponse:
         self.calls.append(json or {})
         if self.fail:
             raise RuntimeError(f"{self.name} down")
-        return _FakeResponse(f"{self.name}:{(json or {}).get('model')}")
+        text = self.text if self.text is not None else f"{self.name}:{(json or {}).get('model')}"
+        return _FakeResponse(text)
 
 
 async def test_generate_routes_to_correct_provider() -> None:
@@ -96,3 +100,46 @@ async def test_main_failure_falls_back_to_fast_provider() -> None:
 
     assert await c.generate("sys", "user") == "fast:model-fast"
     assert main.calls and fast.calls
+
+
+def test_vision_model_gets_its_own_pool() -> None:
+    c = OpenAIClient(_settings(llm_model_vision="model-vis",
+                               llm_vision_api_base="https://vis.example.com/v1",
+                               llm_vision_api_key="key-vis"))
+    assert c._http_vision is not None
+    assert c._http_vision is not c._http_main
+    assert c._http_vision is not c._http_fast
+    assert str(c._http_vision.base_url).startswith("https://vis.example.com")
+    assert c._http_vision.headers["authorization"] == "Bearer key-vis"
+
+
+async def test_mm_routes_to_vision_model_not_text_tiers() -> None:
+    """配了视觉模型就只打它，不能把图发给纯文本的主/快档位。"""
+    c = OpenAIClient(_settings(llm_model_vision="model-vis"))
+    main, fast, vis = _FakeHttp("main"), _FakeHttp("fast"), _FakeHttp("vis")
+    c._http_main, c._http_fast = main, fast  # type: ignore[assignment]
+    c._http_vision = vis  # type: ignore[assignment]
+
+    out = await c.generate_mm("sys", "看图", image_b64="aGk=", mime="image/png")
+    assert out == "vis:model-vis"
+    assert vis.calls and not main.calls and not fast.calls
+
+
+async def test_no_think_disables_reasoning_in_request() -> None:
+    c = OpenAIClient(_settings())
+    main = _FakeHttp("main")
+    c._http_main, c._http_fast = main, _FakeHttp("fast")  # type: ignore[assignment]
+
+    await c.generate("sys", "user", no_think=True)
+    assert main.calls[-1]["thinking"] == {"type": "disabled"}
+
+
+async def test_empty_content_raises_meaningful_error() -> None:
+    """推理模型把 max_tokens 用在 reasoning_content 上时 content 为空；
+    不能报成 EUpstream: None，必须能区分「空内容」与「上游挂了」。"""
+    c = OpenAIClient(_settings())
+    main, fast = _FakeHttp("main", text=""), _FakeHttp("fast", text="")
+    c._http_main, c._http_fast = main, fast  # type: ignore[assignment]
+
+    with pytest.raises(EUpstream, match="空内容"):
+        await c.generate("sys", "user")

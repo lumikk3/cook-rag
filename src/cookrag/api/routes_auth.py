@@ -1,7 +1,7 @@
 """认证路由：注册 / 登录 / 续期 / 我的信息 / 匿名认领。"""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from ..common.logging import get_logger, get_trace_id
@@ -15,6 +15,7 @@ from ..security.auth import (
     create_token,
     decode_token,
 )
+from ..security.guard import rate_limit_check
 from .deps import current_user
 
 router = APIRouter()
@@ -55,8 +56,14 @@ def _session_payload(user: dict) -> dict:
     }
 
 
+def _client_ip(request: Request) -> str:
+    # 登录/注册是口令爆破的高危入口：按 IP 限流，未登录时没有 uid 可用
+    return request.client.host if request.client else "unknown"
+
+
 @router.post("/auth/register")
-async def register(body: RegisterIn):
+async def register(body: RegisterIn, request: Request):
+    await rate_limit_check(f"auth:{_client_ip(request)}")
     try:
         username = check_username(body.username)
         password = check_password(body.password)
@@ -73,7 +80,8 @@ async def register(body: RegisterIn):
 
 
 @router.post("/auth/login")
-async def login(body: LoginIn):
+async def login(body: LoginIn, request: Request):
+    await rate_limit_check(f"auth:{_client_ip(request)}")
     try:
         user = await get_account_store().login(body.username.strip(), body.password)
     except AuthError as exc:
@@ -86,7 +94,8 @@ async def login(body: LoginIn):
 
 
 @router.post("/auth/refresh")
-async def refresh(body: RefreshIn):
+async def refresh(body: RefreshIn, request: Request):
+    await rate_limit_check(f"auth:{_client_ip(request)}")
     try:
         payload = decode_token(body.refresh_token, expect="refresh")
     except AuthError as exc:

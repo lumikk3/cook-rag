@@ -323,6 +323,11 @@ export function useChat(sessionId: string) {
               obs.recordEvent(traceId, raw.event, raw.data, raw.trace_id)
             },
             onImage: (payload) => {
+              // 服务端已回可持久化的缩略图地址，先释放本地 blob，避免内存泄漏和
+              // 把 blob: 地址写进会话存档（刷新后必然变成破图）
+              if (payload.thumb_url && preview.startsWith('blob:')) {
+                URL.revokeObjectURL(preview)
+              }
               patch(userMsg.id, (m) => ({
                 ...m,
                 image: {
@@ -369,6 +374,13 @@ export function useChat(sessionId: string) {
               obs.finishTrace(traceId, { status: 'ok', degraded })
             },
             onError: (error) => {
+              if (preview.startsWith('blob:')) URL.revokeObjectURL(preview)
+              patch(userMsg.id, (m) => ({
+                ...m,
+                image: m.image?.thumbUrl.startsWith('blob:')
+                  ? { ...m.image, thumbUrl: '' }
+                  : m.image ?? null,
+              }))
               patch(botMsg.id, (m) => ({ ...m, error, pending: false, stage: '' }))
               obs.recordEvent(traceId, 'error', error)
               obs.finishTrace(traceId, { status: 'error', error })
@@ -377,6 +389,13 @@ export function useChat(sessionId: string) {
         })
         patch(botMsg.id, (m) => (m.pending ? { ...m, pending: false, stage: '' } : m))
       } catch (e) {
+        if (preview.startsWith('blob:')) URL.revokeObjectURL(preview)
+        patch(userMsg.id, (m) => ({
+          ...m,
+          image: m.image?.thumbUrl.startsWith('blob:')
+            ? { ...m.image, thumbUrl: '' }
+            : m.image ?? null,
+        }))
         const aborted = e instanceof DOMException && e.name === 'AbortError'
         patch(botMsg.id, (m) => ({
           ...m,

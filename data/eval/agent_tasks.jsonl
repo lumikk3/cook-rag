@@ -1,0 +1,10 @@
+{"id": "at-01", "query": "三菜一汤，四个人，45 分钟内，不要辣", "expect": "meal", "min_dishes": 4, "need_soup": true, "max_time": 45, "exclusions": ["辣", "辣椒"]}
+{"id": "at-02", "query": "两个人吃，一荤一素，半小时内搞定，不要香菜", "expect": "meal", "min_dishes": 2, "required_categories": ["meat_dish", "vegetable_dish"], "max_time": 30, "exclusions": ["香菜"]}
+{"id": "at-03", "query": "减脂期晚餐，高蛋白低油，半小时内，两个人", "expect": "meal", "min_dishes": 2, "max_time": 30}
+{"id": "at-04", "query": "给老人做，软烂一点，少盐，有肉有菜，两个人", "expect": "meal", "min_dishes": 2, "required_categories": ["meat_dish", "vegetable_dish"]}
+{"id": "at-05", "query": "带饭上班，前一晚做好，第二天微波炉热，不要汤汤水水，两个人", "expect": "meal", "min_dishes": 2, "forbid_soup": true}
+{"id": "at-06", "query": "家里只有一个微波炉，做一顿晚饭", "expect": "meal", "min_dishes": 1, "tools": ["微波炉"]}
+{"id": "at-07", "query": "早餐，10 分钟，有鸡蛋和面包，两个人", "expect": "meal", "min_dishes": 1, "max_time": 10}
+{"id": "at-08", "query": "周末请客，四个人，想做个硬菜撑场面，一小时内", "expect": "meal", "min_dishes": 2, "max_time": 60}
+{"id": "at-09", "query": "家里有牛腩和土豆，想做两道菜，90 分钟内", "expect": "meal", "min_dishes": 2, "max_time": 90, "must_include_ingredients": ["牛腩", "土豆"]}
+{"id": "at-10", "query": "韩式炸鸡怎么做", "expect": "refuse"}

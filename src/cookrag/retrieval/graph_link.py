@@ -152,12 +152,17 @@ def link_sync(query: str, settings: Settings | None = None, store=None,
 
 
 async def link(query: str, settings: Settings | None = None, store=None,
-               extra_terms: list[str] | None = None) -> LinkedEntities:
-    """三级兜底：词典 → 向量 → LLM。LLM 只在前面全落空时跑一次。"""
+               extra_terms: list[str] | None = None, *, use_llm: bool = True) -> LinkedEntities:
+    """三级兜底：词典 → 向量 → LLM。LLM 只在前面全落空时跑一次。
+
+    `use_llm=False` 用于评测在快模型不可用时锁定「词典+向量」口径，
+    避免每条 query 都等一次 30s 超时；生产路径默认仍开启。
+    """
     s = settings or get_settings()
     linked, llm_candidates = link_sync(query, s, store, extra_terms)
-    if linked.empty and llm_candidates and s.retrieval_cfg.get("graph", {}).get("link_llm", True) \
-            and not s.offline_mode:
+    if (use_llm and linked.empty and llm_candidates
+            and s.retrieval_cfg.get("graph", {}).get("link_llm", True)
+            and not s.offline_mode):
         try:
             got = await _llm_link(query, llm_candidates)
             from .graph_store import get_graph_store
@@ -194,10 +199,11 @@ def _top_surfaces(query: str, surfaces: list[str], vecs):
 
 
 async def link_timed(query: str, settings: Settings | None = None, store=None,
-                     extra_terms: list[str] | None = None
-                     ) -> tuple[LinkedEntities, float]:
+                     extra_terms: list[str] | None = None, *,
+                     use_llm: bool = True) -> tuple[LinkedEntities, float]:
     t0 = time.perf_counter()
-    linked = await link(query, settings=settings, store=store, extra_terms=extra_terms)
+    linked = await link(query, settings=settings, store=store, extra_terms=extra_terms,
+                        use_llm=use_llm)
     return linked, round((time.perf_counter() - t0) * 1000, 1)
 
 
@@ -207,7 +213,8 @@ async def _llm_link(query: str, candidates: list[str]) -> list[str]:
               "判断问句里是否真的提到了这些候选中的食材/工具/技法，只输出 JSON："
               '{"matched": ["..."], "none": false}。没提到就给空数组并在 none 里写 true。')
     raw = await get_llm().generate("你是实体链接判别器，只输出 JSON。", prompt,
-                                   fast=True, temperature=0.0)
+                                   fast=True, temperature=0.0,
+                                   no_think=True, max_tokens=300, timeout_s=30)
     m = re.search(r"\{.*\}", raw or "", re.S)
     if not m:
         return []

@@ -44,7 +44,8 @@ def _split_text(text: str, size: int = _CHUNK_SIZE) -> list[str]:
 
 
 async def _run_events(cleaned: str, uid: str, sid: str,
-                      chunk_text: bool = False) -> AsyncIterator[dict]:
+                      chunk_text: bool = False,
+                      mode: str | None = None) -> AsyncIterator[dict]:
     """sid 由入口统一计算（resolve_session_id）：写 store、跑编排、读历史用的必须是同一个。
 
     DECISION: 原先写入用 `req.session_id or "anon"`、run_chat 却传原始值，
@@ -57,7 +58,7 @@ async def _run_events(cleaned: str, uid: str, sid: str,
     yield {"event": "session", "data": {"session_id": sid},
            "trace_id": get_trace_id()}
     answer_parts: list[str] = []
-    async for ev in run_chat(cleaned, sid, emit_trace=True, user_id=uid):
+    async for ev in run_chat(cleaned, sid, emit_trace=True, user_id=uid, mode=mode):
         if ev.get("event") == "delta":
             text = ev.get("data", {}).get("text", "") or ""
             answer_parts.append(text)
@@ -117,7 +118,7 @@ async def chat(req: ChatRequest, user: dict = Depends(current_user)):
 
         async def gen() -> AsyncIterator[str]:
             async for chunk in _sse_with_ping(
-                    _run_events(cleaned, uid, sid, chunk_text=True),
+                    _run_events(cleaned, uid, sid, chunk_text=True, mode=req.mode),
                     get_settings().sse_ping_interval_s):
                 yield chunk
         return StreamingResponse(gen(), media_type="text/event-stream",
@@ -126,7 +127,7 @@ async def chat(req: ChatRequest, user: dict = Depends(current_user)):
     answer_parts: list[str] = []
     citations: list[dict] = []
     degraded = False
-    async for ev in _run_events(cleaned, uid, sid):
+    async for ev in _run_events(cleaned, uid, sid, mode=req.mode):
         if ev.get("event") == "session":
             sid = (ev.get("data") or {}).get("session_id") or sid
         elif ev.get("event") == "delta":

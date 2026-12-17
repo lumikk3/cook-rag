@@ -91,6 +91,33 @@ services:
       timeout: 3s
       retries: 20
 
+  app:
+    profiles: ["app"]
+    build: .
+    env_file: .env
+    environment:
+      MILVUS_URI: http://milvus:19530
+      ES_URL: http://elasticsearch:9200
+      NEO4J_URI: bolt://neo4j:7687
+      REDIS_URL: redis://redis:6379/0
+      PG_DSN: postgresql+asyncpg://cookrag:cookrag@postgres:5432/cookrag
+    ports: ["${APP_BIND:-127.0.0.1}:8000:8000"]
+    volumes:
+      - ./models:/app/models:ro
+      - ./data:/app/data
+    depends_on:
+      milvus:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   etcd: {}
   minio: {}

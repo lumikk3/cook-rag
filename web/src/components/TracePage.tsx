@@ -943,7 +943,7 @@ function SpanDetail({ ev }: { ev: ObsEvent }) {
           <KV k="各通道耗时" v={fmtLatency(d.latency_ms)} />
           {d.filtered_out ? <KV k="结构化过滤" v={`按类目/用时/用料/忌口剔除 ${d.filtered_out} 条`} /> : null}
           {d.filters_relaxed ? (
-            <p className="obs-note">食材条件把候选筛空了，已自动放宽为「类目 + 忌口」再检索一次。</p>
+            <p className="obs-note">候选被筛空了，已放宽食材/时间/难度条件重试一次，类目与忌口仍然保留。</p>
           ) : null}
           {Array.isArray(d.notes) && (d.notes as string[]).length ? (
             <p className="obs-note">{(d.notes as string[]).join('；')}</p>
@@ -976,12 +976,14 @@ function SpanDetail({ ev }: { ev: ObsEvent }) {
         <div className="obs-span-detail">
           {d.query ? <KV k="重排依据的问题" v={String(d.query)} /> : null}
           <div className="obs-doc-list">
-            {((d.candidates as Array<{ dish_id: string; name: string; score: number; channel: string }>) ?? []).map(
+            {((d.candidates as Array<{ dish_id: string; name: string; score: number; channel: string; channels?: string[] }>) ?? []).map(
               (c, i) => (
                 <div className="obs-doc" key={`${c.dish_id}-${i}`}>
                   <span className="obs-doc-rank">{i + 1}</span>
                   <span className="obs-doc-name">{c.name || shortDish(c.dish_id)}</span>
-                  <span className="obs-doc-channel">{chanLabel(c.channel)}</span>
+                  <span className="obs-doc-channel">
+                    {(c.channels?.length ? c.channels : [c.channel]).map(chanLabel).join(' · ')}
+                  </span>
                   <em className="obs-doc-score">{typeof c.score === 'number' ? c.score.toFixed(3) : c.score}</em>
                 </div>
               ),

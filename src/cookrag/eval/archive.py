@@ -121,6 +121,9 @@ class Archiver:
 
         comp = report.get("composite") or {}
         delta = report.get("delta")
+        # 调用方传入的是「运行参数」（模型、开关），报告里的 env 是「环境可信度」，
+        # 两者同名会互相覆盖；分开存，才可复现这一轮到底用了什么口径。
+        run_env = env or {}
         env = report.get("env") or {}
         quality = report.get("quality_gates") or {}
         env_bad = env.get("reliable") is False
@@ -156,6 +159,7 @@ class Archiver:
             "env_reason": env.get("reason") or "",
             "quality_gates": quality,
             "env": env or {},
+            "run_env": run_env,
             "report_dir": str(d),
         }
         meta.update(_git_info(self.repo))

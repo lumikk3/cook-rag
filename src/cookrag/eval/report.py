@@ -220,7 +220,10 @@ def dimension_scores(m: dict) -> dict[str, float | None]:
             (0.12, _norm("vision_e2e_top3", e2e.get("top3_accuracy"))),
             # 「敢答的时候准不准」：高置信档精度比总体准确率更决定能否直接用
             (0.18, _norm("vision_e2e_high_precision", e2e.get("high_precision"))),
-            (0.10, _norm("vision_hard_wrong", vision_m.get("hard_wrong_rate"))),
+            # e2e 才是生产路径的暴露面；没有 e2e 时才回落纯 CLIP 口径。
+            # 与 quality_gates 保持同一口径，否则质量门判过、分数却按另一套扣分。
+            (0.10, _norm("vision_hard_wrong",
+                         e2e.get("hard_wrong_rate", vision_m.get("hard_wrong_rate")))),
         ])),
     ])
     return {
@@ -337,6 +340,10 @@ def render_markdown(report: dict, baseline: dict | None = None) -> str:
                       f"这类失败比准确率低几分更伤——错还答得斩钉截铁。", ""]
     if comp.get("missing_dimensions"):
         lines.append(f"- 本次未评测的维度（已从权重剔除）：{'、'.join(comp['missing_dimensions'])}")
+    gen_m = m.get("generation") or {}
+    if gen_m.get("faithfulness_unjudged"):
+        lines.append(f"- 忠实性判官有 {gen_m['faithfulness_unjudged']} 条未返回，"
+                     f"实际只统计 {gen_m.get('faithfulness_n', 0)} 条，分数代表性有限")
     if comp.get("coverage"):
         lines.append("- 实际生效权重：" + "、".join(f"{k} {v:.0%}" for k, v in comp["coverage"].items()))
     if comp.get("missing_dimensions") or comp.get("coverage"):

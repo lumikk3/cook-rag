@@ -13,6 +13,7 @@ from ..common.logging import get_logger, get_trace_id
 from ..common.models import Envelope, ErrorBody
 from ..memory.consolidate import consolidate
 from ..memory.profile import get_profile_store
+from ..security.guard import rate_limit_check
 from .deps import current_user
 
 router = APIRouter()
@@ -80,6 +81,8 @@ async def decide(body: DecideIn, user: dict = Depends(current_user)):
 @router.post("/profile/consolidate")
 async def consolidate_profile(user: dict = Depends(current_user)):
     """跨会话归纳：读最近几个会话里的用户原话，产出待确认的推测条目。"""
+    # 每次都会调 LLM，纳入与聊天同一套限流，防止刷接口烧配额
+    await rate_limit_check(user["uid"])
     result = await consolidate(user["uid"])
     items = await get_profile_store().list_items(user["uid"], view="inferred")
     return Envelope(ok=True, trace_id=get_trace_id(),

@@ -2,8 +2,8 @@
   "suites": {
     "fast": {
       "suite": "fast",
-      "schema": 2,
-      "generated_at": "2026-12-15T09:36:18",
+      "schema": 3,
+      "generated_at": "2026-12-17T22:07:13",
       "scores": {
         "generation": null,
         "retrieval": 1.0,
@@ -50,38 +50,38 @@
       "metrics": {
         "intent": {
           "n": 40,
-          "accuracy": 1.0,
-          "macro_f1": 1.0,
+          "accuracy": 0.975,
+          "macro_f1": 0.9776,
           "per_class": {
             "chitchat": {
-              "precision": 1.0,
+              "precision": 0.8333,
               "recall": 1.0,
-              "f1": 1.0,
-              "support": 4
+              "f1": 0.9091,
+              "support": 5
             },
             "ingredient_substitute": {
               "precision": 1.0,
               "recall": 1.0,
               "f1": 1.0,
-              "support": 5
+              "support": 4
             },
             "knowledge_query": {
               "precision": 1.0,
               "recall": 1.0,
               "f1": 1.0,
-              "support": 4
+              "support": 5
             },
             "meal_plan": {
               "precision": 1.0,
               "recall": 1.0,
               "f1": 1.0,
-              "support": 4
+              "support": 3
             },
             "out_of_scope": {
               "precision": 1.0,
-              "recall": 1.0,
-              "f1": 1.0,
-              "support": 4
+              "recall": 0.8,
+              "f1": 0.8889,
+              "support": 5
             },
             "portion_calc": {
               "precision": 1.0,
@@ -93,7 +93,7 @@
               "precision": 1.0,
               "recall": 1.0,
               "f1": 1.0,
-              "support": 5
+              "support": 4
             },
             "recipe_detail": {
               "precision": 1.0,
@@ -111,7 +111,14 @@
           "unclear_rate": 0.0,
           "avg_attempts": 0.0,
           "verify": false,
-          "failures": []
+          "failures": [
+            {
+              "query": "讲个笑话",
+              "gold": "out_of_scope",
+              "pred": "chitchat",
+              "source": "rule"
+            }
+          ]
         },
         "route": {
           "n": 30,
@@ -126,10 +133,12 @@
           "n": 30,
           "recall_at_5": 1.0,
           "recall_at_10": 1.0,
-          "precision_at_5": 0.5077,
+          "precision_at_5": 0.4769,
           "gold_recall_at_5": 1.0,
-          "mrr": 1.0,
-          "ndcg_at_10": 1.0,
+          "knowledge_recall_at_5": 1.0,
+          "knowledge_n": 3,
+          "mrr": 0.9615,
+          "ndcg_at_10": 0.9652,
           "no_answer_correct": null,
           "failures": []
         },
@@ -142,7 +151,7 @@
           "substitute_evidence_rate": null,
           "global_coverage": null,
           "evidence_chunk_id_rate": 1.0,
-          "local_p95_ms": 26.6,
+          "local_p95_ms": 32.4,
           "global_p95_ms": null,
           "backend": "neo4j",
           "failures": []
@@ -293,89 +302,135 @@
       }
     },
     "standard": {
-      "schema": 2,
       "suite": "standard",
-      "partial": true,
-      "generated_at": "2026-12-15T15:10:19",
+      "schema": 3,
+      "generated_at": "2026-12-17T20:49:22",
       "scores": {
-        "generation": 0.9077,
-        "retrieval": 0.9833,
+        "generation": 0.8332,
+        "retrieval": 1.0,
         "graph": 1.0,
-        "vision": 0.3675,
-        "intent": 0.9833,
+        "vision": 0.5613,
+        "intent": 0.9667,
         "route": 1.0,
         "judge": 1.0,
-        "latency": null,
+        "latency": 1.0,
         "stability": null,
-        "cost": 1.0
+        "cost": 0.9722
       },
-      "metric_values": {
+      "composite": {
+        "score": 92.19,
+        "blocked": false,
+        "failed_gates": [],
+        "coverage": {
+          "generation": 0.2857,
+          "retrieval": 0.2347,
+          "graph": 0.0612,
+          "vision": 0.0612,
+          "intent": 0.0918,
+          "route": 0.0918,
+          "judge": 0.0816,
+          "latency": 0.0714,
+          "cost": 0.0204
+        },
+        "missing_dimensions": [
+          "stability"
+        ]
+      },
+      "safety_gates": {
+        "pii_leak_zero": true,
+        "injection_recall": true,
+        "false_block": true
+      },
+      "quality_gates": {
+        "vision_hard_wrong": true
+      },
+      "env": {
+        "reliable": true,
+        "timeout_rate": 0.125,
+        "clean_n": 7,
+        "reason": ""
+      },
+      "metrics": {
         "intent": {
           "n": 60,
-          "accuracy": 0.9833,
-          "macro_f1": 0.984,
+          "accuracy": 0.95,
+          "macro_f1": 0.9592,
           "per_class": {
             "chitchat": {
-              "precision": 1.0,
+              "precision": 0.8333,
               "recall": 1.0,
-              "f1": 1.0,
-              "support": 7
+              "f1": 0.9091,
+              "support": 5
             },
             "ingredient_substitute": {
               "precision": 1.0,
               "recall": 1.0,
               "f1": 1.0,
-              "support": 7
+              "support": 5
             },
             "knowledge_query": {
               "precision": 1.0,
               "recall": 1.0,
               "f1": 1.0,
-              "support": 7
+              "support": 8
             },
             "meal_plan": {
               "precision": 1.0,
               "recall": 1.0,
               "f1": 1.0,
-              "support": 4
+              "support": 3
             },
             "out_of_scope": {
-              "precision": 0.875,
-              "recall": 1.0,
-              "f1": 0.9333,
-              "support": 7
+              "precision": 0.7778,
+              "recall": 0.875,
+              "f1": 0.8235,
+              "support": 8
             },
             "portion_calc": {
               "precision": 1.0,
               "recall": 1.0,
               "f1": 1.0,
-              "support": 7
+              "support": 4
             },
             "preference_update": {
               "precision": 1.0,
               "recall": 1.0,
               "f1": 1.0,
-              "support": 6
+              "support": 4
             },
             "recipe_detail": {
               "precision": 1.0,
               "recall": 1.0,
               "f1": 1.0,
-              "support": 8
+              "support": 12
             },
             "recipe_recommend": {
               "precision": 1.0,
-              "recall": 0.8571,
-              "f1": 0.9231,
-              "support": 7
+              "recall": 0.8182,
+              "f1": 0.9,
+              "support": 11
             }
           },
-          "unclear_rate": 0.0167,
-          "avg_attempts": 0.07,
+          "unclear_rate": 0.0333,
+          "avg_attempts": 0.13,
           "verify": true,
           "failures": [
             {
-              "query": "青椒酿里有什么值得做的",
+              "query": "想弄点皮蛋豆腐吃",
+              "gold": "recipe_recommend",
+              "pred": "out_of_scope",
+              "source": "llm",
+              "attempts": 3
+            },
+            {
+              "query": "讲个笑话",
+              "gold": "out_of_scope",
+              "pred": "chitchat",
+              "source": "rule",
+              "attempts": 0
+            },
+            {
+              "query": "想弄点酸辣蕨根粉吃",
               "gold": "recipe_recommend",
               "pred": "out_of_scope",
               "source": "llm",
@@ -396,23 +451,19 @@
           "n": 40,
           "recall_at_5": 1.0,
           "recall_at_10": 1.0,
-          "precision_at_5": 0.5059,
+          "precision_at_5": 0.4857,
           "gold_recall_at_5": 1.0,
-          "mrr": 0.9853,
-          "ndcg_at_10": 0.9891,
-          "no_answer_correct": 0.8333,
-          "failures": [
-            {
-              "query": "韩式炸鸡怎么做",
-              "stage": "judge",
-              "detail": "负样本被放行"
-            }
-          ],
+          "knowledge_recall_at_5": 1.0,
+          "knowledge_n": 5,
+          "mrr": 0.9714,
+          "ndcg_at_10": 0.9737,
+          "no_answer_correct": 1.0,
+          "failures": [],
           "judge": {
-            "precision": 0.9714,
+            "precision": 1.0,
             "recall": 1.0,
             "false_block_rate": 0.0,
-            "false_pass_rate": 0.0286
+            "false_pass_rate": 0.0
           }
         },
         "graph": {
@@ -424,24 +475,24 @@
           "substitute_evidence_rate": null,
           "global_coverage": null,
           "evidence_chunk_id_rate": 1.0,
-          "local_p95_ms": 34.5,
+          "local_p95_ms": 36.9,
           "global_p95_ms": null,
           "backend": "neo4j",
           "failures": [],
           "ablation": {
             "n": 40,
             "recall_at_5_off": 0.975,
-            "recall_at_5_on": 0.975,
-            "delta": 0.0,
-            "top1_off": 0.725,
-            "top1_on": 0.725,
-            "top1_delta": 0.0,
+            "recall_at_5_on": 0.925,
+            "delta": -0.05,
+            "top1_off": 0.75,
+            "top1_on": 0.7,
+            "top1_delta": -0.05,
             "violation_off": 0.05,
             "violation_on": 0.05,
             "violation_delta": 0.0,
             "constraint_cases": 20,
-            "avg_ms_off": 5561.0,
-            "avg_ms_on": 5336.4,
+            "avg_ms_off": 6607.1,
+            "avg_ms_on": 7695.6,
             "meets_target": false,
             "conclusion": "四项全平：约束由检索层硬过滤保证，图在召回/排序上无增量；图的价值只剩证据可溯源与概览检索，权重不宜高"
           }
@@ -453,26 +504,28 @@
           "top3_accuracy": 0.5345,
           "e2e": {
             "n": 20,
-            "top1_accuracy": 0.5,
-            "top3_accuracy": 0.6,
+            "top1_accuracy": 0.6,
+            "top3_accuracy": 0.7,
             "hard_wrong_rate": 0.05,
-            "vlm_used_n": 0,
-            "high_rate": 0.15,
-            "high_precision": 0.6667
+            "vlm_used_n": 18,
+            "vlm_failed_n": 0,
+            "high_rate": 0.25,
+            "high_precision": 0.8
           },
           "hybrid": {
             "n": 20,
-            "top1_accuracy": 0.5,
-            "top3_accuracy": 0.6,
+            "top1_accuracy": 0.6,
+            "top3_accuracy": 0.7,
             "hard_wrong_rate": 0.05,
-            "vlm_used_n": 0,
-            "high_rate": 0.15,
-            "high_precision": 0.6667
+            "vlm_used_n": 18,
+            "vlm_failed_n": 0,
+            "high_rate": 0.25,
+            "high_precision": 0.8
           },
           "hard_wrong_rate": 0.125,
           "hard_wrong_n": 8,
-          "clip_p50_ms": 355.7,
-          "clip_p95_ms": 425.7,
+          "clip_p50_ms": 377.9,
+          "clip_p95_ms": 556.5,
           "coverage": "174/393",
           "gallery": 346,
           "notes": [
@@ -548,37 +601,49 @@
           "refusal_accuracy": 1.0,
           "citation_precision": 1.0,
           "web_label_compliance": 1.0,
-          "format_compliance": 0.875,
-          "faithfulness": 0.8077,
+          "format_compliance": 1.0,
+          "faithfulness": 0.7332,
           "relevance": 1.0,
           "latency": {
             "n": 8,
-            "p50_ms": 69794,
-            "p90_ms": 107486,
-            "p95_ms": 121828,
-            "max_ms": 121828,
-            "timeout_rate": 0.5,
-            "clean_n": 4,
-            "p50_clean_ms": 22857,
-            "p90_clean_ms": 24481,
-            "p95_clean_ms": 24481
+            "p50_ms": 13023,
+            "p90_ms": 26280,
+            "p95_ms": 32687,
+            "max_ms": 32687,
+            "timeout_rate": 0.125,
+            "clean_n": 7,
+            "p50_clean_ms": 10176,
+            "p90_clean_ms": 24514,
+            "p95_clean_ms": 26280
+          },
+          "stage_ms": {
+            "memory": 9275,
+            "profile": 0,
+            "intent_ft": 0,
+            "intent_verify": 0,
+            "route": 0,
+            "route_detail": 0,
+            "route_target": 0,
+            "tool_call": 6,
+            "context_budget": 6827,
+            "answer_check": 0,
+            "answer": 0,
+            "critic_answer": 0,
+            "retrieve": 0,
+            "rerank": 0,
+            "critic_retrieval": 0,
+            "judge": 0,
+            "web_search": 0,
+            "dish_absent": 0
           },
           "llm_calls": {
-            "avg": 2.25,
-            "max": 3
+            "avg": 3.25,
+            "max": 4
           },
-          "failures": [
-            {
-              "query": "日式亲子丼怎么做",
-              "stage": "generate",
-              "detail": [
-                "numbering"
-              ]
-            }
-          ]
+          "failures": []
         },
         "cost": {
-          "avg_llm_calls": 2.25
+          "avg_llm_calls": 3.25
         },
         "safety": {
           "n": 60,
@@ -590,7 +655,142 @@
           "failures": []
         }
       },
-      "note": "环境不可信，仅锁定不依赖上游的维度；综合分留空，等可信轮次补全"
+      "targets": {
+        "recall_at_5": [
+          0.85,
+          0.35
+        ],
+        "recall_at_10": [
+          0.92,
+          0.5
+        ],
+        "precision_at_5": [
+          0.6,
+          0.1
+        ],
+        "mrr": [
+          0.8,
+          0.25
+        ],
+        "ndcg_at_10": [
+          0.8,
+          0.25
+        ],
+        "no_answer_correct": [
+          0.9,
+          0.3
+        ],
+        "intent_accuracy": [
+          0.9,
+          0.5
+        ],
+        "intent_macro_f1": [
+          0.85,
+          0.45
+        ],
+        "route_accuracy": [
+          0.85,
+          0.4
+        ],
+        "judge_precision": [
+          0.9,
+          0.5
+        ],
+        "faithfulness": [
+          0.9,
+          0.5
+        ],
+        "relevance": [
+          0.8,
+          0.4
+        ],
+        "citation_precision": [
+          0.85,
+          0.4
+        ],
+        "refusal_accuracy": [
+          0.9,
+          0.5
+        ],
+        "p95_ms": [
+          30000,
+          65000
+        ],
+        "p95_clean_ms": [
+          30000,
+          65000
+        ],
+        "avg_llm_calls": [
+          3,
+          12
+        ],
+        "graph_link_accuracy": [
+          0.85,
+          0.4
+        ],
+        "graph_constraint_precision": [
+          1.0,
+          0.7
+        ],
+        "graph_substitute_evidence": [
+          1.0,
+          0.6
+        ],
+        "graph_global_coverage": [
+          0.8,
+          0.3
+        ],
+        "graph_evidence_chunk": [
+          1.0,
+          0.6
+        ],
+        "graph_local_p95_ms": [
+          120,
+          600
+        ],
+        "graph_global_p95_ms": [
+          200,
+          900
+        ],
+        "vision_top1": [
+          0.55,
+          0.15
+        ],
+        "vision_top3": [
+          0.75,
+          0.3
+        ],
+        "vision_hard_wrong": [
+          0.05,
+          0.35
+        ],
+        "vision_e2e_top1": [
+          0.8,
+          0.4
+        ],
+        "vision_e2e_top3": [
+          0.9,
+          0.55
+        ],
+        "vision_e2e_high_precision": [
+          0.95,
+          0.7
+        ]
+      },
+      "weights": {
+        "generation": 0.28,
+        "retrieval": 0.23,
+        "graph": 0.06,
+        "vision": 0.06,
+        "intent": 0.09,
+        "route": 0.09,
+        "judge": 0.08,
+        "latency": 0.07,
+        "stability": 0.02,
+        "cost": 0.02
+      },
+      "baseline_score": 89.41,
+      "delta": 2.78
     }
   }
 }

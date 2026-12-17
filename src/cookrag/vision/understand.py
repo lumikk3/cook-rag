@@ -42,11 +42,13 @@ class VisionResult:
     tier: str = "low"                                           # high | mid | low | off_scope
     notes: list[str] = field(default_factory=list)
     vlm: dict = field(default_factory=dict)
+    vlm_failed: bool = False                                 # VLM 调用失败，本次退纯 CLIP
 
     def to_trace(self) -> dict:
         return {"method": self.method, "tier": self.tier,
                 "confidence": round(self.confidence, 3),
                 "is_food": self.is_food,
+                "vlm_failed": self.vlm_failed,
                 "candidates": [{"dish_id": c.get("dish_id"), "name": c.get("name"),
                                 "score": round(float(c.get("score") or 0), 3)}
                                for c in self.dish_candidates[:5]],
@@ -129,19 +131,36 @@ async def _vlm_look(path: str) -> dict:
     mime = mimetypes.guess_type(path)[0] or "image/jpeg"
     b64 = base64.b64encode(Path(path).read_bytes()).decode()
     llm = get_llm()
+    s = get_settings()
+    # 快模型连不上时（不同厂商，各有各的可用性）退一次主模型：多模态调用同样是外部依赖，
+    # 不能因为快模型挂了就让整条视觉链路退回纯 CLIP。配了独立视觉模型时不再退文本档位。
+    tiers = [True] if (s.llm_model_vision or s.llm_model_fast == s.llm_model_main) \
+        else [True, False]
     for prompt in (_VLM_USER, "这是什么菜？只输出 JSON：{\"is_food\":true,\"dish_candidates\":[],"
                               "\"ingredients\":[],\"confidence\":0.0}"):
-        try:
-            raw = await llm.generate_mm(_VLM_SYS, prompt, image_b64=b64, mime=mime, fast=True)
-        except Exception as exc:  # noqa: BLE001
-            log.warning("vlm_failed", error=str(exc)[:120])
-            return {}
-        i = raw.find("{")
-        if i >= 0:
+        for fast in tiers:
+            try:
+                raw = await llm.generate_mm(_VLM_SYS, prompt, image_b64=b64, mime=mime, fast=fast)
+            except Exception as exc:  # noqa: BLE001
+                # 上游是多模态还是纯文本、TLS 是被代理掐断还是 4xx，单看 user_message
+                # 全是「模型服务暂时不可用」；把底层异常类型带进日志便于区分。
+                cause = type(exc.__cause__).__name__ if exc.__cause__ else ""
+                log.warning("vlm_failed", error=str(exc)[:120], cause=cause, fast=fast)
+                continue
+            i = raw.find("{")
+            if i < 0:
+                # 模型回了话但没按 JSON 输出（常见于不支持看图、只回一句描述）。
+                # 以前这里静默返回 {}，评测只能写成「VLM 不可用」，看不出是模型不配合。
+                log.warning("vlm_unparsed", snippet=(raw or "")[:120], fast=fast)
+                break
             try:
                 return json.loads(raw[i:raw.rfind("}") + 1])
             except json.JSONDecodeError:
-                continue
+                log.warning("vlm_bad_json", snippet=raw[i:i + 120], fast=fast)
+                break
+        else:
+            # 两个档位都拿不到响应：换一句提示词也不会变好，直接退纯 CLIP
+            return {}
     return {}
 
 
@@ -201,26 +220,48 @@ async def understand_image(path: str, top_k: int | None = None,
         res.method = "hybrid"
         res.is_food = bool(vlm.get("is_food", True))
         if not res.is_food:
-            res.tier = "off_scope"
-            res.notes.append(str(vlm.get("refusal_reason") or "图里不是菜品"))
+            # VLM 的「不是菜品」也要有置信度支撑：蛋糕制作过程图曾被判 false（置信 0.35），
+            # 高置信直接拒答是对的，低置信却会把能对上的菜图挡在门外。
+            if float(vlm.get("confidence") or 0) >= 0.5:
+                res.tier = "off_scope"
+                res.notes.append(str(vlm.get("refusal_reason") or "图里不是菜品"))
+                return res
+            res.is_food = True
+            res.notes.append("VLM 怀疑不是成品菜但置信度低，继续按图片候选判断")
+            res.tier = "mid" if top1 >= mid else "low"
             return res
         res.ingredients = _norm_ingredients(list(vlm.get("ingredients") or []))
         named = match_dish_names([str(x) for x in (vlm.get("dish_candidates") or [])])
         if named:
             agree = any(n["dish_id"] == cands[0]["dish_id"] for n in named[:2])
-            if agree or top1 >= mid:
-                merged: dict[str, dict] = {}
-                for c in named[:3]:
-                    merged[c["dish_id"]] = {**c, "image_path": cands[0].get("image_path")}
-                for c in cands[:3]:
-                    merged.setdefault(c["dish_id"], c)
-                res.dish_candidates = list(merged.values())[:3]
-                res.tier = "high" if agree else "mid"
+            if agree:
+                # 双路一致：CLIP 首选已被印证，保留 CLIP 排序（VLM 的首名可能是泛称，
+                # 换序只会把已对齐的菜顶掉），直接定论。
+                res.tier = "high"
                 res.confidence = max(top1, float(vlm.get("confidence") or 0))
                 return res
+            if top1 >= mid:
+                # DECISION: 两路不一致而 CLIP 分不低时，不拿 VLM 覆盖 CLIP 首选——
+                # 实测 油泼辣子/回锅肉 都被 VLM 的近似菜名顶错过。降为 mid，请用户确认。
+                res.tier = "mid"
+                return res
+            # CLIP 很低置信、VLM 给出了库内可对齐的菜名：以 VLM 为主，但只敢定到 mid
+            merged: dict[str, dict] = {}
+            for c in named[:3]:
+                merged[c["dish_id"]] = {**c, "image_path": cands[0].get("image_path")}
+            for c in cands[:3]:
+                merged.setdefault(c["dish_id"], c)
+            res.dish_candidates = list(merged.values())[:3]
+            res.tier = "mid"
+            res.confidence = max(top1, float(vlm.get("confidence") or 0))
+            return res
         res.tier = "mid" if top1 >= mid else "low"
         return res
 
     res.tier = "mid" if top1 >= mid else "low"
-    res.notes.append("VLM 不可用，只用 CLIP 判断")
+    if cfg.get("send_image_to_vlm", True):
+        res.vlm_failed = True
+        res.notes.append("VLM 调用失败（上游不可用），本次只用 CLIP 判断")
+    else:
+        res.notes.append("VLM 已关闭，只用 CLIP 判断")
     return res

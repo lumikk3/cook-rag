@@ -133,7 +133,7 @@ async def run_vision(limit: int | None = None, use_vlm: bool = False,
         # 双路融合（CLIP + VLM）：用户视角的「传张图能不能答对」
         cap = e2e_limit or min(len(cases), 20)
         hyb_cases = cases[:min(len(cases), cap)]
-        hyb1 = hyb3 = hn = hw = vlm_n = hi_n = hi_ok = 0
+        hyb1 = hyb3 = hn = hw = vlm_n = hi_n = hi_ok = vlm_fail = 0
         for c in hyb_cases:
             path = corpus / c["rel_path"]
             if not path.is_file():
@@ -148,8 +148,12 @@ async def run_vision(limit: int | None = None, use_vlm: bool = False,
                                  "detail": f"VLM 路径失败 {str(exc)[:60]}"})
                 continue
             names = [x.get("dish_id") for x in vr.dish_candidates]
-            if "vlm" in (vr.method or ""):
+            # method 实际取值是 clip|hybrid|none，用子串 "vlm" 永远匹配不到 hybrid，
+            # 会把「VLM 用上了」误报成 0。以是否拿到 VLM 结果为准。
+            if vr.vlm or (vr.method or "") in ("hybrid", "vlm"):
                 vlm_n += 1
+            if vr.vlm_failed:
+                vlm_fail += 1
             hn += 1
             top1_ok = bool(names) and _dish_match(names[0], c["gold_dish"])
             if vr.tier == "high":
@@ -169,11 +173,23 @@ async def run_vision(limit: int | None = None, use_vlm: bool = False,
                    "top3_accuracy": round(hyb3 / hn, 4) if hn else None,
                    "hard_wrong_rate": round(hw / hn, 4) if hn else None,
                    "vlm_used_n": vlm_n,
+                   "vlm_failed_n": vlm_fail,
                    "high_rate": round(hi_n / hn, 4) if hn else None,
                    "high_precision": round(hi_ok / hi_n, 4) if hi_n else None}
     else:
         out_hyb = None
 
+    notes = ["top1/top3 是纯 CLIP 口径（检索上限）；e2e 是 CLIP+VLM 端到端（用户视角）",
+             "负样本（非菜品图）语料里没有，非食物拒答率本轮未测",
+             "食材 P/R/F1 需要人工标注图，本轮未测（gold_ingredients 为菜谱代理标签）"]
+    if out_hyb and out_hyb["n"] == 0:
+        notes.append("e2e 用例全部失败，未产生有效样本")
+    elif out_hyb and out_hyb["vlm_used_n"] == 0:
+        if out_hyb["vlm_failed_n"]:
+            notes.append(f"VLM 调用失败 {vlm_fail}/{hn} 次，e2e 实为纯 CLIP 口径，"
+                         "不代表双路融合能力，排查上游多模态服务后再看此分")
+        else:
+            notes.append("全部图片都落在 CLIP 高置信档，本次未触发 VLM 校验")
     return {
         "n": n,
         "available": True,
@@ -187,9 +203,7 @@ async def run_vision(limit: int | None = None, use_vlm: bool = False,
         "clip_p95_ms": _p95(lat),
         "coverage": _coverage(),
         "gallery": store.count(),
-        "notes": ["top1/top3 是纯 CLIP 口径（检索上限）；e2e 是 CLIP+VLM 端到端（用户视角）",
-                  "负样本（非菜品图）语料里没有，非食物拒答率本轮未测",
-                  "食材 P/R/F1 需要人工标注图，本轮未测（gold_ingredients 为菜谱代理标签）"],
+        "notes": notes,
         "failures": failures[:12],
     }
 

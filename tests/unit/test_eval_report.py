@@ -67,6 +67,20 @@ def test_vision_blends_clip_and_e2e():
     assert 0.0 <= clip_only <= 1.0
 
 
+def test_vision_hard_wrong_score_uses_e2e_rate():
+    """质量门用 e2e 硬答率，分数也必须用同一口径，否则门过了分还按 CLIP 扣。"""
+    clip_bad = {"top1_accuracy": 0.41, "top3_accuracy": 0.53,
+                "hard_wrong_rate": 0.50,
+                "e2e": {"top1_accuracy": 0.45, "top3_accuracy": 0.6,
+                        "hard_wrong_rate": 0.05}}
+    e2e_bad = {"top1_accuracy": 0.41, "top3_accuracy": 0.53,
+               "hard_wrong_rate": 0.0,
+               "e2e": {"top1_accuracy": 0.45, "top3_accuracy": 0.6,
+                       "hard_wrong_rate": 0.50}}
+    assert R.dimension_scores({"vision": clip_bad})["vision"] > \
+        R.dimension_scores({"vision": e2e_bad})["vision"]
+
+
 def test_vision_hard_wrong_is_a_quality_gate():
     ok = R.quality_gates({"vision": {"hard_wrong_rate": 0.125}})
     good = R.quality_gates({"vision": {"hard_wrong_rate": 0.05}})

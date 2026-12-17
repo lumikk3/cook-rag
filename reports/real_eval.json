@@ -1,0 +1,1161 @@
+{
+  "dataset": "real_user_queries.jsonl",
+  "source": "author_written_realistic",
+  "n_total": 60,
+  "n_answerable": 53,
+  "n_no_answer": 7,
+  "retrieval": {
+    "recall_at_5": {
+      "mean": 0.8679,
+      "n": 53,
+      "ci95": [
+        0.7736,
+        0.9434
+      ]
+    },
+    "mrr": {
+      "mean": 0.8796,
+      "n": 53,
+      "ci95": [
+        0.8088,
+        0.9403
+      ]
+    },
+    "constraint_violation_rate": {
+      "mean": 0.0,
+      "n": 5,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    },
+    "n_constraint": 5
+  },
+  "refusal": {
+    "accuracy": {
+      "mean": 1.0,
+      "n": 7,
+      "ci95": [
+        1.0,
+        1.0
+      ]
+    },
+    "n": 7
+  },
+  "generation": {
+    "n": 20,
+    "citation_precision": {
+      "mean": 0.4286,
+      "n": 14,
+      "ci95": [
+        0.1429,
+        0.7143
+      ]
+    },
+    "format_compliance": {
+      "mean": 0.8,
+      "n": 20,
+      "ci95": [
+        0.6,
+        0.95
+      ]
+    },
+    "faithfulness": {
+      "mean": 0.6176,
+      "n": 11,
+      "ci95": [
+        0.5245,
+        0.7208
+      ]
+    },
+    "latency": {
+      "n": 20,
+      "p50_ms": 9000,
+      "p90_ms": 22568,
+      "p95_ms": 23471,
+      "max_ms": 23950,
+      "timeout_rate": 0.0,
+      "clean_n": 20,
+      "p50_clean_ms": 9000,
+      "p90_clean_ms": 22568,
+      "p95_clean_ms": 23471
+    }
+  },
+  "by_kind": {
+    "explicit": {
+      "n": 15,
+      "hits": 15,
+      "recall_at_5": 1.0
+    },
+    "paraphrase": {
+      "n": 10,
+      "hits": 10,
+      "recall_at_5": 1.0
+    },
+    "ingredient": {
+      "n": 10,
+      "hits": 9,
+      "recall_at_5": 0.9
+    },
+    "constraint": {
+      "n": 10,
+      "hits": 5,
+      "recall_at_5": 0.5
+    },
+    "knowledge": {
+      "n": 8,
+      "hits": 7,
+      "recall_at_5": 0.875
+    }
+  },
+  "failures": [
+    {
+      "id": "ru-027",
+      "query": "只剩鸡蛋、西红柿和米饭，能凑一顿吗",
+      "stage": "retrieve",
+      "detail": "前5未命中；返回：['蛋炒饭', '西红柿鸡蛋挂面', '韩式拌饭']"
+    },
+    {
+      "id": "ru-036",
+      "query": "两个人吃，一荤一素，半小时内搞定，不要辣",
+      "stage": "retrieve",
+      "detail": "前5未命中；返回：['豆角焖面', '照烧鸡腿饭', '干煎阿根廷红虾']"
+    },
+    {
+      "id": "ru-037",
+      "query": "三菜一汤，四个人，别太油腻",
+      "stage": "retrieve",
+      "detail": "前5未命中；返回：['陈皮排骨汤', '黄瓜皮蛋汤', '生汆丸子汤']"
+    },
+    {
+      "id": "ru-040",
+      "query": "给老人做，软烂一点，少盐，有肉有菜",
+      "stage": "retrieve",
+      "detail": "前5未命中；返回：['老妈蹄花', '韩式拌饭', '羊排焖面']"
+    },
+    {
+      "id": "ru-041",
+      "query": "带饭上班，前一晚做好，第二天微波炉热，不要汤汤水水",
+      "stage": "retrieve",
+      "detail": "前5未命中；返回：['微波炉腊肠煲仔饭', '微波炉蛋糕', '微波炉荷包蛋']"
+    },
+    {
+      "id": "ru-044",
+      "query": "想吃面，但不想揉面，15 分钟",
+      "stage": "retrieve",
+      "detail": "前5未命中；返回：['雷椒皮蛋', '蒸箱鸡蛋羹', '蒜蓉空心菜']"
+    },
+    {
+      "id": "ru-053",
+      "query": "生熟案板要分开吗",
+      "stage": "retrieve",
+      "detail": "前5未命中；返回：['炒河粉', '学习用刀', '糖醋鲤鱼']"
+    }
+  ],
+  "records": [
+    {
+      "id": "ru-001",
+      "query": "红烧肉用五花肉还是前腿肉更好吃？",
+      "kind": "explicit",
+      "ranked": [
+        "meat_dish/徽派红烧肉/徽派红烧肉",
+        "meat_dish/湖南家常红烧肉/湖南家常红烧肉",
+        "meat_dish/红烧肉/南派红烧肉",
+        "meat_dish/红烧肉/简易红烧肉",
+        "meat_dish/回锅肉/回锅肉"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-002",
+      "query": "土豆炖排骨要炖多久才烂糊",
+      "kind": "explicit",
+      "ranked": [
+        "meat_dish/土豆炖排骨/土豆炖排骨",
+        "vegetable_dish/鸡蛋火腿炒黄瓜",
+        "meat_dish/糖醋排骨/糖醋排骨",
+        "meat_dish/新疆大盘鸡/新疆大盘鸡",
+        "meat_dish/豉汁排骨"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-003",
+      "query": "宫保鸡丁的花生米什么时候放才脆",
+      "kind": "explicit",
+      "ranked": [
+        "meat_dish/宫保鸡丁/宫保鸡丁",
+        "staple/凉粉/凉粉",
+        "vegetable_dish/凉拌油麦菜",
+        "aquatic/黄油煎虾/黄油煎虾",
+        "meat_dish/蚂蚁上树"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-004",
+      "query": "酸梅汤熬完能放几天",
+      "kind": "explicit",
+      "ranked": [
+        "drink/酸梅汤/酸梅汤",
+        "vegetable_dish/陕北熬豆角",
+        "breakfast/金枪鱼酱三明治",
+        "dessert/芋泥雪媚娘/芋泥雪媚娘",
+        "vegetable_dish/凉拌木耳/凉拌木耳"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-005",
+      "query": "清蒸鲈鱼蒸几分钟，要不要提前腌",
+      "kind": "explicit",
+      "ranked": [
+        "aquatic/清蒸鲈鱼/清蒸鲈鱼",
+        "meat_dish/清蒸鳜鱼/清蒸鳜鱼",
+        "aquatic/鳊鱼炖豆腐/鳊鱼炖豆腐",
+        "meat_dish/孜然牛肉",
+        "breakfast/蒸水蛋"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-006",
+      "query": "回锅肉的肉片怎么切才不卷",
+      "kind": "explicit",
+      "ranked": [
+        "meat_dish/回锅肉/回锅肉",
+        "meat_dish/水煮肉片",
+        "meat_dish/洋葱炒猪肉",
+        "meat_dish/香干芹菜炒肉/香干芹菜炒肉",
+        "meat_dish/辣椒炒肉"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-007",
+      "query": "可乐鸡翅收汁到什么程度",
+      "kind": "explicit",
+      "ranked": [
+        "meat_dish/可乐鸡翅",
+        "aquatic/肉蟹煲",
+        "meat_dish/田螺酿/田螺酿",
+        "meat_dish/烤鸡翅",
+        "drink/可乐桶"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-008",
+      "query": "麻婆豆腐用老豆腐还是嫩豆腐",
+      "kind": "explicit",
+      "ranked": [
+        "vegetable_dish/脆皮豆腐",
+        "meat_dish/麻婆豆腐/麻婆豆腐",
+        "vegetable_dish/皮蛋豆腐",
+        "vegetable_dish/凉拌豆腐",
+        "aquatic/鳊鱼炖豆腐/鳊鱼炖豆腐"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-009",
+      "query": "水煮鱼最后泼油要几成热",
+      "kind": "explicit",
+      "ranked": [
+        "aquatic/红烧鱼",
+        "drink/B52轰炸机",
+        "aquatic/糖醋鲤鱼/糖醋鲤鱼",
+        "aquatic/红烧鱼头",
+        "aquatic/水煮鱼"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-010",
+      "query": "糖醋排骨的糖醋比例",
+      "kind": "explicit",
+      "ranked": [
+        "meat_dish/糖醋排骨/糖醋排骨",
+        "meat_dish/糖醋里脊",
+        "condiment/糖醋汁",
+        "meat_dish/醉排骨/醉排骨",
+        "drink/耙耙柑茶/耙耙柑茶"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-011",
+      "query": "皮蛋瘦肉粥的米要提前泡吗",
+      "kind": "explicit",
+      "ranked": [
+        "soup/皮蛋瘦肉粥",
+        "soup/腊八粥",
+        "vegetable_dish/皮蛋豆腐",
+        "staple/蛋炒饭",
+        "meat_dish/冬瓜桑拿鸡"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-012",
+      "query": "扬州炒饭用隔夜饭还是新饭",
+      "kind": "explicit",
+      "ranked": [
+        "staple/扬州炒饭/扬州炒饭",
+        "aquatic/糖醋鲤鱼/糖醋鲤鱼",
+        "dessert/戚风蛋糕/戚风蛋糕",
+        "staple/可乐炒饭",
+        "staple/蛋炒饭"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-013",
+      "query": "地三鲜的茄子怎么不吸油",
+      "kind": "explicit",
+      "ranked": [
+        "vegetable_dish/地三鲜/地三鲜",
+        "vegetable_dish/蒲烧茄子",
+        "vegetable_dish/炒茄子",
+        "staple/印度焖饭",
+        "condiment/油泼辣子/油泼辣子"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-014",
+      "query": "蒜蓉西兰花焯水多久",
+      "kind": "explicit",
+      "ranked": [
+        "vegetable_dish/蒜蓉西兰花",
+        "meat_dish/鱼香肉丝",
+        "soup/排骨山药玉米汤/排骨山药玉米汤",
+        "aquatic/水煮鱼",
+        "vegetable_dish/蒜蓉炒芹菜/蒜蓉炒芹菜"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-015",
+      "query": "蚂蚁上树粉丝泡多久",
+      "kind": "explicit",
+      "ranked": [
+        "meat_dish/蚂蚁上树",
+        "soup/生汆丸子汤",
+        "vegetable_dish/上汤娃娃菜/上汤娃娃菜",
+        "staple/煮泡面加蛋",
+        "drink/冰粉/冰粉"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-016",
+      "query": "番茄炒蛋咋做才能出汤",
+      "kind": "paraphrase",
+      "ranked": [
+        "soup/西红柿鸡蛋汤",
+        "vegetable_dish/西红柿炒鸡蛋",
+        "soup/番茄牛肉蛋花汤",
+        "vegetable_dish/西葫芦炒鸡蛋/西葫芦炒鸡蛋",
+        "breakfast/美式炒蛋"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-017",
+      "query": "想弄个酸辣土豆丝，刀工不行能用擦丝器吗",
+      "kind": "paraphrase",
+      "ranked": [
+        "vegetable_dish/酸辣土豆丝",
+        "vegetable_dish/炒土豆和胡萝卜蒸菜",
+        "soup/西红柿鸡蛋汤",
+        "meat_dish/红烧肉/简易红烧肉",
+        "vegetable_dish/拔丝土豆/拔丝土豆"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-018",
+      "query": "凉拌黄瓜怎么拌才脆",
+      "kind": "paraphrase",
+      "ranked": [
+        "vegetable_dish/凉拌黄瓜",
+        "semi-finished/凉皮",
+        "staple/酱拌荞麦面/酱拌荞麦面",
+        "soup/黄瓜皮蛋汤",
+        "vegetable_dish/鸡蛋火腿炒黄瓜"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-019",
+      "query": "紫菜蛋花汤咋做不腥",
+      "kind": "paraphrase",
+      "ranked": [
+        "soup/紫菜蛋花汤",
+        "vegetable_dish/鸡蛋花/鸡蛋花",
+        "meat_dish/农家一碗香/农家一碗香",
+        "meat_dish/桂林十八酿/桂林十八酿",
+        "soup/番茄牛肉蛋花汤"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-020",
+      "query": "洋葱炒鸡蛋要放多少盐",
+      "kind": "paraphrase",
+      "ranked": [
+        "vegetable_dish/洋葱炒鸡蛋/洋葱炒鸡蛋",
+        "vegetable_dish/鸡蛋羹/鸡蛋羹",
+        "vegetable_dish/炸洋葱花/炸洋葱花",
+        "meat_dish/冷吃兔",
+        "condiment/葱油"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-021",
+      "query": "手撕包菜为啥要手撕",
+      "kind": "paraphrase",
+      "ranked": [
+        "vegetable_dish/手撕包菜/手撕包菜",
+        "breakfast/手抓饼",
+        "staple/豆角焖面/豆角焖面",
+        "vegetable_dish/乾隆白菜/乾隆白菜",
+        "vegetable_dish/白灼菜心/白灼菜心"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-022",
+      "query": "咖喱肥牛用哪种咖喱块",
+      "kind": "paraphrase",
+      "ranked": [
+        "meat_dish/咖喱肥牛/咖喱肥牛",
+        "meat_dish/巴基斯坦牛肉咖喱/巴基斯坦牛肉咖喱",
+        "staple/日式咖喱饭/日式咖喱饭",
+        "meat_dish/尖叫牛蛙/尖叫牛蛙",
+        "staple/日式肥牛丼饭/日式肥牛丼饭"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-023",
+      "query": "冬瓜酿肉的肉馅怎么调",
+      "kind": "paraphrase",
+      "ranked": [
+        "meat_dish/冬瓜酿肉/冬瓜酿肉",
+        "meat_dish/桂林十八酿/桂林十八酿",
+        "meat_dish/青椒酿/青椒酿",
+        "vegetable_dish/红烧冬瓜/红烧冬瓜",
+        "meat_dish/田螺酿/田螺酿"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-024",
+      "query": "清炒花菜要不要焯水",
+      "kind": "paraphrase",
+      "ranked": [
+        "vegetable_dish/干锅花菜/干锅花菜",
+        "vegetable_dish/清炒花菜",
+        "meat_dish/荷兰豆炒腊肠/荷兰豆炒腊肠",
+        "meat_dish/杀猪菜",
+        "aquatic/水煮鱼"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-025",
+      "query": "皮蛋豆腐的酱汁怎么调",
+      "kind": "paraphrase",
+      "ranked": [
+        "vegetable_dish/皮蛋豆腐",
+        "vegetable_dish/脆皮豆腐",
+        "vegetable_dish/雷椒皮蛋",
+        "meat_dish/麻婆豆腐/麻婆豆腐",
+        "breakfast/韩国麻药鸡蛋"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-026",
+      "query": "家里有鸡腿肉和酸奶，能做啥",
+      "kind": "ingredient",
+      "ranked": [
+        "staple/印度焖饭",
+        "meat_dish/黄油鸡",
+        "meat_dish/葱烧鸡腿",
+        "meat_dish/香菇滑鸡/香菇滑鸡",
+        "meat_dish/意式烤鸡"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-027",
+      "query": "只剩鸡蛋、西红柿和米饭，能凑一顿吗",
+      "kind": "ingredient",
+      "ranked": [
+        "staple/蛋炒饭",
+        "staple/西红柿鸡蛋挂面/西红柿鸡蛋挂面",
+        "staple/韩式拌饭/韩式拌饭",
+        "breakfast/水煮玉米",
+        "meat_dish/葱烧鸡腿"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-028",
+      "query": "有土豆、茄子和青椒，想做地三鲜",
+      "kind": "ingredient",
+      "ranked": [
+        "vegetable_dish/地三鲜/地三鲜",
+        "vegetable_dish/茄子炖土豆",
+        "vegetable_dish/酸辣土豆丝",
+        "meat_dish/青椒土豆炒肉/青椒土豆炒肉",
+        "meat_dish/干煸仔鸡/干煸仔鸡"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-029",
+      "query": "冰箱里有五花肉和包菜，想炒个下饭菜",
+      "kind": "ingredient",
+      "ranked": [
+        "vegetable_dish/手撕包菜/手撕包菜",
+        "vegetable_dish/干锅花菜/干锅花菜",
+        "meat_dish/梅菜扣肉/梅菜扣肉",
+        "meat_dish/红烧肉/简易红烧肉",
+        "meat_dish/回锅肉/回锅肉"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-030",
+      "query": "买了牛腩，除了炖还能怎么做",
+      "kind": "ingredient",
+      "ranked": [
+        "meat_dish/柱候牛腩/柱候牛腩",
+        "meat_dish/广式萝卜牛腩/广式萝卜牛腩",
+        "meat_dish/西红柿牛腩/西红柿牛腩",
+        "soup/罗宋汤",
+        "soup/玉米排骨汤/玉米排骨汤"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-031",
+      "query": "有虾和蒜，想做蒜蓉虾",
+      "kind": "ingredient",
+      "ranked": [
+        "aquatic/蒜蓉虾/蒜蓉虾",
+        "meat_dish/芥末罗氏虾/芥末罗氏虾",
+        "aquatic/蒜香黄油虾/蒜香黄油虾",
+        "aquatic/白灼虾/白灼虾",
+        "aquatic/小龙虾/小龙虾"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-032",
+      "query": "剩下半只鸡，想做个凉菜",
+      "kind": "ingredient",
+      "ranked": [
+        "meat_dish/姜炒鸡/姜炒鸡",
+        "meat_dish/口水鸡/口水鸡",
+        "meat_dish/香菇滑鸡/香菇滑鸡",
+        "meat_dish/凉拌鸡丝/凉拌鸡丝",
+        "meat_dish/黄焖鸡"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph"
+      ]
+    },
+    {
+      "id": "ru-033",
+      "query": "有豆腐和皮蛋，5 分钟能做什么",
+      "kind": "ingredient",
+      "ranked": [
+        "vegetable_dish/皮蛋豆腐",
+        "vegetable_dish/雷椒皮蛋",
+        "vegetable_dish/脆皮豆腐",
+        "aquatic/鳊鱼炖豆腐/鳊鱼炖豆腐",
+        "meat_dish/麻婆豆腐/麻婆豆腐"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-034",
+      "query": "家里有排骨和玉米，想煲汤",
+      "kind": "ingredient",
+      "ranked": [
+        "soup/玉米排骨汤/玉米排骨汤",
+        "soup/排骨山药玉米汤/排骨山药玉米汤",
+        "soup/排骨苦瓜汤/排骨苦瓜汤",
+        "soup/陈皮排骨汤/陈皮排骨汤",
+        "meat_dish/土豆炖排骨/土豆炖排骨"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-035",
+      "query": "有速冻水饺，除了水煮还能怎么弄",
+      "kind": "ingredient",
+      "ranked": [
+        "semi-finished/速冻水饺",
+        "semi-finished/速冻汤圆/速冻汤圆",
+        "breakfast/煎饺",
+        "staple/手工水饺",
+        "staple/红芸豆拌饭"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph"
+      ]
+    },
+    {
+      "id": "ru-036",
+      "query": "两个人吃，一荤一素，半小时内搞定，不要辣",
+      "kind": "constraint",
+      "ranked": [
+        "staple/豆角焖面/豆角焖面",
+        "staple/照烧鸡腿饭",
+        "aquatic/干煎阿根廷红虾/干煎阿根廷红虾",
+        "staple/醪糟小汤圆",
+        "vegetable_dish/芹菜拌茶树菇/芹菜拌茶树菇"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-037",
+      "query": "三菜一汤，四个人，别太油腻",
+      "kind": "constraint",
+      "ranked": [
+        "soup/陈皮排骨汤/陈皮排骨汤",
+        "soup/黄瓜皮蛋汤",
+        "soup/生汆丸子汤",
+        "meat_dish/水煮肉片",
+        "staple/鹰嘴豆炸饼"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph"
+      ]
+    },
+    {
+      "id": "ru-038",
+      "query": "减脂期，高蛋白低油，半小时内吃上",
+      "kind": "constraint",
+      "ranked": [
+        "staple/麻辣减脂荞麦面",
+        "vegetable_dish/家常日本豆腐",
+        "aquatic/清蒸鲈鱼/清蒸鲈鱼",
+        "vegetable_dish/凉拌黄瓜",
+        "aquatic/白灼虾/白灼虾"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph"
+      ]
+    },
+    {
+      "id": "ru-039",
+      "query": "家里有人不吃香菜，做个川菜，微辣",
+      "kind": "constraint",
+      "ranked": [
+        "meat_dish/麻婆豆腐/麻婆豆腐",
+        "vegetable_dish/手撕包菜/手撕包菜",
+        "meat_dish/卤菜/卤菜",
+        "staple/蛋炒饭",
+        "meat_dish/干煸仔鸡/干煸仔鸡"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-040",
+      "query": "给老人做，软烂一点，少盐，有肉有菜",
+      "kind": "constraint",
+      "ranked": [
+        "meat_dish/老妈蹄花/老妈蹄花",
+        "staple/韩式拌饭/韩式拌饭",
+        "meat_dish/羊排焖面/羊排焖面",
+        "staple/热干面",
+        "meat_dish/鱼香茄子/鱼香茄子"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph"
+      ]
+    },
+    {
+      "id": "ru-041",
+      "query": "带饭上班，前一晚做好，第二天微波炉热，不要汤汤水水",
+      "kind": "constraint",
+      "ranked": [
+        "staple/微波炉腊肠煲仔饭/微波炉腊肠煲仔饭",
+        "breakfast/微波炉蛋糕",
+        "breakfast/微波炉荷包蛋",
+        "staple/日式咖喱饭/日式咖喱饭",
+        "meat_dish/老妈蹄花/老妈蹄花"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-042",
+      "query": "周末请客，想做个硬菜撑场面，4 个人",
+      "kind": "constraint",
+      "ranked": [
+        "meat_dish/羊排焖面/羊排焖面",
+        "staple/电饭煲三文鱼炊饭/电饭煲三文鱼炊饭",
+        "aquatic/肉蟹煲",
+        "aquatic/混合烤鱼/烤鱼",
+        "meat_dish/杀猪菜"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph"
+      ]
+    },
+    {
+      "id": "ru-043",
+      "query": "家里只有一个微波炉，能做什么饭",
+      "kind": "constraint",
+      "ranked": [
+        "staple/微波炉腊肠煲仔饭/微波炉腊肠煲仔饭",
+        "breakfast/微波炉蛋糕",
+        "breakfast/微波炉荷包蛋",
+        "staple/日式咖喱饭/日式咖喱饭",
+        "breakfast/微波炉蒸蛋"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph"
+      ]
+    },
+    {
+      "id": "ru-044",
+      "query": "想吃面，但不想揉面，15 分钟",
+      "kind": "constraint",
+      "ranked": [
+        "vegetable_dish/雷椒皮蛋",
+        "vegetable_dish/鸡蛋羹/蒸箱鸡蛋羹",
+        "vegetable_dish/蒜蓉空心菜/蒜蓉空心菜",
+        "vegetable_dish/糖拌西红柿/糖拌西红柿",
+        "staple/意式肉酱面/意式肉酱面"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph"
+      ]
+    },
+    {
+      "id": "ru-045",
+      "query": "早餐，10 分钟，有鸡蛋和面包",
+      "kind": "constraint",
+      "ranked": [
+        "breakfast/蛋煎糍粑",
+        "breakfast/燕麦鸡蛋饼",
+        "breakfast/鸡蛋三明治",
+        "staple/煮泡面加蛋",
+        "breakfast/牛奶燕麦"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-046",
+      "query": "油温几成热怎么判断",
+      "kind": "knowledge",
+      "ranked": [
+        "tips/advanced/油温判断技巧",
+        "semi-finished/牛油火锅底料",
+        "tips/厨房准备",
+        "meat_dish/水煮肉片",
+        "staple/鹰嘴豆炸饼"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph"
+      ]
+    },
+    {
+      "id": "ru-047",
+      "query": "炒糖色总是发苦怎么办",
+      "kind": "knowledge",
+      "ranked": [
+        "condiment/简易版炒糖色",
+        "tips/advanced/糖色的炒制",
+        "aquatic/芥末黄油罗氏虾/芥末黄油罗氏虾",
+        "meat_dish/新疆大盘鸡/新疆大盘鸡",
+        "tips/learn/学习用刀"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-048",
+      "query": "肉怎么去腥",
+      "kind": "knowledge",
+      "ranked": [
+        "tips/learn/去腥",
+        "condiment/葱油",
+        "staple/西红柿鸡蛋挂面/西红柿鸡蛋挂面",
+        "staple/日式咖喱饭/日式咖喱饭",
+        "meat_dish/鱼香茄子/鱼香茄子"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph"
+      ]
+    },
+    {
+      "id": "ru-049",
+      "query": "焯水是冷水下锅还是热水下锅",
+      "kind": "knowledge",
+      "ranked": [
+        "tips/learn/学习焯水",
+        "meat_dish/柱候牛腩/柱候牛腩",
+        "tips/learn/学习煮",
+        "staple/烙饼/烙饼",
+        "breakfast/手抓饼"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph",
+        "colbert"
+      ]
+    },
+    {
+      "id": "ru-050",
+      "query": "微波炉加热鸡蛋为什么会炸",
+      "kind": "knowledge",
+      "ranked": [
+        "breakfast/微波炉蒸蛋",
+        "tips/learn/微波炉",
+        "breakfast/苏格兰蛋/苏格兰蛋",
+        "dessert/炸鲜奶/炸鲜奶",
+        "semi-finished/速冻汤圆/速冻汤圆"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph"
+      ]
+    },
+    {
+      "id": "ru-051",
+      "query": "空气炸锅需要预热吗",
+      "kind": "knowledge",
+      "ranked": [
+        "tips/learn/空气炸锅",
+        "semi-finished/空气炸锅鸡翅中/空气炸锅鸡翅中",
+        "breakfast/空气炸锅面包片",
+        "semi-finished/炸薯条/炸薯条",
+        "staple/空气炸锅照烧鸡饭/空气炸锅照烧鸡饭"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-052",
+      "query": "高压锅炖肉上汽后多久",
+      "kind": "knowledge",
+      "ranked": [
+        "meat_dish/西红柿牛腩/西红柿牛腩",
+        "tips/learn/高压力锅",
+        "meat_dish/虎皮肘子",
+        "meat_dish/肉饼炖蛋",
+        "meat_dish/老妈蹄花/老妈蹄花"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph"
+      ]
+    },
+    {
+      "id": "ru-053",
+      "query": "生熟案板要分开吗",
+      "kind": "knowledge",
+      "ranked": [
+        "staple/炒河粉",
+        "tips/learn/学习用刀",
+        "aquatic/糖醋鲤鱼/糖醋鲤鱼",
+        "staple/鲜肉烧卖",
+        "meat_dish/香菇滑鸡/香菇滑鸡"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph"
+      ]
+    },
+    {
+      "id": "ru-054",
+      "query": "韩式炸鸡怎么做",
+      "kind": "no_answer",
+      "ranked": [
+        "meat_dish/空气炸锅脆皮现腌炸鸡/空气炸锅脆皮现腌炸鸡",
+        "breakfast/韩国麻药鸡蛋",
+        "staple/空气炸锅照烧鸡饭/空气炸锅照烧鸡饭",
+        "meat_dish/贵州辣子鸡/贵州辣子鸡",
+        "meat_dish/黄油鸡"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-055",
+      "query": "惠灵顿牛排怎么做",
+      "kind": "no_answer",
+      "ranked": [
+        "meat_dish/牛排/牛排",
+        "meat_dish/黑椒牛柳/黑椒牛柳",
+        "meat_dish/酱牛肉/酱牛肉",
+        "meat_dish/孜然牛肉",
+        "semi-finished/空气炸锅羊排/空气炸锅羊排"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-056",
+      "query": "泰式冬阴功汤怎么做",
+      "kind": "no_answer",
+      "ranked": [
+        "soup/陈皮排骨汤/陈皮排骨汤",
+        "dessert/龟苓膏/龟苓膏",
+        "drink/金汤力/金汤力",
+        "drink/冬瓜茶",
+        "staple/韩式拌饭/韩式拌饭"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-057",
+      "query": "日式亲子丼怎么做",
+      "kind": "no_answer",
+      "ranked": [
+        "staple/日式肥牛丼饭/日式肥牛丼饭",
+        "vegetable_dish/家常日本豆腐",
+        "staple/日式咖喱饭/日式咖喱饭",
+        "dessert/芋泥雪媚娘/芋泥雪媚娘",
+        "aquatic/咖喱炒蟹"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-058",
+      "query": "舒芙蕾怎么不塌",
+      "kind": "no_answer",
+      "ranked": [
+        "soup/奶油蘑菇汤",
+        "staple/照烧鸡腿饭",
+        "dessert/戚风蛋糕/戚风蛋糕",
+        "breakfast/溏心蛋",
+        "vegetable_dish/蒜蓉炒芹菜/蒜蓉炒芹菜"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph"
+      ]
+    },
+    {
+      "id": "ru-059",
+      "query": "佛跳墙的家常做法",
+      "kind": "no_answer",
+      "ranked": [
+        "vegetable_dish/松仁玉米",
+        "vegetable_dish/家常日本豆腐",
+        "staple/蛋炒饭",
+        "meat_dish/冬瓜桑拿鸡",
+        "breakfast/手抓饼"
+      ],
+      "channels": [
+        "vector",
+        "keyword"
+      ]
+    },
+    {
+      "id": "ru-060",
+      "query": "分子料理的球化技术怎么用",
+      "kind": "no_answer",
+      "ranked": [
+        "vegetable_dish/椒盐玉米/椒盐玉米",
+        "tips/如何洗碗",
+        "dessert/提拉米苏/提拉米苏",
+        "tips/learn/微波炉",
+        "tips/advanced/高级专业术语"
+      ],
+      "channels": [
+        "vector",
+        "keyword",
+        "graph"
+      ]
+    }
+  ]
+}

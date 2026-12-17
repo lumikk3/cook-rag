@@ -1,5 +1,8 @@
 """三库一致性校验（规格 3.5 / T3 验收）：milvus / es / neo4j 的 dish_id 集合一致。
 
+tips/* 知识文档按图构建的设计不入 Neo4j（见 graph/extract.py），与图库比对时剔除；
+Milvus 与 ES 之间仍按全量比对。
+
 任一库不可用时标注 unavailable / degraded，不因「缺库」本身失败；但**已连通的库之间
 必须两两相等**（ES 未下载时只断言 milvus == neo4j）。
 
@@ -80,11 +83,13 @@ def _es_ids(s) -> tuple[set[str], bool]:
                                     retry_on_timeout=False)
         scroll_id: str | None = None
         try:
-            # DECISION: size=10000 单页截断同样会让 chunk 超量后 ID 集合不全 →
+            # DECISION: 单页截断会让 chunk 超量后 ID 集合不全 →
             # scroll 循环取全量（一次性全量扫描，无需 search_after + PIT 的稳定性处理）。
             ids: set[str] = set()
+            # _source 不在 elasticsearch-py 8.13 的 search 签名里，运行时虽被透传，
+            # 但 mypy 会报未知参数；source_includes 是等价且有类型声明的写法。
             resp = await client.search(index=s.es_index, size=1000, scroll="2m",
-                                       _source=["dish_id"])
+                                       source_includes=["dish_id"])
             scroll_id = resp.get("_scroll_id")
             while True:
                 hits = resp.get("hits", {}).get("hits", [])
@@ -120,6 +125,16 @@ def _es_reachable(s) -> bool:
     return asyncio.run(_p())
 
 
+def _dish_only(ids: set[str]) -> set[str]:
+    """剔除 tips/* 知识文档。
+
+    DECISION: 图构建按设计不建 tips 节点（见 graph/extract.py），而 Milvus/ES 收录 tips
+    作为知识文档；若直接拿全量与 Neo4j 比对，`make post-fix` 会永远失败。故与图比对时
+    只看 dishes/*，Milvus 与 ES 之间仍按全量比对（tips 是否同时入两库也要能发现）。
+    """
+    return {i for i in ids if not i.startswith("tips/")}
+
+
 def consistency() -> dict:
     s = get_settings()
     milvus, m_ok = _milvus_ids(s)
@@ -128,6 +143,8 @@ def consistency() -> dict:
     es_available = e_ok or _es_reachable(s)
     available = {"milvus": m_ok, "neo4j": n_ok, "es": es_available}
     counts = {"milvus": len(milvus), "es": len(es), "neo4j": len(neo4j)}
+    counts_dishes = {"milvus": len(_dish_only(milvus)), "es": len(_dish_only(es)),
+                     "neo4j": len(neo4j)}
     # 取到集合的库两两比较；degraded 也照比（任务：ES 不可用时 milvus vs neo4j 必须断言）
     sets: dict[str, set[str]] = {}
     if m_ok:
@@ -137,26 +154,29 @@ def consistency() -> dict:
     if es_available:
         sets["es"] = es
     compared: dict[str, bool] = {}
-    keys = list(sets)
-    for i in range(len(keys)):
-        for j in range(i + 1, len(keys)):
-            a, b = keys[i], keys[j]
-            compared[f"{a}=={b}"] = sets[a] == sets[b]
+    if "milvus" in sets and "es" in sets:
+        compared["milvus==es"] = sets["milvus"] == sets["es"]
+    for a in ("milvus", "es"):
+        if a in sets and "neo4j" in sets:
+            # 与图库比对时剔除 tips/*：图不建 tips 节点（见 _dish_only）
+            compared[f"{a}==neo4j"] = _dish_only(sets[a]) == _dish_only(sets["neo4j"])
     if compared:
         # 全部两两相等，且至少一个库有数据（全空 = 还没建索引，不算一致）
         consistent = all(compared.values()) and any(sets.values())
     else:
         consistent = False  # 没有两个库可比 → 无法判定
+    milvus_d, neo4j_d = _dish_only(milvus), _dish_only(neo4j)
     return {
         "counts": counts,
+        "counts_dishes": counts_dishes,
         "available": available,
-        "milvus_eq_neo4j": m_ok and n_ok and milvus == neo4j,
+        "milvus_eq_neo4j": m_ok and n_ok and milvus_d == neo4j_d,
         "es_available": es_available,
         "compared": compared,
         "consistent": consistent,
-        "milvus_neo4j_overlap": len(milvus & neo4j) if (m_ok and n_ok) else -1,
-        "only_in_milvus": len(milvus - neo4j) if (m_ok and n_ok) else -1,
-        "only_in_neo4j": len(neo4j - milvus) if (m_ok and n_ok) else -1,
+        "milvus_neo4j_overlap": len(milvus_d & neo4j_d) if (m_ok and n_ok) else -1,
+        "only_in_milvus": len(milvus_d - neo4j_d) if (m_ok and n_ok) else -1,
+        "only_in_neo4j": len(neo4j_d - milvus_d) if (m_ok and n_ok) else -1,
         "degraded": not (m_ok and n_ok and es_available),
     }
 
@@ -208,6 +228,9 @@ def main() -> int:
         print(json.dumps(c, ensure_ascii=False, indent=2))
         print(f"milvus={c['counts']['milvus']} es={c['counts']['es']} "
               f"neo4j={c['counts']['neo4j']} degraded={c['degraded']}")
+        cd_ = c["counts_dishes"]
+        print(f"dishes: milvus={cd_['milvus']} es={cd_['es']} neo4j={cd_['neo4j']} "
+              f"(tips/* 不计入与图库的比对)")
         n_avail = sum(1 for v in c["available"].values() if v)
         if c["consistent"]:
             pass  # 已连通的库全部一致

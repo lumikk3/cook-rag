@@ -76,6 +76,11 @@ class Settings(BaseSettings):
     llm_fast_api_base: str = ""   # 留空 = 快模型与主模型同一厂商
     llm_fast_api_key: str = ""    # 留空 = 快模型与主模型同一把 key
     llm_model_fast: str = "fast-model"
+    # 视觉理解单独一档：主/快模型是纯文本模型时，多模态请求会静默退化。
+    # 三项都留空则继续复用快模型（与旧行为一致）。
+    llm_vision_api_base: str = ""
+    llm_vision_api_key: str = ""
+    llm_model_vision: str = ""
     embed_model_path: str = "./models/bge-m3"
     rerank_model_path: str = "./models/bge-reranker-v2-m3"
 
@@ -106,6 +111,13 @@ class Settings(BaseSettings):
     # 意图（P2）：FastText 打头，LLM 复核最多 N 次
     intent_verify_enabled: bool = True
     intent_max_retries: int = 3
+
+    # Agent 工具循环（P0）：默认关闭，workflow 仍是默认路径；
+    # 开启后复杂问题由模型自己选工具，评测可用 mode="agent" 强制走这条链路。
+    agent_tool_loop: bool = False
+    agent_max_steps: int = 6
+    agent_max_tool_calls: int = 8
+    agent_min_complexity: int = 1
 
     # 记忆
     user_default_id: str = "anon"
@@ -196,6 +208,14 @@ class Settings(BaseSettings):
     @property
     def llm_fast_key(self) -> str:
         return self.llm_fast_api_key or self.llm_main_api_key
+
+    @property
+    def llm_vision_base(self) -> str:
+        return self.llm_vision_api_base or self.llm_fast_base
+
+    @property
+    def llm_vision_key(self) -> str:
+        return self.llm_vision_api_key or self.llm_fast_key
 
     @property
     def llm_configured(self) -> bool:

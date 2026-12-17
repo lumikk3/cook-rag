@@ -85,7 +85,10 @@ def create_app() -> FastAPI:
     async def cookrag_error_handler(request: Request, exc: CookRagError):
         from .common.logging import get_trace_id
         body = Envelope(ok=False, error=ErrorBody(**exc.to_dict()), trace_id=get_trace_id())
-        return JSONResponse(status_code=exc.http_status, content=body.model_dump())
+        # 规格 14.3：429 必须带 Retry-After，客户端才能知道多久后可重试
+        headers = {"Retry-After": "60"} if exc.code == "E_RATE_LIMIT" else None
+        return JSONResponse(status_code=exc.http_status, content=body.model_dump(),
+                            headers=headers)
 
     @app.exception_handler(Exception)
     async def unhandled_handler(request: Request, exc: Exception):
@@ -106,9 +109,9 @@ def create_app() -> FastAPI:
         否则第一条检索会把这段时间算进工具超时（表现为随机的 E_UPSTREAM）。"""
 
         try:
-            from .retrieval.pipeline import get_pipeline
-            await asyncio.to_thread(get_pipeline)
-            log.info("retrieval_pipeline_warmed")
+            from .obs.warmup import warmup_all
+            state = await warmup_all()
+            log.info("retrieval_pipeline_warmed", **state)
         except Exception as exc:  # noqa: BLE001
             log.warning("retrieval_warmup_failed", error=str(exc)[:160])
 

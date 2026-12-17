@@ -15,8 +15,14 @@ def rrf_merge(
     best: dict[str, Hit] = {}
     for channel, hits in channel_hits.items():
         w = weights.get(channel, 1.0)
+        ranked: set[str] = set()
         for rank, h in enumerate(hits):
             key = h.dish_id
+            # DECISION: 同一通道里一道菜可能命中多个 chunk。RRF 是「文档级」排名，
+            # 每个文档每路只应计一次（取最高位次），否则多块菜谱会被重复加分。
+            if key in ranked:
+                continue
+            ranked.add(key)
             scores[key] = scores.get(key, 0.0) + w / (k + rank + 1)
             # 保留该 dish 得分最高的块作为代表
             if key not in best or h.score > best[key].score:

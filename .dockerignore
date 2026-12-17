@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+.env.prod
+.snapshots
+models
+reports/eval/runs
+web/node_modules
+web/dist
+web/.vite
+data/uploads
+data/tenants
+**/__pycache__
+.mypy_cache
+.ruff_cache
+.pytest_cache

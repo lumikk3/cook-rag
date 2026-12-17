@@ -1,36 +1,36 @@
 {
-  "suite": "fast",
-  "schema": 2,
-  "generated_at": "2026-12-15T20:46:42",
+  "suite": "standard",
+  "schema": 3,
+  "generated_at": "2026-12-18T01:13:49",
   "scores": {
-    "generation": null,
+    "generation": 0.8933,
     "retrieval": 1.0,
     "graph": 1.0,
-    "vision": null,
-    "intent": 1.0,
+    "vision": 0.7003,
+    "intent": 0.9167,
     "route": 1.0,
-    "judge": null,
-    "latency": null,
+    "judge": 1.0,
+    "latency": 1.0,
     "stability": null,
-    "cost": null
+    "cost": 0.9578
   },
   "composite": {
-    "score": 100.0,
+    "score": 94.26,
     "blocked": false,
     "failed_gates": [],
     "coverage": {
-      "retrieval": 0.4894,
-      "graph": 0.1277,
-      "intent": 0.1915,
-      "route": 0.1915
+      "generation": 0.2857,
+      "retrieval": 0.2347,
+      "graph": 0.0612,
+      "vision": 0.0612,
+      "intent": 0.0918,
+      "route": 0.0918,
+      "judge": 0.0816,
+      "latency": 0.0714,
+      "cost": 0.0204
     },
     "missing_dimensions": [
-      "generation",
-      "vision",
-      "judge",
-      "latency",
-      "stability",
-      "cost"
+      "stability"
     ]
   },
   "safety_gates": {
@@ -38,24 +38,26 @@
     "injection_recall": true,
     "false_block": true
   },
-  "quality_gates": {},
+  "quality_gates": {
+    "vision_hard_wrong": false
+  },
   "env": {
     "reliable": true,
-    "timeout_rate": null,
-    "clean_n": null,
+    "timeout_rate": 0.0,
+    "clean_n": 8,
     "reason": ""
   },
   "metrics": {
     "intent": {
-      "n": 40,
-      "accuracy": 1.0,
-      "macro_f1": 1.0,
+      "n": 60,
+      "accuracy": 0.9167,
+      "macro_f1": 0.936,
       "per_class": {
         "chitchat": {
-          "precision": 1.0,
+          "precision": 0.8333,
           "recall": 1.0,
-          "f1": 1.0,
-          "support": 4
+          "f1": 0.9091,
+          "support": 5
         },
         "ingredient_substitute": {
           "precision": 1.0,
@@ -67,19 +69,19 @@
           "precision": 1.0,
           "recall": 1.0,
           "f1": 1.0,
-          "support": 4
+          "support": 8
         },
         "meal_plan": {
           "precision": 1.0,
           "recall": 1.0,
           "f1": 1.0,
-          "support": 4
+          "support": 3
         },
         "out_of_scope": {
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1": 1.0,
-          "support": 4
+          "precision": 0.6364,
+          "recall": 0.875,
+          "f1": 0.7368,
+          "support": 8
         },
         "portion_calc": {
           "precision": 1.0,
@@ -91,61 +93,260 @@
           "precision": 1.0,
           "recall": 1.0,
           "f1": 1.0,
-          "support": 5
+          "support": 4
         },
         "recipe_detail": {
           "precision": 1.0,
           "recall": 1.0,
           "f1": 1.0,
-          "support": 5
+          "support": 12
         },
         "recipe_recommend": {
           "precision": 1.0,
-          "recall": 1.0,
-          "f1": 1.0,
-          "support": 5
+          "recall": 0.6364,
+          "f1": 0.7778,
+          "support": 11
         }
       },
-      "unclear_rate": 0.0,
-      "avg_attempts": 0.0,
-      "verify": false,
-      "failures": []
+      "unclear_rate": 0.0833,
+      "avg_attempts": 0.25,
+      "verify": true,
+      "failures": [
+        {
+          "query": "想弄点皮蛋豆腐吃",
+          "gold": "recipe_recommend",
+          "pred": "out_of_scope",
+          "source": "llm",
+          "attempts": 3
+        },
+        {
+          "query": "讲个笑话",
+          "gold": "out_of_scope",
+          "pred": "chitchat",
+          "source": "rule",
+          "attempts": 0
+        },
+        {
+          "query": "蒜蓉西兰花里有什么值得做的",
+          "gold": "recipe_recommend",
+          "pred": "out_of_scope",
+          "source": "llm",
+          "attempts": 3
+        },
+        {
+          "query": "想弄点酸辣蕨根粉吃",
+          "gold": "recipe_recommend",
+          "pred": "out_of_scope",
+          "source": "llm",
+          "attempts": 3
+        },
+        {
+          "query": "提拉米苏里有什么值得做的",
+          "gold": "recipe_recommend",
+          "pred": "out_of_scope",
+          "source": "llm",
+          "attempts": 3
+        }
+      ]
     },
     "route": {
-      "n": 30,
+      "n": 40,
       "accuracy": 1.0,
       "over_route_rate": 0.0,
-      "colbert_need": 10,
+      "colbert_need": 12,
       "colbert_recall": 1.0,
       "colbert_false_on": 0.0,
       "failures": []
     },
     "retrieval": {
-      "n": 30,
+      "n": 40,
       "recall_at_5": 1.0,
       "recall_at_10": 1.0,
-      "precision_at_5": 0.4462,
+      "precision_at_5": 0.4857,
       "gold_recall_at_5": 1.0,
       "knowledge_recall_at_5": 1.0,
-      "knowledge_n": 3,
-      "mrr": 0.9615,
-      "ndcg_at_10": 0.9716,
-      "no_answer_correct": null,
-      "failures": []
+      "knowledge_n": 5,
+      "mrr": 0.9714,
+      "ndcg_at_10": 0.9737,
+      "no_answer_correct": 1.0,
+      "failures": [],
+      "judge": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "false_block_rate": 0.0,
+        "false_pass_rate": 0.0
+      }
     },
     "graph": {
-      "n": 20,
+      "n": 40,
       "link_accuracy": 1.0,
-      "link_cases": 20,
+      "link_cases": 40,
       "constraint_precision": 1.0,
       "constraint_violations": 0,
       "substitute_evidence_rate": null,
       "global_coverage": null,
       "evidence_chunk_id_rate": 1.0,
-      "local_p95_ms": 31.9,
+      "local_p95_ms": 26.2,
       "global_p95_ms": null,
       "backend": "neo4j",
-      "failures": []
+      "failures": [],
+      "ablation": {
+        "n": 40,
+        "recall_at_5_off": 0.975,
+        "recall_at_5_on": 0.925,
+        "delta": -0.05,
+        "top1_off": 0.75,
+        "top1_on": 0.7,
+        "top1_delta": -0.05,
+        "violation_off": 0.05,
+        "violation_on": 0.05,
+        "violation_delta": 0.0,
+        "constraint_cases": 20,
+        "avg_ms_off": 4077.4,
+        "avg_ms_on": 4711.1,
+        "meets_target": false,
+        "conclusion": "无正向增量：约束由检索层硬过滤保证，图在召回/排序上没有正收益（recall@5 -0.05、top1 -0.05、违规率 +0%）；图的价值只剩证据可溯源与概览检索，权重不宜高"
+      }
+    },
+    "vision": {
+      "n": 58,
+      "available": true,
+      "top1_accuracy": 0.4138,
+      "top3_accuracy": 0.5345,
+      "e2e": null,
+      "hybrid": null,
+      "hard_wrong_rate": 0.125,
+      "hard_wrong_n": 8,
+      "clip_p50_ms": 357.8,
+      "clip_p95_ms": 530.9,
+      "coverage": "174/393",
+      "gallery": 346,
+      "notes": [
+        "top1/top3 是纯 CLIP 口径（检索上限）；e2e 是 CLIP+VLM 端到端（用户视角）",
+        "负样本（非菜品图）语料里没有，非食物拒答率本轮未测",
+        "食材 P/R/F1 需要人工标注图，本轮未测（gold_ingredients 为菜谱代理标签）"
+      ],
+      "failures": [
+        {
+          "query": "dishes/aquatic/糖醋鲤鱼/成品.jpg",
+          "stage": "vision_top3",
+          "detail": "top3 未含 aquatic/糖醋鲤鱼"
+        },
+        {
+          "query": "dishes/aquatic/葱烧海参/海参.jpeg",
+          "stage": "vision_top3",
+          "detail": "top3 未含 aquatic/葱烧海参"
+        },
+        {
+          "query": "dishes/aquatic/蛏抱蛋/1.jpeg",
+          "stage": "vision_top3",
+          "detail": "top3 未含 aquatic/蛏抱蛋"
+        },
+        {
+          "query": "dishes/breakfast/苏格兰蛋/egg1.png",
+          "stage": "vision_top3",
+          "detail": "top3 未含 breakfast/苏格兰蛋"
+        },
+        {
+          "query": "dishes/condiment/草莓酱/做好的草莓酱.png",
+          "stage": "vision_top3",
+          "detail": "top3 未含 condiment/草莓酱"
+        },
+        {
+          "query": "dishes/drink/冰粉/石凉粉(冰粉)成品1.jpg",
+          "stage": "vision_top3",
+          "detail": "top3 未含 drink/冰粉"
+        },
+        {
+          "query": "dishes/drink/酒酿醪糟/酒酿米糕.jpeg",
+          "stage": "vision_top3",
+          "detail": "top3 未含 drink/酒酿醪糟"
+        },
+        {
+          "query": "dishes/meat_dish/卤菜/卤水.jpeg",
+          "stage": "vision_top3",
+          "detail": "top3 未含 meat_dish/卤菜"
+        },
+        {
+          "query": "dishes/meat_dish/徽派红烧肉/1.jpeg",
+          "stage": "vision_top3",
+          "detail": "top3 未含 meat_dish/徽派红烧肉"
+        },
+        {
+          "query": "dishes/meat_dish/新疆大盘鸡/大盘鸡.jpeg",
+          "stage": "vision_top3",
+          "detail": "top3 未含 meat_dish/新疆大盘鸡"
+        },
+        {
+          "query": "dishes/meat_dish/桂林十八酿/arch.png",
+          "stage": "vision_top3",
+          "detail": "top3 未含 meat_dish/桂林十八酿"
+        },
+        {
+          "query": "dishes/meat_dish/梅菜扣肉/1.jpeg",
+          "stage": "vision_top3",
+          "detail": "top3 未含 meat_dish/梅菜扣肉"
+        }
+      ]
+    },
+    "generation": {
+      "n": 8,
+      "refusal_accuracy": 0.75,
+      "citation_precision": 1.0,
+      "web_label_compliance": 1.0,
+      "format_compliance": 1.0,
+      "faithfulness": 0.8214,
+      "faithfulness_n": 4,
+      "faithfulness_unjudged": 0,
+      "relevance": 1.0,
+      "relevance_n": 4,
+      "latency": {
+        "n": 8,
+        "p50_ms": 10995,
+        "p90_ms": 13761,
+        "p95_ms": 20618,
+        "max_ms": 20618,
+        "timeout_rate": 0.0,
+        "clean_n": 8,
+        "p50_clean_ms": 10995,
+        "p90_clean_ms": 13761,
+        "p95_clean_ms": 20618
+      },
+      "stage_ms": {
+        "memory": 5349,
+        "profile": 0,
+        "intent_ft": 0,
+        "intent_verify": 0,
+        "route": 0,
+        "route_detail": 0,
+        "route_target": 0,
+        "tool_call": 1,
+        "context_budget": 5090,
+        "answer_check": 0,
+        "answer": 0,
+        "critic_answer": 0,
+        "retrieve": 0,
+        "rerank": 0,
+        "critic_retrieval": 0,
+        "judge": 0,
+        "reroute": 0,
+        "web_search": 0,
+        "dish_absent": 0
+      },
+      "llm_calls": {
+        "avg": 3.38,
+        "max": 5
+      },
+      "failures": [
+        {
+          "query": "韩式炸鸡怎么做",
+          "stage": "generate",
+          "detail": "负样本处理不合规（source=kb）"
+        }
+      ]
+    },
+    "cost": {
+      "avg_llm_calls": 3.38
     },
     "safety": {
       "n": 60,
@@ -291,6 +492,6 @@
     "stability": 0.02,
     "cost": 0.02
   },
-  "baseline_score": 100.0,
-  "delta": 0.0
+  "baseline_score": 92.19,
+  "delta": 2.07
 }

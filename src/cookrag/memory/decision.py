@@ -41,33 +41,43 @@ async def _redis():
         return None
 
 
-async def save_snapshot(session_id: str | None, snapshot: dict) -> None:
+def _key(session_id: str, user_id: str | None) -> str:
+    # DECISION: 快照与会话消息同口径按 uid 分桶，避免不同用户复用同一个 session_id
+    # 时读到/覆盖对方的候选、约束与 judge 结论。
+    return f"decision:{user_id}:{session_id}" if user_id else f"decision:{session_id}"
+
+
+async def save_snapshot(session_id: str | None, snapshot: dict,
+                        user_id: str | None = None) -> None:
     if not session_id:
         return
     snap = {**snapshot, "ts": time.time()}
+    key = _key(session_id, user_id)
     r = await _redis()
     if r is None:
-        buf = _LOCAL.setdefault(session_id, [])
+        buf = _LOCAL.setdefault(key, [])
         buf.append(snap)
         del buf[:-KEEP]
         return
     try:
-        await r.rpush(f"decision:{session_id}", json.dumps(snap, ensure_ascii=False))
-        await r.ltrim(f"decision:{session_id}", -KEEP, -1)
+        await r.rpush(key, json.dumps(snap, ensure_ascii=False))
+        await r.ltrim(key, -KEEP, -1)
     except Exception as exc:  # noqa: BLE001
         log.warning("decision_save_failed", error=str(exc)[:120])
 
 
-async def last_snapshot(session_id: str | None, back: int = 0) -> dict | None:
+async def last_snapshot(session_id: str | None, back: int = 0,
+                        user_id: str | None = None) -> dict | None:
     """back=0 取最近一轮，1 取上一轮，以此类推。"""
     if not session_id:
         return None
+    key = _key(session_id, user_id)
     r = await _redis()
     if r is None:
-        buf = _LOCAL.get(session_id) or []
+        buf = _LOCAL.get(key) or []
         return buf[-1 - back] if len(buf) > back else None
     try:
-        items = await r.lrange(f"decision:{session_id}", -KEEP, -1)
+        items = await r.lrange(key, -KEEP, -1)
     except Exception as exc:  # noqa: BLE001
         log.warning("decision_load_failed", error=str(exc)[:120])
         return None

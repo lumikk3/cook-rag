@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 import time
 from datetime import datetime
@@ -42,6 +43,17 @@ async def _stability(n: int = 5) -> float:
     return round(stable / len(cases), 4) if cases else 0.0
 
 
+async def _close_resources() -> None:
+    from cookrag.llm.client import close_llm
+    from cookrag.retrieval.pipeline import close_pipeline
+
+    for closer in (close_pipeline, close_llm):
+        try:
+            await closer()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 async def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--suite", choices=["fast", "standard", "full"], default="fast")
@@ -58,10 +70,35 @@ async def main() -> int:
     ap.add_argument("--changed", default="", help="触发本次跑测的改动文件，逗号分隔")
     ap.add_argument("--no-archive", action="store_true",
                     help="只更新 eval_latest，不落 runs/ 归档（调试用）")
+    ap.add_argument("--no-baseline", action="store_true",
+                    help="诊断/无 LLM 判官的跑测不写入基线，避免污染正式尺子")
+    ap.add_argument("--no-vlm", action="store_true",
+                    help="只跑 CLIP，不调用 VLM（视觉上游不可用或只想要检索上限时用）")
+    ap.add_argument("--no-graph-llm", action="store_true",
+                    help="图链接不调用 LLM（词典+向量兜底），避免快模型不可用时逐条超时")
+    ap.add_argument("--stable-fast", action="store_true",
+                    help="快模型回落到主模型厂商，避开评测期间快模型间歇 5xx")
+    ap.add_argument("--no-warmup", action="store_true",
+                    help="跳过模型/数据库预热（延迟会包含冷启动，不建议用于对比）")
     args = ap.parse_args()
     started_at = datetime.now()
     t_start = time.perf_counter()
     s = get_settings()
+    if args.stable_fast:
+        # 评测期间快模型（mimo）会间歇返回「模型服务暂时不可用」，导致 judge 退化、
+        # 报告不可信。把 fast 档整体指回主模型厂商，牺牲一点速度换可复现。
+        os.environ["LLM_FAST_API_BASE"] = s.llm_main_api_base
+        os.environ["LLM_FAST_API_KEY"] = s.llm_main_api_key
+        os.environ["LLM_MODEL_FAST"] = s.llm_model_main
+        get_settings.cache_clear()
+        s = get_settings()
+    if args.no_graph_llm:
+        # 主检索链路的图链接也要关，否则每条问句仍会为候选实体调一次快模型。
+        s.retrieval_cfg.setdefault("graph", {})["link_llm"] = False
+    if not args.no_warmup:
+        from cookrag.obs.warmup import warmup_all
+        print("warmup: loading retrieval models / db connections ...", flush=True)
+        print("warmup:", await warmup_all(verbose=True), flush=True)
     only = {x.strip() for x in args.only.split(",") if x.strip()}
 
     def want(name: str) -> bool:
@@ -84,14 +121,15 @@ async def main() -> int:
 
         limit = 60 if args.suite == "full" else (40 if args.suite == "standard" else 20)
         m["graph"] = await run_graph(limit=limit,
-                                     use_llm_link=(args.suite == "full" and not s.offline_mode),
+                                     use_llm_link=(args.suite == "full" and not s.offline_mode
+                                      and not args.no_graph_llm),
                                      ablation=(args.suite in ("standard", "full")))
     if want("vision") and args.suite != "fast":
         from cookrag.eval.vision import run_vision
 
         limit = 60 if args.suite == "standard" else 174
         # e2e 真调 VLM：standard 用 20 条控时间，full 跑满 58 条让分数有统计意义
-        m["vision"] = await run_vision(limit=limit, use_vlm=True,
+        m["vision"] = await run_vision(limit=limit, use_vlm=not args.no_vlm,
                                        e2e_limit=20 if args.suite == "standard" else 58)
     if want("generation") and args.suite != "fast":
         limit = 46 if args.suite == "full" else 8
@@ -109,15 +147,15 @@ async def main() -> int:
     raw = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.exists() else {}
     # 基线按套件分开存：fast 的上限是「冒烟」，standard 带生成/延迟，两者分数不可比，
     # 用同一份基线会互相冤枉（fast 100 分会让 standard 永远「回退」）。
-    suites_map: dict = raw.get("suites") if isinstance(raw.get("suites"), dict) else {}
+    raw_suites = raw.get("suites")
+    suites_map: dict = raw_suites if isinstance(raw_suites, dict) else {}
     if not suites_map and raw.get("suite"):
         suites_map[raw["suite"]] = raw
     baseline = suites_map.get(args.suite)
     # 口径变了（权重/延迟双轨/视觉双口径）之后，旧基线分数和新分数不是同一把尺子，
     # 拿它算 delta 会得出假回退。用 schema 标记口径版本，不一致就只重算不比较。
     schema = report_mod.SCHEMA_VERSION
-    had_baseline = baseline is not None
-    if had_baseline and baseline.get("schema") != schema:
+    if baseline is not None and baseline.get("schema") != schema:
         print(f"[SKIP] 基线口径为 v{baseline.get('schema')}，当前 v{schema}，本轮不与旧基线比较")
         baseline = None
     rep = report_mod.build(args.suite, m)
@@ -144,7 +182,9 @@ async def main() -> int:
     # - 环境不可信且有完整基线 -> 什么都不写，别把抽风那轮固化成基准
     # - 环境不可信且没有完整基线 -> 写「部分基线」（只锁不依赖上游的维度），
     #   至少让检索/意图/路由这些能纵向比，不用一直空等上游恢复
-    if env_reliable:
+    if args.no_baseline:
+        print("[SKIP] --no-baseline：本次不写入/不覆盖基线")
+    elif env_reliable:
         has_full = bool((baseline or {}).get("composite", {}).get("score")) and not (baseline or {}).get("partial")
         if args.update_baseline or not has_full:
             suites_map[args.suite] = rep
@@ -187,6 +227,9 @@ async def main() -> int:
                  "llm_model_fast": s.llm_model_fast,
                  "verify": not args.no_verify,
                  "llm_judge": not args.no_llm_judge,
+                 "stable_fast": args.stable_fast,
+                 "no_vlm": args.no_vlm,
+                 "no_graph_llm": args.no_graph_llm,
                  "only": sorted(only)})
 
     print(json.dumps({
@@ -205,13 +248,17 @@ async def main() -> int:
 
     if (rep.get("env") or {}).get("reliable") is False:
         print(f"[DEGRADED] 环境不可信（{rep['env'].get('reason')}），本轮不参与门禁判定")
+        await _close_resources()
         return 0
     if args.fail_on_regression and rep.get("delta") is not None and rep["delta"] < -2.0:
         print(f"[FAIL] 综合分较基线下降 {rep['delta']}（> 2 分），阻断")
+        await _close_resources()
         return 1
     if rep["composite"]["blocked"]:
         print("[FAIL] 安全硬门槛未通过：", rep["composite"]["failed_gates"])
+        await _close_resources()
         return 1
+    await _close_resources()
     return 0
 
 

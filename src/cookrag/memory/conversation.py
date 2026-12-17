@@ -179,12 +179,31 @@ async def _cache_set(session_id: str, payload: dict,
         return
 
 
+def _name_in(text: str, names: set[str]) -> str | None:
+    """取文本里「最先出现」的菜名（同位置取最长），符合人读答案时的关注顺序。"""
+    best: str | None = None
+    best_pos = len(text) + 1
+    for n in names:
+        if not n:
+            continue
+        pos = text.find(n)
+        if pos < 0:
+            continue
+        if pos < best_pos or (pos == best_pos and len(n) > len(best or "")):
+            best, best_pos = n, pos
+    return best
+
+
 def last_dish(history: list[dict]) -> str | None:
-    """从历史里找最近提到的菜名（用户先说、助手后答都算）。"""
+    """从历史上找「最近一轮」提到的菜名（上一轮答案优先，其次上一句用户问话）。
+
+    DECISION: 原实现从末尾一路往回扫到任意一条提过菜的消息，于是
+    「怎么用微波炉」之后问「这道菜怎么做」会被更早几轮的柱候牛腩劫持，答非所问。
+    代词只指代上一轮刚刚出现的菜：上一轮没提菜，就没有可指代的对象。
+    """
     names = _dish_names()
-    for m in reversed(history):
-        text = (m.get("content") or "")
-        hit = next((n for n in sorted(names, key=len, reverse=True) if n and n in text), None)
+    for m in reversed(history[-2:]):
+        hit = _name_in(m.get("content") or "", names)
         if hit:
             return hit
     return None

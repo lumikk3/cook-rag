@@ -44,7 +44,12 @@ def render_answer(intent: IntentResult, tool_results: list, query: str) -> str:
     if t == IntentType.OUT_OF_SCOPE:
         return "这个问题超出了菜谱范围，我只擅长做饭相关的事，可以换个菜谱问题问我。"
     if t == IntentType.PREFERENCE_UPDATE:
-        return "记下了，以后推荐会避开这些。"
+        data, _ = _unwrap(tool_results[0]) if tool_results else ({}, None)
+        items = data.get("items") if isinstance(data, dict) else None
+        if items:
+            return "记下了，以后推荐会避开这些。"
+        # 没抽到具体偏好时不能空口说「记下了」：确认话术必须和真实写入一致
+        return "我没听清要记什么，可以说得具体些，比如「以后不吃香菜」或「我对花生过敏」。"
     if t == IntentType.INGREDIENT_SUBSTITUTE:
         data, _ = _unwrap(tool_results[0]) if tool_results else ([], None)
         if not data:

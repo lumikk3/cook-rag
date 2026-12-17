@@ -17,6 +17,21 @@ class LLMClient(ABC):
     @abstractmethod
     async def generate(self, system: str, user: str, **kw) -> str: ...
 
+    async def chat(self, messages: list[dict], *, tools: list[dict] | None = None,
+                   fast: bool = False, temperature: float = 0.0,
+                   max_tokens: int = 1200, timeout_s: float | None = None) -> dict:
+        """OpenAI-compatible chat/completions，支持 tools（function calling）。
+
+        返回 assistant message dict（可能含 tool_calls）。默认实现不支持工具：
+        退化成一次普通 generate，让上层看到「无 tool_calls」后按无工具路径处理。
+        """
+        system = "\n".join(m.get("content") or "" for m in messages
+                           if m.get("role") == "system")
+        user = "\n".join(m.get("content") or "" for m in messages
+                         if m.get("role") == "user")
+        text = await self.generate(system, user, fast=fast, temperature=temperature)
+        return {"role": "assistant", "content": text}
+
     async def aclose(self) -> None:
         """释放底层连接（httpx 连接池等）。默认无资源可关，子类按需覆盖。"""
         return None
@@ -50,6 +65,21 @@ class OpenAIClient(LLMClient):
         else:
             self._http_fast = _make_http(settings.llm_fast_base, settings.llm_fast_key,
                                          settings.llm_timeout_s)
+        # 视觉模型独立于文本档位：只有显式配置了模型名才启用，
+        # base/key 留空则复用快模型连接池。
+        self._model_vision = settings.llm_model_vision.strip()
+        self._http_vision: httpx.AsyncClient | None = None
+        if self._model_vision:
+            if (settings.llm_vision_base == settings.llm_fast_base
+                    and settings.llm_vision_key == settings.llm_fast_key):
+                self._http_vision = self._http_fast
+            elif (settings.llm_vision_base == settings.llm_main_api_base
+                  and settings.llm_vision_key == settings.llm_main_api_key):
+                self._http_vision = self._http_main
+            else:
+                self._http_vision = _make_http(settings.llm_vision_base,
+                                               settings.llm_vision_key,
+                                               settings.llm_timeout_s)
 
     async def generate(self, system: str, user: str, *, fast: bool = False, **kw) -> str:
         # 主模型偶发 429/5xx 时先退避重试，再降级到快模型，避免整轮回答直接报 E_UPSTREAM
@@ -69,6 +99,12 @@ class OpenAIClient(LLMClient):
                              {"role": "user", "content": user}],
                 "temperature": kw.get("temperature", 0.3),
             }
+            if kw.get("max_tokens"):
+                body["max_tokens"] = int(kw["max_tokens"])
+            # 评测判官这类「只要一行 JSON」的调用不需要思维链；上游支持
+            # thinking.disabled 时关闭，避免 max_tokens 被 reasoning_content 吃光。
+            if kw.get("no_think"):
+                body["thinking"] = {"type": "disabled"}
 
             async def _call(body: dict = body,
                             http: httpx.AsyncClient = http):
@@ -77,14 +113,17 @@ class OpenAIClient(LLMClient):
                 return r.json()["choices"][0]["message"]["content"]
 
             try:
-                # 生成超时来自 app.yaml timeout.llm_s（不再写死 20s）
-                text = await call_with_timeout(_call, timeout_s=self.s.llm_timeout_s)
+                # 生成超时来自 app.yaml timeout.llm_s（不再写死 20s）；调用方可按任务放宽
+                text = await call_with_timeout(
+                    _call, timeout_s=float(kw.get("timeout_s") or self.s.llm_timeout_s))
                 if text:
                     return text
             except Exception as exc:  # noqa: BLE001
                 last_exc = exc
                 log.warning("llm_generate_retry", model=model, error=str(exc)[:120])
             await asyncio.sleep(0.4)
+        if last_exc is None:
+            raise EUpstream(message="模型返回空内容（可能被 max_tokens 截断）")
         raise EUpstream(message=str(last_exc)) from last_exc
 
     async def aclose(self) -> None:
@@ -92,14 +131,61 @@ class OpenAIClient(LLMClient):
         await self._http_main.aclose()
         if self._http_fast is not self._http_main:
             await self._http_fast.aclose()
+        if (self._http_vision is not None and self._http_vision is not self._http_main
+                and self._http_vision is not self._http_fast):
+            await self._http_vision.aclose()
+
+    async def chat(self, messages: list[dict], *, tools: list[dict] | None = None,
+                   fast: bool = False, temperature: float = 0.0,
+                   max_tokens: int = 1200, timeout_s: float | None = None) -> dict:
+        """带工具的工具循环单步调用。失败时按「主 → 快」降级，与 generate 一致。"""
+        import asyncio
+
+        models: list[tuple[str, httpx.AsyncClient]] = [(self._model_fast, self._http_fast)]
+        if not fast:
+            models.insert(0, (self._model_main, self._http_main))
+        last_exc: Exception | None = None
+        for model, http in models:
+            body: dict = {
+                "model": model,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+            }
+            if tools:
+                body["tools"] = tools
+                body["tool_choice"] = "auto"
+
+            async def _call(body: dict = body, http: httpx.AsyncClient = http):
+                r = await http.post("/chat/completions", json=body)
+                r.raise_for_status()
+                choice = r.json()["choices"][0]
+                msg = choice["message"]
+                msg.setdefault("role", "assistant")
+                msg["finish_reason"] = choice.get("finish_reason")
+                return msg
+
+            try:
+                return await call_with_timeout(
+                    _call, timeout_s=float(timeout_s or self.s.llm_timeout_s))
+            except Exception as exc:  # noqa: BLE001
+                last_exc = exc
+                log.warning("llm_chat_retry", model=model, error=str(exc)[:160])
+            await asyncio.sleep(0.4)
+        raise EUpstream(message=str(last_exc)) from last_exc
 
     async def generate_mm(self, system: str, user: str, *, image_b64: str = "",
                           mime: str = "image/jpeg", fast: bool = True, **kw) -> str:
         """图片 + 文字。上游不支持 image_url 时抛错，由调用方降级到 CLIP-only。"""
         if not image_b64:
             return await self.generate(system, user, fast=fast, **kw)
-        model, http = ((self._model_fast, self._http_fast) if fast
-                       else (self._model_main, self._http_main))
+        # DECISION: 配了视觉模型就只走它——纯文本档位看不了图，出错后再退它们
+        # 只会白白多等两轮超时；没配视觉模型时保持旧行为（快/主档位）。
+        if self._model_vision and self._http_vision is not None:
+            model, http = self._model_vision, self._http_vision
+        else:
+            model, http = ((self._model_fast, self._http_fast) if fast
+                           else (self._model_main, self._http_main))
         body = {
             "model": model,
             "messages": [
@@ -111,6 +197,9 @@ class OpenAIClient(LLMClient):
                 ]},
             ],
             "temperature": kw.get("temperature", 0.1),
+            # 视觉模型多为推理型：思考内容也计费、也占 max_tokens，
+            # 给太小会出现 content 为空、finish_reason=length（实测 100 就只够思考）。
+            "max_tokens": int(kw.get("max_tokens", 1500)),
         }
 
         async def _call(body: dict = body, http: httpx.AsyncClient = http):
@@ -142,8 +231,9 @@ _retired: list[LLMClient] = []
 def _llm_cache_key(s: Settings) -> tuple:
     """只取影响客户端行为的配置字段做缓存键（主/快两套 base/key 都要算进去）。"""
     return (s.offline_mode, s.llm_main_api_base, s.llm_main_api_key,
-            s.llm_fast_api_base, s.llm_fast_api_key, s.llm_timeout_s,
-            s.llm_model_main, s.llm_model_fast)
+            s.llm_fast_api_base, s.llm_fast_api_key,
+            s.llm_vision_api_base, s.llm_vision_api_key,
+            s.llm_timeout_s, s.llm_model_main, s.llm_model_fast, s.llm_model_vision)
 
 
 def get_llm(settings: Settings | None = None) -> LLMClient:

@@ -3,11 +3,26 @@ from __future__ import annotations
 
 import contextvars
 import logging
+import sys
 import uuid
 
 import structlog
 
 _trace_id: contextvars.ContextVar[str] = contextvars.ContextVar("trace_id", default="")
+
+
+def ensure_utf8_stdio() -> None:
+    """Windows 控制台/重定向默认 GBK，日志里出现 emoji 会抛 UnicodeEncodeError，
+    反而把原始异常盖掉。统一改成 UTF-8，编码失败用反斜杠转义兜底。"""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+            except Exception:  # noqa: BLE001
+                pass
+
+
+ensure_utf8_stdio()
 
 
 def new_trace_id() -> str:
@@ -28,6 +43,7 @@ def get_trace_id() -> str:
 
 
 def configure_logging(level: str = "INFO") -> None:
+    ensure_utf8_stdio()
     logging.basicConfig(format="%(message)s", level=getattr(logging, level.upper(), logging.INFO))
     structlog.configure(
         processors=[

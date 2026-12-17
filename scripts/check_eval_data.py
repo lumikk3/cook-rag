@@ -76,6 +76,31 @@ def main() -> int:
     print(f"golden_generation.jsonl: {len(rows)} 条 · 可答 "
           f"{len([r for r in rows if r['answerable']])}")
 
+    rows = load("real_user_queries.jsonl")
+    if len(rows) < 50:
+        errors.append("real_user_queries.jsonl: 样本数少于 50")
+    missing = [r for r in rows for g in r.get("gold_ids") or [] if g not in dish_ids]
+    if missing:
+        errors.append(f"real_user_queries.jsonl: {len(missing)} 个 gold_id 不存在")
+    dup = [q for q, c in Counter(r["query"] for r in rows).items() if c > 1]
+    if dup:
+        errors.append(f"real_user_queries.jsonl: {len(dup)} 条重复，例如「{dup[0]}」")
+    bad_src = [r for r in rows if r.get("source") != "author_written_realistic"]
+    if bad_src:
+        errors.append(f"real_user_queries.jsonl: {len(bad_src)} 条来源标注不对")
+    print(f"real_user_queries.jsonl: {len(rows)} 条 · "
+          f"可答 {len([r for r in rows if r['answerable']])} · "
+          + str(dict(Counter(r["kind"] for r in rows))))
+
+    rows = load("agent_tasks.jsonl")
+    if len(rows) < 10:
+        errors.append("agent_tasks.jsonl: 任务数少于 10")
+    bad = [r for r in rows if r.get("expect") not in ("meal", "refuse")]
+    if bad:
+        errors.append(f"agent_tasks.jsonl: {len(bad)} 条 expect 非法")
+    print(f"agent_tasks.jsonl: {len(rows)} 条 · "
+          + str(dict(Counter(r["expect"] for r in rows))))
+
     if errors:
         print("\n[FAIL] 数据集不合格：")
         for e in errors:

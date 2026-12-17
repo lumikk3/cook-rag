@@ -31,7 +31,7 @@ from ..agentic.rewrite import rewrite as rewrite_query
 from ..agentic.rewrite import should_rewrite
 from ..agentic.router import ChannelPlan, complexity, fallback_plan, plan_channels
 from ..agentic.router import decide as route_decide
-from ..common.errors import CookRagError
+from ..common.errors import CookRagError, EInternal
 from ..common.logging import get_logger, new_trace_id, set_trace_id
 from ..common.models import Filters, Hit, IntentResult, IntentType, ToolResult
 from ..intent.classifier import IntentRouter
@@ -60,6 +60,8 @@ _RETRYABLE = (IntentType.RECIPE_RECOMMEND, IntentType.KNOWLEDGE_QUERY, IntentTyp
 _WHY = re.compile(r"为什么|为啥|原理|原因|道理|科学|依据|是什么作用")
 # 追问里出现这些词，说明用户是在问上一道菜的具体细节（盐量/火候/步骤/替代）
 _FOLLOWUP = re.compile(r"(盐|糖|油|火候|时间|多久|几分钟|步骤|用料|多少|怎么|能不能|可以|替代|代替|换成|不放|要不要)")
+# 指代词：上一轮没有可指代的菜时不能硬答（「这道菜怎么做」→ 随机推一道）
+_ANAPHORA = re.compile(r"(这道|那道|这个菜|那个菜|它)")
 
 
 def _follow_up_dish(query: str, history: list[dict]) -> str | None:
@@ -132,12 +134,13 @@ def _resolve_dish_ids(name: str | None) -> list[dict]:
 async def run_chat(query: str, session_id: str | None = None,
                    emit_trace: bool = False, user_id: str | None = None,
                    pre_intent: IntentResult | None = None,
-                   pre_trace: list[dict] | None = None) -> AsyncIterator[dict]:
+                   pre_trace: list[dict] | None = None,
+                   mode: str | None = None) -> AsyncIterator[dict]:
     trace_id = new_trace_id()
     set_trace_id(trace_id)
     orch = Orchestrator()
     async for ev in orch.run(query, session_id, emit_trace=emit_trace, user_id=user_id,
-                             pre_intent=pre_intent, pre_trace=pre_trace):
+                             pre_intent=pre_intent, pre_trace=pre_trace, mode=mode):
         ev.setdefault("trace_id", trace_id)
         yield ev
 
@@ -237,7 +240,8 @@ class Orchestrator:
     async def run(self, query: str, session_id: str | None = None,
                   emit_trace: bool = False, user_id: str | None = None,
                   pre_intent: IntentResult | None = None,
-                  pre_trace: list[dict] | None = None) -> AsyncIterator[dict]:
+                  pre_trace: list[dict] | None = None,
+                  mode: str | None = None) -> AsyncIterator[dict]:
         out: list[dict] | None = [] if emit_trace else None
         t_run = time.perf_counter()
         try:
@@ -255,7 +259,7 @@ class Orchestrator:
                                        resolved_query=resolved if changed else None))
 
             # ---- 自解释（P0）：问「为什么先推荐这道」，只读上一轮决策快照，不重新检索 ----
-            snap = await last_snapshot(session_id)
+            snap = await last_snapshot(session_id, user_id=uid)
             if is_explain_request(query, snap):
                 text, ok = explain_decision(query, snap)
                 if out is not None:
@@ -343,6 +347,23 @@ class Orchestrator:
                                                  "elapsed_ms": int((time.perf_counter() - t_run) * 1000)}}
                 return
 
+            # 「这道菜怎么做」但上一轮没提过任何菜：代词没有指代对象，先问清楚，
+            # 不能拿历史里不相干的菜或随机推荐冒充。
+            if (not changed and _ANAPHORA.search(query) and not intent.entities.dish_name
+                    and intent.type in (IntentType.RECIPE_DETAIL, IntentType.RECIPE_RECOMMEND,
+                                        IntentType.KNOWLEDGE_QUERY, IntentType.PORTION_CALC)):
+                if out is not None:
+                    for ev in out:
+                        yield ev
+                    out = []
+                q = "你说的「这道菜」我这边没对上号，先告诉我是哪道菜？也可以从上一轮推荐的菜里点一道。"
+                yield {"event": "clarify", "data": {"question": q, "options": []}}
+                yield {"event": "delta", "data": {"text": clarify_answer(q)}}
+                yield {"event": "done", "data": {"degraded": False, "clarify": True,
+                                                 "unclear": True,
+                                                 "elapsed_ms": int((time.perf_counter() - t_run) * 1000)}}
+                return
+
             if intent.type in (IntentType.CHITCHAT, IntentType.OUT_OF_SCOPE):
                 text = render_answer(intent, [], query)
                 yield {"event": "delta", "data": {"text": text}}
@@ -376,7 +397,12 @@ class Orchestrator:
                 return
 
             # ---- 路由：类别推断 + 通道计划 + HyDE ----
-            categories = infer_categories(query) or infer_categories(resolved)
+            # 点名了具体菜就不要再按词表猜类目：「酸梅汤」会被「汤」推成 soup，
+            # 再拿这个类目去过滤，恰好把 drink 分类的酸梅汤自己滤掉。
+            if intent.entities.dish_name:
+                categories = []
+            else:
+                categories = infer_categories(query) or infer_categories(resolved)
             # 租户标记随过滤器下沉（tenant_mode=off 时恒为 default，不影响单租户）
             filters = apply_tenant(make_filters(intent.entities, categories),
                                    resolve_tenant(uid))
@@ -400,6 +426,30 @@ class Orchestrator:
             force_web = rd.target == "web"
             use_sql = rd.target == "sql"
 
+            # ---- 模型驱动的工具循环（P0，可 A/B）----
+            # mode="agent" 强制走工具循环；mode="workflow" 强制走原链路；
+            # 不传时由 AGENT_TOOL_LOOP + 复杂度阈值决定。失败自动回退 workflow。
+            if self._should_use_agent(mode, intent, c_score, s):
+                if out is not None:
+                    for ev in out:
+                        yield ev
+                    out = []
+                try:
+                    from ..agentic.tool_agent import run_agent
+                    outcome = await run_agent(query, intent, user_id=uid,
+                                              session_id=session_id)
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("agent_path_failed", error=str(exc)[:160])
+                    outcome = None
+                if outcome and outcome.answer:
+                    async for ev in self._agent_events(outcome, intent, plan,
+                                                       session_id, uid, t_run):
+                        yield ev
+                    return
+                # 模型循环失败：退回 workflow，并留下可归因的 trace
+                if out is not None:
+                    out.append(self._trace("agent_fallback", reason="agent_failed"))
+
             retrieval_query = resolved
             if (intent.type == IntentType.RECIPE_RECOMMEND and not intent.entities.dish_name
                     and not filters.include_ingredients and not self._offline):
@@ -412,7 +462,7 @@ class Orchestrator:
             # ---- 检索 / 工具调度 ----
             results, citations, verdict = await self._dispatch(
                 intent, retrieval_query, out, uid, filters=filters, plan=plan,
-                rerank_query=resolved)
+                rerank_query=resolved, session_id=session_id)
 
             # ---- 准入 judge + 纠正闭环 ----
             source = "kb"
@@ -433,8 +483,9 @@ class Orchestrator:
                                        candidates=len(self._candidates(results))))
             if (intent.type in _RETRYABLE and not self._offline and not exact_hit
                     and not absent and not force_web and not use_sql):
-                results, citations, judge_v = await self._judge_loop(
-                    intent, results, citations, out, filters, plan, intent.entities.exclusions)
+                results, citations, judge_v, plan = await self._judge_loop(
+                    intent, results, citations, out, filters, plan,
+                    intent.entities.exclusions, uid=uid, query=resolved)
             elif intent.type in _RETRYABLE and not absent and not force_web and not use_sql:
                 ids = [c["id"] for c in self._candidates(results)]
                 if ids:
@@ -485,10 +536,13 @@ class Orchestrator:
                         yield ev
                     out = []
                 if get_settings().web_search_enabled and not self._offline:
+                    # 联网用补全后的问句（「这道菜怎么做」→「柱候牛腩 怎么做」），
+                    # 但先剥掉「我不吃香菜」这类个人偏好，别拿忌口当搜索词
+                    web_q = web_safe_query(resolved)
                     yield {"event": "source",
                            "data": {"source": "web", "phase": "searching",
                                     "note": "本地菜谱库没有可靠结果，正在联网检索…"}}
-                    web = await self._call("web_search", out, query=web_safe_query(query))
+                    web = await self._call("web_search", out, query=web_q)
                     if out is not None and web.trace:
                         web_err = {} if web.ok else {
                             "error": web.error_type or "empty",
@@ -497,7 +551,7 @@ class Orchestrator:
                         out.append(self._trace("web_search", **{
                             **web.trace,
                             "adopted": bool(web.ok and web.data),
-                            "query_filtered": web_safe_query(query) != query,
+                            "query_filtered": web_q != resolved,
                             **web_err,
                             "reason": f"judge:{judge_v.cause}/{judge_v.action}",
                         }))
@@ -558,8 +612,10 @@ class Orchestrator:
                     history_dropped=max(0, len(history) - len(ctx["history"])),
                     retrieval_budget=cb.retrieval))
             extract_task = None
+            # 显式偏好更新已在 _dispatch 里同步落库，这里不再重复抽一遍（省一次 LLM 调用）
             if (get_settings().profile_auto_extract and not self._offline
-                    and _PREF_SIGNAL.search(query)):
+                    and _PREF_SIGNAL.search(query)
+                    and intent.type != IntentType.PREFERENCE_UPDATE):
                 extract_task = asyncio.create_task(_extract_and_store(uid, query, session_id))
             if give_up:
                 text = give_up_answer(query)
@@ -690,7 +746,7 @@ class Orchestrator:
                             out.append(self._trace("explain_hint", dish=dish))
                         yield {"event": "hint", "data": hint_payload}
             if snapshot:
-                await save_snapshot(session_id, snapshot)
+                await save_snapshot(session_id, snapshot, user_id=uid)
                 if out is not None:
                     out.append(self._trace("snapshot", candidates=len(snapshot["candidates"]),
                                            recommended=snapshot.get("recommended")))
@@ -725,10 +781,69 @@ class Orchestrator:
             log.warning("orchestrator_cookrag_error", code=exc.code, msg=exc.user_message,
                         error=str(exc)[:200])
             yield {"event": "error", "data": exc.to_dict()}
-        except Exception as exc:  # noqa: BLE001
+        except Exception:  # noqa: BLE001
             log.exception("orchestrator_unexpected_error")
-            yield {"event": "error",
-                   "data": {"code": "E_INTERNAL", "message": str(exc), "retryable": False}}
+            # 异常原文只进日志；响应用通用话术，避免连接串/路径等内部信息经 SSE 泄露
+            yield {"event": "error", "data": EInternal().to_dict()}
+
+    @staticmethod
+    def _should_use_agent(mode: str | None, intent: IntentResult, c_score: int,
+                          s) -> bool:
+        if intent.type in (IntentType.CHITCHAT, IntentType.OUT_OF_SCOPE,
+                           IntentType.PREFERENCE_UPDATE):
+            return False
+        if s.offline_mode:
+            return False
+        if mode == "workflow":
+            return False
+        if mode == "agent":
+            return True
+        return bool(s.agent_tool_loop and c_score >= s.agent_min_complexity)
+
+    async def _agent_events(self, outcome, intent: IntentResult, plan,
+                            session_id: str | None, uid: str, t_run: float):
+        """把模型工具循环的 trace / 引用 / 答案转成现有 SSE 事件契约。"""
+        for t in outcome.trace:
+            span = str(t.get("span") or "agent")
+            data = {k: v for k, v in t.items() if k != "span"}
+            yield self._trace(span, **data)
+        snap = await self._agent_snapshot(outcome, intent, plan)
+        if snap:
+            await save_snapshot(session_id, snap, user_id=uid)
+            yield self._trace("snapshot", candidates=len(snap["candidates"]),
+                              recommended=snap.get("recommended"))
+        failed = [c["name"] for c in outcome.checks if not c["passed"]]
+        yield self._trace("answer_check", passed=not failed, failed=failed)
+        yield {"event": "citation",
+               "data": {"citations": [c.model_dump() for c in outcome.citations],
+                        "source": outcome.source}}
+        yield {"event": "delta", "data": {"text": outcome.answer}}
+        yield {"event": "done",
+               "data": {"degraded": self._offline, "source": outcome.source,
+                        "mode": "agent", "steps": outcome.steps,
+                        "tool_calls": outcome.tool_calls,
+                        "elapsed_ms": int((time.perf_counter() - t_run) * 1000)}}
+
+    async def _agent_snapshot(self, outcome, intent: IntentResult, plan) -> dict | None:
+        rows = [c for c in outcome.candidates if c.get("dish_id")]
+        if not rows:
+            return None
+        cons: list[str] = []
+        ent = intent.entities
+        if ent.flavor:
+            cons.append("/".join(ent.flavor) if isinstance(ent.flavor, list) else str(ent.flavor))
+        if ent.time_limit:
+            cons.append(f"{ent.time_limit}分钟内")
+        if ent.servings:
+            cons.append(f"{ent.servings}人份")
+        if ent.exclusions:
+            cons.append("不吃" + "、".join(map(str, ent.exclusions)))
+        return {"intent": intent.type.value, "source": outcome.source,
+                "channels": list(plan.channels), "candidates": rows[:5],
+                "constraints": cons,
+                "judge": {"verdict": "relevant", "action": "accept",
+                          "reasons": ["agent_tool_loop"]},
+                "recommended": _first_mentioned(outcome.answer, rows[:5])}
 
     def _answer_checks(self, text: str, source: str, intent: IntentResult,
                        query: str) -> list[dict]:
@@ -812,61 +927,80 @@ class Orchestrator:
 
     async def _judge_loop(self, intent: IntentResult, results: list, citations: list,
                           out: list[dict] | None, filters: Filters, plan: ChannelPlan,
-                          exclusions: list[str]) -> tuple[list, list, JudgeVerdict]:
-        """准入判定 + 最多两轮纠正。返回（过滤后的结果, 引用, 最后一次判定）。"""
+                          exclusions: list[str], *, uid: str = "anon",
+                          query: str = "") -> tuple[list, list, JudgeVerdict, ChannelPlan]:
+        """准入判定 + 最多两轮纠正。
+
+        返回（过滤后的结果, 引用, 最后一次判定, 最终实际使用的通道计划）。
+        DECISION: 只有 action=accept（以及交给外层处理的 clarify/web）才直接定案。
+        原先只要 verdict=partial 且 usable_ids 非空就 break，导致 reroute/relax/rewrite
+        这些纠正动作根本不会执行——判官说「不够好、换一路试试」却被当成「可以用」。
+        """
         reroute_left, relax_left, rewrite_left = 1, 1, 1
         verdict = JudgeVerdict()
+        judge_query = self._judge_query(intent, query)
+
+        def keep_usable() -> None:
+            nonlocal results, citations
+            results, citations = self._keep(results, citations, set(verdict.usable_ids))
+
         for round_no in range(1, 3):
             cands = self._candidates(results)
             constraints = {"category": filters.category, "exclusions": exclusions,
                            "max_time": filters.max_time_minutes}
-            verdict = await judge(self._judge_query(intent), cands,
+            verdict = await judge(self._judge_query(intent, judge_query), cands,
                                   constraints=constraints,
                                   expected_category=filters.category,
                                   offline=self._offline,
                                   intent_type=intent.type.value)
             if out is not None:
                 out.append(self._trace("judge", **verdict.to_trace()))
-            if verdict.usable:
-                results, citations = self._keep(results, citations, set(verdict.usable_ids))
+            if verdict.usable and verdict.action in ("accept", "clarify", "web"):
+                keep_usable()
                 break
             if round_no == 2:
+                if verdict.usable:
+                    keep_usable()
                 break
             action = verdict.action
             if action == "reroute" and reroute_left:
                 reroute_left = 0
                 new_plan = fallback_plan(plan.channels, verdict.cause,
                                          graph_mode=getattr(plan, "graph_mode", "off"))
+                plan = new_plan
                 if out is not None:
                     out.append(self._trace("reroute", **new_plan.to_trace()))
                 results, citations, _ = await self._dispatch(
-                    intent, self._judge_query(intent), out, "anon",
+                    intent, judge_query, out, uid,
                     filters=filters, plan=new_plan)
             elif action == "relax_filters" and relax_left:
                 relax_left = 0
+                dropped_category = filters.category
                 soft = Filters(exclude_ingredients=filters.exclude_ingredients,
                                tenant_id=filters.tenant_id)
+                filters = soft
                 if out is not None:
-                    out.append(self._trace("relax_filters", dropped=filters.category))
+                    out.append(self._trace("relax_filters", dropped=dropped_category))
                 results, citations, _ = await self._dispatch(
-                    intent, self._judge_query(intent), out, "anon", filters=soft, plan=plan)
+                    intent, judge_query, out, uid, filters=soft, plan=plan)
             elif action == "rewrite" and rewrite_left:
                 rewrite_left = 0
-                cands_q = rewrite_query(self._judge_query(intent))
+                cands_q = rewrite_query(judge_query)
                 if cands_q:
                     if out is not None:
                         out.append(self._trace("rewrite", trigger="judge_query_misparsed",
                                                candidates=cands_q, adopted=cands_q[0]))
                     results, citations, _ = await self._dispatch(
-                        intent, cands_q[0], out, "anon",
+                        intent, cands_q[0], out, uid,
                         # DECISION: 只换检索词，过滤条件原样继承——原先手工 new Filters
                         # 只带了 category/exclude_ingredients，把 tenant_id、
                         # include_ingredients、max_time_minutes、max_difficulty、tools
                         # 全丢了（租户隔离和用户约束一起失效）
                         filters=filters.model_copy(),
                         plan=plan)
+                    judge_query = cands_q[0]
             elif action == "decompose":
-                subs = decompose(self._judge_query(intent))
+                subs = decompose(judge_query)
                 if subs:
                     if out is not None:
                         out.append(self._trace("decompose", count=len(subs), sub_questions=subs,
@@ -878,7 +1012,7 @@ class Orchestrator:
                     # 原子，只是顺序可能交错，不影响正确性），没有写竞争。
                     # 过滤条件整体继承（含 tenant_id），租户约束不能在分解时丢。
                     gathered = await asyncio.gather(
-                        *[self._dispatch(intent, sub["sub"], out, "anon",
+                        *[self._dispatch(intent, sub["sub"], out, uid,
                                          filters=filters.model_copy(), plan=plan)
                           for sub in picked],
                         return_exceptions=True)
@@ -895,6 +1029,8 @@ class Orchestrator:
                         merged_citations.extend(c)
                     results, citations = merged_results, merged_citations
             else:
+                if verdict.usable:
+                    keep_usable()
                 break
 
         # ---- 类目池兜底：语义召不动但库里该类目有一堆可选（「想吃有肉的硬菜」）----
@@ -903,15 +1039,15 @@ class Orchestrator:
             if pooled is not None:
                 results, citations = pooled
                 verdict = await judge(
-                    self._judge_query(intent), self._candidates(results),
+                    self._judge_query(intent, judge_query), self._candidates(results),
                     constraints={"category": filters.category, "exclusions": exclusions},
                     expected_category=filters.category, offline=self._offline,
                     intent_type=intent.type.value)
                 if out is not None:
                     out.append(self._trace("judge", **verdict.to_trace()))
                 if verdict.usable:
-                    results, citations = self._keep(results, citations, set(verdict.usable_ids))
-        return results, citations, verdict
+                    keep_usable()
+        return results, citations, verdict, plan
 
     async def _pool_fallback(self, filters: Filters, exclusions: list[str],
                              out: list[dict] | None):
@@ -933,9 +1069,16 @@ class Orchestrator:
         return [res], list(res.citations)
 
     @staticmethod
-    def _judge_query(intent: IntentResult) -> str:
-        """给 judge 看的问题：优先用菜名/实体还原，避免把 HyDE 的假设文本当成用户问题。"""
+    def _judge_query(intent: IntentResult, query: str = "") -> str:
+        """给 judge 看的问题：用用户原话（调用方传 resolved），别用 HyDE 假设文本。
+
+        原先只按实体还原，没有实体的推荐/知识问句会被替换成「想吃点合适的菜」，
+        judge 根本看不到「微波炉怎么用」「我想吃鸭子」这些关键信息，准入判定失真。
+        """
         ent = intent.entities
+        q = (query or "").strip()
+        if q:
+            return q[:200]
         if ent.dish_name:
             return f"{ent.dish_name}怎么做" if intent.type == IntentType.RECIPE_DETAIL else ent.dish_name
         if ent.ingredients:
@@ -999,7 +1142,10 @@ class Orchestrator:
                                            backend=gstats.get("backend", "memory")))
                 glob = gstats.get("global")
                 if glob:
-                    out.append(self._trace("graph_global", **glob,
+                    # pipeline 的 global 统计里已有 communities=数量；trace 又要传
+                    # 社区摘要列表，同名关键字会 TypeError。先从副本里去掉再展开。
+                    glob_stats = {k: v for k, v in glob.items() if k != "communities"}
+                    out.append(self._trace("graph_global", **glob_stats,
                                            latency_ms=gstats.get("global_ms", 0),
                                            communities=gstats.get("communities", [])))
                 if gstats.get("evidence_chars"):
@@ -1068,7 +1214,8 @@ class Orchestrator:
     async def _dispatch(self, intent: IntentResult, query: str,
                         out: list[dict] | None, uid: str = "anon",
                         filters: Filters | None = None, plan: ChannelPlan | None = None,
-                        rerank_query: str | None = None):
+                        rerank_query: str | None = None,
+                        session_id: str | None = None):
         ent = intent.entities
         if intent.type == IntentType.RECIPE_DETAIL:
             return await self._detail(intent, query, out, plan=plan,
@@ -1080,8 +1227,11 @@ class Orchestrator:
             res = await self._call("list_substitutes", out, ingredient=ing)
             return [res], res.citations, None
         if intent.type == IntentType.PREFERENCE_UPDATE:
-            res = await self._call("write_memory", out, user_id=uid,
-                                   key="preference", value=query)
+            rows = await self._store_explicit_preferences(uid, query, intent, session_id)
+            res = ToolResult(ok=True, data={"items": rows},
+                             message="偏好已记录" if rows else "偏好没能记录")
+            if out is not None:
+                out.append(self._trace("preference_write", items=rows))
             return [res], [], None
         if intent.type == IntentType.MEAL_PLAN:
             res = await self._call("meal_plan", out, days=1, meals=3,
@@ -1099,6 +1249,37 @@ class Orchestrator:
                                extra_terms=list(ent.ingredients or []))
         v = self._append_retrieval_trace(query, res, out, rerank_query=rerank_query)
         return [res], res.citations, v
+
+    async def _store_explicit_preferences(self, uid: str, query: str,
+                                          intent: IntentResult,
+                                          session_id: str | None) -> list[dict]:
+        """用户明确要求「记住」的偏好立即入库（spec 13.4：立即写并确认）。
+
+        优先走 LLM 抽取；离线/抽取失败时用意图里的忌口词兜底。确认话术「记下了」
+        必须兑现——只回复不写库会让用户以为已生效，是更糟的缺陷。
+        """
+        extracted: list[dict] = []
+        if not self._offline:
+            try:
+                extracted = await _extract_and_store(uid, query, session_id)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("preference_extract_failed", error=str(exc)[:120])
+        items = [{"kind": r.get("kind") or "dislike", "value": r.get("value"),
+                  "confidence": 0.9}
+                 for r in extracted if r.get("value")]
+        if not items:
+            words = list(intent.entities.exclusions or [])
+            m = re.search(r"(?:对|吃|喝了?)([一-龥]{1,6}?)过敏", query)
+            if m:
+                words.append(m.group(1))
+            kind = "allergy" if "过敏" in query else "dislike"
+            items = [{"kind": kind, "value": w, "confidence": 0.9} for w in words[:6]]
+        if not items:
+            return []
+        rows = await get_profile_store().upsert_items(
+            uid, items, source=session_id or "chat", evidence=query[:160],
+            origin="manual", status="active")
+        return [{"kind": r.get("kind"), "value": r.get("value")} for r in rows]
 
     async def _detail(self, intent: IntentResult, query: str, out: list[dict] | None,
                       plan: ChannelPlan | None = None, rerank_query: str | None = None):

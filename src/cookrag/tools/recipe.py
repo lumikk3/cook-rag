@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+import zlib
 from pathlib import Path
 
 from ..common.logging import get_logger
@@ -105,6 +106,7 @@ class SearchRecipesTool(Tool):
                     "name": recipes.get(h["dish_id"], {}).get("display_name", ""),
                     "score": h["score"],
                     "channel": h["channel"],
+                    "channels": h.get("channels") or [h["channel"]],
                 }
                 for h in result.evidence
             ],
@@ -176,7 +178,9 @@ class PoolRecipesTool(Tool):
         def rank(r: dict) -> tuple:
             t = r.get("time_minutes") or 90
             d = r.get("difficulty") or 3
-            tie = (hash(r["dish_id"] + seed) % 997) / 997
+            # DECISION: 用 crc32 而不是内置 hash()——内置 hash 受 PYTHONHASHSEED 影响，
+            # 进程重启后同一个问题会换成另一批菜，和「每次拿到同一批」的设计承诺相反。
+            tie = (zlib.crc32(f"{r['dish_id']}{seed}".encode()) % 997) / 997
             return (t * 0.6 + d * 8, tie)
 
         pool.sort(key=rank)

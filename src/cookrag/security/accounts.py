@@ -184,6 +184,7 @@ def _write_session_file(uid: str, sid: str, payload: dict) -> None:
 class AccountStore:
     def __init__(self) -> None:
         self._mem: dict[str, dict] = {}          # uid -> user
+        self._mem_hash: dict[str, str] = {}      # uid -> 口令哈希（内存降级时也要能登录）
         self._by_name: dict[str, str] = {}       # username_lower -> uid
         self._seq = 0
 
@@ -212,6 +213,7 @@ class AccountStore:
                     "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
                     "last_login_at": None}
             self._mem[uid] = user
+            self._mem_hash[uid] = pw_hash
             self._by_name[lower] = uid
             return user
         try:
@@ -237,9 +239,13 @@ class AccountStore:
         lower = username.lower()
         if pool is None:
             uid = self._by_name.get(lower)
-            if not uid:
+            stored = self._mem_hash.get(uid) if uid else None
+            # 内存里没存哈希（或用户名不存在）统一回同一话术，避免账号枚举
+            if not uid or not stored or not verify_password(password, stored):
                 raise AuthError("账号或密码不对", "E_CREDENTIALS")
-            raise AuthError("数据库暂时不可用，暂时无法登录", "E_DEGRADED")
+            user = dict(self._mem[uid])
+            user["last_login_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+            return user
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
                 "SELECT id, username, password_hash, display_name, status, created_at, last_login_at"

@@ -33,19 +33,66 @@ function checkAuth(res: Response): boolean {
   return true
 }
 
+// 并发请求同时 401 时只续期一次，避免 refresh 风暴
+let refreshInFlight: Promise<boolean> | null = null
+
+/** 用 refresh token 换新 access token；失败返回 false（调用方负责登出） */
+function refreshSession(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight
+  const { refresh } = auth.snapshot()
+  if (!refresh) return Promise.resolve(false)
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch(`${BASE}/v1/auth/refresh`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refresh }),
+      })
+      if (!res.ok) return false
+      const env = (await res.json()) as Envelope<AuthPayload>
+      if (!env.ok || !env.data) return false
+      const { token, refresh_token, user } = env.data
+      auth.setSession(token, refresh_token, {
+        uid: user.uid,
+        username: user.username,
+        display_name: user.display_name,
+        created_at: user.created_at ?? undefined,
+      })
+      return true
+    } catch {
+      return false
+    } finally {
+      refreshInFlight = null
+    }
+  })()
+  return refreshInFlight
+}
+
+/** 带登录态请求：401 时自动续期并重放一次，仍失败才清登录态 */
+async function fetchAuth(path: string, init: RequestInit): Promise<Response> {
+  const send = (): Promise<Response> =>
+    fetch(`${BASE}${path}`, {
+      ...init,
+      headers: { ...(init.headers as Record<string, string> | undefined), ...authHeader() },
+    })
+  let res = await send()
+  if (res.status === 401) {
+    if (await refreshSession()) res = await send()
+    if (res.status === 401) auth.clear()
+  }
+  return res
+}
+
 async function getJSON<T>(path: string, signal?: AbortSignal): Promise<Envelope<T>> {
-  const res = await fetch(`${BASE}${path}`, {
-    signal,
-    headers: { Accept: 'application/json', ...authHeader() },
-  })
+  const res = await fetchAuth(path, { signal, headers: { Accept: 'application/json' } })
   if (!checkAuth(res)) return UNAUTHORIZED as Envelope<T>
   return (await res.json()) as Envelope<T>
 }
 
 async function sendJSON<T>(path: string, body: unknown, method = 'POST'): Promise<Envelope<T>> {
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await fetchAuth(path, {
     method,
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...authHeader() },
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: method === 'DELETE' ? undefined : JSON.stringify(body),
   })
   if (!checkAuth(res)) return UNAUTHORIZED as Envelope<T>
@@ -304,9 +351,9 @@ export async function streamChat(opts: {
   handlers: StreamHandlers
 }): Promise<void> {
   const { message, sessionId, userId, signal, handlers } = opts
-  const res = await fetch(`${BASE}/v1/chat`, {
+  const res = await fetchAuth('/v1/chat', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', ...authHeader() },
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
     body: JSON.stringify({ message, session_id: sessionId, user_id: userId, stream: true }),
     signal,
   })
@@ -329,9 +376,9 @@ export async function streamVision(opts: {
   form.append('text', text)
   form.append('session_id', sessionId)
   form.append('user_id', userId ?? 'anon')
-  const res = await fetch(`${BASE}/v1/vision/search`, {
+  const res = await fetchAuth('/v1/vision/search', {
     method: 'POST',
-    headers: { Accept: 'text/event-stream', ...authHeader() },
+    headers: { Accept: 'text/event-stream' },
     body: form,
     signal,
   })

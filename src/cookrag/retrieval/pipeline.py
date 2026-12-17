@@ -145,6 +145,14 @@ class RetrievalPipeline:
                 counts["colbert"] = len(cb_hits)
                 weights["colbert"] = float(enabled["colbert"].get("weight", 1.1))
                 merged = rrf_merge(channel_hits, weights, k)  # 带上 colbert 重新融合
+                # graph 不参与 RRF（见上方 DECISION），重新融合会把上面并进来的图候选冲掉；
+                # 再补一次，否则图约束菜和 pinned 保底会静默失效。
+                if graph_pool:
+                    seen = {(h.dish_id, h.chunk_id) for h in merged}
+                    for h in graph_pool:
+                        if (h.dish_id, h.chunk_id) not in seen:
+                            merged.append(h)
+                            seen.add((h.dish_id, h.chunk_id))
                 notes.append(f"colbert 在 {pre} 条粗筛候选上做 MaxSim，入融合 {len(cb_hits)} 条")
 
         # ---- 结构化过滤后置：Milvus 集合里没有 category/time 字段，统一按语料元数据过滤 ----
@@ -222,23 +230,46 @@ class RetrievalPipeline:
         # 空结果兜底：放宽过滤重试一次（规格 9.4）
         if not final:
             log.info("empty_result_retry", query=query[:30])
-            retry_f = Filters(tenant_id=f.tenant_id)
-            results = await asyncio.gather(*[
-                _run(n, int(c["top_k"]), retry_f) for n, c in enabled.items()
+            # DECISION: 只放宽「偏好型」条件（时间/难度/食材），类目与忌口/过敏必须保留：
+            # 原来这里 new 了空 Filters，既会把素菜问句答成荤菜，也可能端上用户过敏的东西。
+            retry_f = Filters(category=f.category, exclude_ingredients=f.exclude_ingredients,
+                              tenant_id=f.tenant_id)
+            retry_names = [n for n in enabled if n in ("vector", "keyword")]
+            retry_results = await asyncio.gather(*[
+                _run(n, int(enabled[n]["top_k"]), retry_f) for n in retry_names
             ])
-            merged = rrf_merge({n: h for n, h, _ in results}, weights, k)
-            final = merged[: int(rerank_cfg.get("top_n", 5))]
+            retry_merged = rrf_merge({n: h for n, h, _ in retry_results}, weights, k)
+            # 兜底结果同样要走后置过滤：知识开关、素食、忌口不能在兜底路径丢
+            retry_filtered, _ = await asyncio.to_thread(
+                self._post_filter, retry_merged, retry_f, include_knowledge, vegetarian)
+            final = retry_filtered[: int(rerank_cfg.get("top_n", 5))]
             degraded_rerank = True
+            relaxed = True
 
         # 知识实体锚定（仅知识通道）：query 明确点了设备/技法名却被菜谱语义压过时保底
         if include_knowledge:
             final = self._anchor_knowledge(query, pool, final, pinned)
 
+        # 每个菜被哪些通道召回到（解释「为什么推荐它」时要如实说全，不能只报一个通道；
+        # Hit 契约没有 channels 字段，随 evidence 一起带给 tool/trace 层）
+        dish_channels: dict[str, list[str]] = {}
+        for ch_name, ch_hits in channel_hits.items():
+            for h in ch_hits:
+                bucket = dish_channels.setdefault(h.dish_id, [])
+                if ch_name not in bucket:
+                    bucket.append(ch_name)
+        for h in graph_pool:
+            bucket = dish_channels.setdefault(h.dish_id, [])
+            if "graph" not in bucket:
+                bucket.append("graph")
+
         return RetrievalResult(
             hits=final, channel_counts=counts, latency_ms=latency,
             degraded=degraded_rerank,
             evidence=[{"dish_id": h.dish_id, "score": round(h.score, 4),
-                       "channel": h.channel} for h in final],
+                       "channel": h.channel,
+                       "channels": dish_channels.get(h.dish_id, [h.channel])}
+                      for h in final],
             channels=list(enabled.keys()), filtered_out=dropped, filters_relaxed=relaxed,
             notes=notes, graph_mode=used_graph_mode,
             graph_evidence=graph_evidence, graph_stats=graph_stats, pinned=pinned,

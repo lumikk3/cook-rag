@@ -2,7 +2,7 @@ SHELL := /bin/bash
 PY := python
 COMPOSE := docker compose
 
-.PHONY: up down fetch index fixtures graph community dev test test-int eval-fast eval-standard eval-full eval-watch eval-baseline bench lint clean post-fix
+.PHONY: up down fetch index fixtures graph community dev test test-int eval-fast eval-standard eval-full eval-watch eval-baseline real-eval ab-agent agent-tasks bench-latency mcp-smoke check-data bench lint clean post-fix
 
 ## 起停 docker-compose，up 等到全部 healthy 才返回
 up:
@@ -60,6 +60,30 @@ eval-watch:
 ## 重建基线（确认本次结果可接受后执行）
 eval-baseline:
 	$(PY) scripts/run_eval.py --suite $(if $(SUITE),$(SUITE),standard) --update-baseline
+
+## 人工问法集（60 条，bootstrap 95% CI）
+real-eval:
+	$(PY) scripts/run_real_eval.py --stable-fast
+
+## workflow vs agent A/B
+ab-agent:
+	$(PY) scripts/ab_agent.py
+
+## 多步约束任务轨迹
+agent-tasks:
+	$(PY) scripts/run_agent_tasks.py --mode agent
+
+## 预热后端到端延迟
+bench-latency:
+	$(PY) scripts/bench_latency.py
+
+## MCP stdio 客户端冒烟
+mcp-smoke:
+	$(PY) scripts/mcp_client_smoke.py
+
+## 校验评测数据（gold_id/重复/来源标注）
+check-data:
+	$(PY) scripts/check_eval_data.py
 
 ## Locust 压测，输出报告到 reports/
 bench:

@@ -110,7 +110,8 @@ async def run_graph(limit: int | None = None, use_llm_link: bool = False,
         want = {norm(x) for x in (exp.get("linked") or [])}
 
         try:
-            linked, _ms = await link_timed(c["query"], s, store)
+            linked, _ms = await link_timed(c["query"], s, store,
+                                           use_llm=use_llm_link)
         except Exception as exc:  # noqa: BLE001
             # DECISION: 链接失败时用空 LinkedEntities 而不是 None——后续 local_retrieve
             # 需要非空对象，None 会在检索阶段炸成第二处错误（掩盖原始异常）
@@ -207,8 +208,9 @@ def _ablation_conclusion(r5_delta: float, top1_delta: float, viol_delta: float,
         return f"图主要作用是压约束违规：违规率下降 {viol_delta:.0%}"
     if constraint_n == 0:
         return "本轮没有约束样本，测不出图的差异（需补 constraint 样本）"
-    return ("四项全平：约束由检索层硬过滤保证，图在召回/排序上无增量；"
-            "图的价值只剩证据可溯源与概览检索，权重不宜高")
+    return ("无正向增量：约束由检索层硬过滤保证，图在召回/排序上没有正收益"
+            f"（recall@5 {r5_delta:+.2f}、top1 {top1_delta:+.2f}、"
+            f"违规率 {viol_delta:+.0%}）；图的价值只剩证据可溯源与概览检索，权重不宜高")
 
 
 async def _ablation(cases: list[dict], top_n: int = 40) -> dict:

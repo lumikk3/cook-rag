@@ -1,93 +1,195 @@
-# 尝尝咸淡 · RAG 智能问答系统
+# 尝尝咸淡 · Agentic RAG 菜谱问答
 
-> 👉 不熟悉技术？先看 [小白使用说明](使用说明.md)，照抄命令 5 分钟跑起来。
+[![ci](https://github.com/lumikk3/cook-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/lumikk3/cook-rag/actions/workflows/ci.yml)
+![python](https://img.shields.io/badge/python-3.11%2B-blue)
+![license](https://img.shields.io/badge/license-MIT-green)
 
-基于 [Anduin2017/HowToCook](https://github.com/Anduin2017/HowToCook)（Unlicense）菜谱语料的检索增强问答系统：用检索保证事实来自菜谱原文，用 Agent 编排处理多约束的复杂需求。
+基于 [Anduin2017/HowToCook](https://github.com/Anduin2017/HowToCook)（Unlicense）393 道菜谱的
+**Agentic RAG** 问答系统：四路混合检索保证事实来自原文，模型可以自己选工具处理多约束需求，
+每个 Agent 决策都有预算护栏和可复现评测。
 
-> 这是一份按工程规格书（v2.0）落地的施工图实现。规则、骨架、契约见规格书第 1、4、5 章；执行顺序见第 18 章任务卡。规格书正文已随仓库保存于 `docs/spec_clean.txt`。
+> 想直接跑起来？看 [小白使用说明](使用说明.md)，或 `docker compose --profile app up -d --build`。
+> 想知道为什么这么设计、哪些结论**不成立**？看 [评估口径](reports/指标口径.md)、[技术文章](docs/blog/) 与 [面试讲法](docs/PORTFOLIO.md)。
 
-## 三分钟跑起来
+![界面](docs/assets/app_sidebar.png)
 
-```bash
-# 1. 安装依赖
-pip install -e ".[dev]"
-cp .env.example .env
+| 回答与引用 | 完整菜谱原文 |
+|---|---|
+| ![回答](docs/assets/answer.jpg) | ![原文](docs/assets/lib_doc.png) |
 
-# 2. 起本地依赖（Milvus / ES / Neo4j / Redis / Postgres），等到全部 healthy
-docker compose up -d --wait
+## 30 秒了解
 
-# 3. 拉取语料并建索引
-python scripts/fetch_corpus.py
-python scripts/build_index.py
+- **它不是「把菜谱塞进向量库再拼 prompt」**：向量 + BM25 + Neo4j 图 + ColBERT 晚交互四路召回，
+  RRF 融合后 bge-reranker 重排，再用 judge 判断「这批证据够不够」；不够就换通道/放宽/改写/分解，
+  超预算才联网或坦白查不到。
+- **两种执行模式，可 A/B**：`workflow` 是规则编排（稳定、可控）；`agent` 让模型通过
+  function calling 自己选 `search_recipes` / `get_recipe_by_id` / `web_search` 等工具，
+  服务端强制步数、工具次数、超时预算。
+- **评测先行**：9 个维度、安全硬门槛、回归基线、失败样本聚类、bootstrap 95% CI；
+  另有 60 条人工撰写的「真实问法」和 10 条多步任务轨迹评测。
+- **负结果照实写**：图通道局部消融没有正向增量（recall/top1 各低 0.05，违规率不变，
+  延迟更高），因此权重降到 6%；但修复社区摘要落库后，全局概览问句的品类覆盖达到
+  0.9（9/10），这块价值单独保留，不吹成排序提升。拍照找菜 top1 0.41 / 端到端 0.60，
+  不吹成「已解决」。
+- **工程完整度**：120 条后端单测 + 29 条前端测试、CI、Dockerfile、MCP server、多租户、
+  审计、限流、PII/注入防护、结构化日志、SSE 流式。
 
-# 4. 起服务
-python -m uvicorn cookrag.main:app --reload --port 8000
+## 架构
 
-# 5. 验证
-curl -s localhost:8000/readyz | python -m json.tool
+```mermaid
+flowchart LR
+  U[Web / HTTP / MCP] --> G[输入防护<br/>注入 / PII / 限流]
+  G --> I[意图识别<br/>FastText + LLM 复核]
+  I --> R[路由<br/>复杂度 / 目标通道]
+  R --> W[Workflow 编排]
+  R --> A[Agent 工具循环<br/>function calling]
+  W --> P[混合检索]
+  A --> T[工具池<br/>检索 / 详情 / 替代 / 配餐 / 联网 / SQL]
+  T --> P
+  P --> V[Milvus 向量]
+  P --> K[Elasticsearch BM25]
+  P --> C[ColBERT 晚交互]
+  P --> N[Neo4j 图]
+  V --> F[RRF 融合 + bge-reranker + MMR]
+  K --> F
+  C --> F
+  N --> F
+  F --> J[Judge 准入 + 纠正闭环]
+  J --> S[答案生成 + 引用 + 后校验]
+  S --> O[SSE / 引用抽屉 / Trace 面板]
 ```
 
-> Windows 提示：PowerShell 5 不支持 `&&`，命令请逐条执行；`make` 未安装时直接运行 Makefile 中等号右侧的命令。
-> Docker Hub 在部分网络下不可达，可配置 daemon 镜像源（如 `https://docker.m.daocloud.io`）后再 `docker compose up`。
+## 结果（照实报告）
 
-## 语料来源
+以下为 `standard` 套件与人工问法集的实测值。**各维度 n 不同，n<30 的指标只用于回归对比，
+不应当作效果承诺**；完整数据、失败样本与置信区间见 `reports/`。
 
-- 本地优先：设置 `.env` 的 `CORPUS_LOCAL_PATH` 指向 HowToCook 克隆目录（含 `dishes/` 与 `tips/`）。
-- 未设置时 `fetch_corpus.py` 从 GitHub 稀疏检出 `dishes/` 与 `tips/`。
-- `data/raw/` 与 `data/processed/` 已 git 忽略，可随时删除重跑。
+| 维度 | 指标 | 结果 | 样本 |
+|---|---|---|---|
+| 检索 | Recall@5 | 1.0000 | n=40（full n=118：0.9902） |
+| 检索 | MRR | 0.9714 | n=40 |
+| 意图 | accuracy | 0.9167 | n=60 |
+| 路由 | accuracy | 1.0000 | n=40 |
+| 生成 | citation precision / format | 1.0000 / 1.0000 | n=8 |
+| 生成 | faithfulness（LLM 判官） | 0.8214 | n=4（可答样本） |
+| 生成 | 端到端延迟 p50 / p95 | 11.0s / 20.6s | n=8 |
+| 图通道 | 消融增量（开 vs 关） | -0.0500（无正向增量） | n=40 |
+| 图全局 | 概览问句品类覆盖 | 0.9000 | n=10（社区摘要落库后） |
+| 真实问法 | Recall@5 / MRR | 0.8679 / 0.8796 | n=53（95% CI 0.774–0.943） |
+| 真实问法 | 引用精确率 / 忠实性 | 0.4286 / 0.6176 | n=14 / 11 |
+| Agent A/B | workflow / agent 成功率 | 0.938 / 0.875 | n=16（单轮问法） |
+| 多步任务 | workflow / agent 成功率 | 0.700 / 0.800 | n=10 |
+| 多模态 | 纯 CLIP top1 / VLM e2e top1 | 0.4138 / 0.60 | n=58 / 20 |
+| 安全 | 注入召回 / PII 泄漏 | 1.0000 / 0.0000 | n=60 |
 
-## 联网兜底（可选）
+> 延迟 p50 主要受上游 LLM 供应商限制（单词约 8–15s）；服务端已把模型加载移到启动预热，
+> 并给出分阶段耗时。不要拿这一栏和「本地检索 20ms」比较，口径不同。独立延迟基准
+> （n=10）本轮 p50/p95 = 15.6s/33.3s，随上游波动；standard 的 11.0s 是另一轮 n=8。
 
-本地菜谱库被判为「不充分」时会自动联网补一次，结果全程标注「来自网络、未核实」；真查不到就直说查不到，不编。
+真实问法集（人工撰写、非模板）与 A/B 结果见
+[reports/summary.md](reports/summary.md)、[reports/real_eval.md](reports/real_eval.md)、
+[reports/ab_agent.md](reports/ab_agent.md)、[reports/agent_tasks_agent.md](reports/agent_tasks_agent.md)。
 
-- 配置：`.env` 填 `WEB_SEARCH_PROVIDER=tavily` + `WEB_SEARCH_API_KEY=tvly-...`（也支持 `bocha` / `serper` / `duckduckgo`）。
-- 不配置即关闭：判不足时直接用本地弱相关结果作答，或坦白查不到。
-- 一轮对话最多联网 1 次；同一 query 24 小时缓存；每日上限 `WEB_SEARCH_DAILY_QUOTA`（默认 200，0 = 不限）。
-- 出网前脱敏：手机号/邮箱/身份证替换占位符，含隐私或忌口表述的整句剔除；`web_search` span 里可查 `redacted` / `query_filtered`。
-- 链路：`critic_retrieval` 不足 → expand/rewrite 重试 → `web_search` → 有结果归纳作答（`citation.source=web` 带外链）；无结果 / 超时 / 配额满 → 固定「查不到」话术。
+## 值得展开讲的三个设计
 
-## GraphRAG（图检索）
+### 1. Judge 不是「打分」，是「准入 + 纠正」
 
-除了向量 + 关键词，第三条通道是 Neo4j 图：菜 —用到→ 食材、—需要→ 工具、—属于→ 品类、—用到→ 技法、—口味→ 风味、—可替代→ 某物，共 5001 条边 / 374 道菜 / 989 个食材点（食材名先归一，「生抽=酱油」「带皮五花=五花肉」合并成同一节点，合并日志在 `data/processed/merges.jsonl`）。
+检索永远能凑出 top-k，问题在于「这批证据够不够回答」。`judge` 输出
+`usable / verdict / cause / action`；只有 `accept` 才直接作答，其余触发：
 
-- 三种查法：**局部**（给食材 + 约束找菜，1–2 跳，同时满足含 A 含 B 不含 C）、**全局**（在 22 份社区摘要里找最贴的几段再展开到菜，适合「有哪些汤」）、**替换**（只走 `SUBSTITUTE_OF` 边，有证据才答）。
-- 路由按意图自动判 `graph_mode`（`off / local / global / hybrid`），判不了就走 hybrid 再 RRF；图候选有保底位（`pinned_min=2`），证据按 `evidence_token_budget=1200` 截断。
-- 用量数字**只从菜谱原文取**，图里不存克数，避免编造。
-- 建库：`python scripts/build_graph.py --rebuild`；只重写图：`--only graph`；校验：`python -m cookrag.graph.verify --graph`。抽取是规则版（零 LLM 成本），社区摘要 L1/L2 走 fast 模型、L0 走模板，结果有缓存。
-- 细节见 [使用说明 11.1–11.3](使用说明.md)。
+- `reroute`：换检索通道（如 BM25 漏了，换向量/图）；
+- `relax_filters`：类目/时间过滤太严，放宽后重查；
+- `rewrite`：问句被实体抽取改坏，换回原话或候选改写；
+- `decompose`：多约束问题拆成子问题并发检索；
+- `clarify`：混合意图先问清楚，不硬答。
 
-## 多模态（拍照找菜）
+每类动作最多 1 次，总计有预算；超预算走联网或明确说「查不到」。这条链路的价值不是
+「多调几次模型」，而是**把「不确定」变成可观测的决策**。
 
-`POST /v1/vision/search`（multipart，SSE）→ Chinese-CLIP ViT-B/16 在图库（`rag_dish_images_v1`，346 张 / 覆盖 174 道菜）里按图搜图 → 分数三档决策（≥0.92 直接认、0.84–0.92 给候选、更低就说看不出）→ 需要时把图交给多模态大模型看一眼 → 结果转成意图后走同一条 AgenticRAG 链路。
+### 2. 模型驱动工具循环，和 workflow 做 A/B
 
-- 建索引：`python scripts/build_vision_index.py --scan --index`；可选的 VLM 图描述 `--captions`（花钱，默认不跑）。
-- 阈值按图-图分布实测定标（0.92/0.84/0.05），换模型或换图库必须重新校准。
-- 现状（2026-12-15 重测，已修正评估自身的两个 bug）：纯 CLIP top1 0.41 / top3 0.53；端到端（生产路径）top1 0.50 / top3 0.60，高置信档覆盖 20%、精度 0.75。策略仍是「CLIP 粗筛 + 高分直接定论，中低档请 VLM 复核」——实际跑下来大部分图 CLIP 就定了，VLM 是兜底而不是主力。
-- 细节见 [使用说明 11.4](使用说明.md)。
+`AGENT_TOOL_LOOP=1` 或评测 `mode="agent"` 时，模型拿到 OpenAI-compatible 工具 schema，
+自己决定先搜还是先取详情；每次工具结果回填为 observation，再决定下一步。服务端强制：
 
-## 知识库目录页
+- `AGENT_MAX_STEPS` / `AGENT_MAX_TOOL_CALLS`：模型不能无限循环；
+- 每个工具独立超时；未知工具直接拒绝；
+- 工具结果按「不可信数据」包裹，剥离其中的指令注入；
+- 预算用尽时给一次「无工具、只基于观察作答」的收尾机会，失败回退 workflow。
 
-前端左下角「菜谱库 393 道」下面有一条「打开目录 · 看知识库原文 →」入口（也可直接开 `#/library`）：左侧按荤菜/素菜/主食/水产/汤羹/早餐/饮品/甜点/调料/半成品/厨房技巧分类，右侧卡片网格，点任意一条弹出**知识库原始 Markdown**（不是模型复述），可继续搜索、按原文里的链接跳转其他菜谱、或点「问这道菜」直接提问。
+同一批真人问法上，workflow 与 agent 的成功率、延迟、工具调用次数见
+[reports/ab_agent.md](reports/ab_agent.md)；多步约束任务见
+[reports/agent_tasks_agent.md](reports/agent_tasks_agent.md)。**没有证据说 agent 一定更好**，
+A/B 的目的就是避免这种想当然。
 
-- `GET /v1/library`：全量索引（分类计数组装，卡片简介去掉 Markdown 图片/链接语法）。
-- `GET /v1/library/doc/{dish_id}`：单条原文 + 出处路径 + 元信息，`dish_id` 含斜杠需分段编码；带目录穿越防护（拒绝绝对路径、`..`，并校验 resolve 后的父目录）。
-- 深链：`#/library/<encodeURIComponent(dish_id)>` 刷新后仍直接打开那一条。
+### 3. 评测先于功能：先定义「怎么算变差」
 
-## 命令契约（Makefile）
+- 意图训练/测试按菜名哈希切分，query 交集为空，避免自我验证；
+- 检索负样本单独算拒答，不混进召回率；
+- 生成用 LLM 判官拆事实陈述核对证据，同时保留规则检查（编号、引用、忌口、来源标注）；
+- 安全是硬门槛：注入召回 <0.8 或 PII 泄漏 >0，综合分直接 0；
+- 每次跑测归档到 `reports/eval/runs/`，与同套件基线比，跌 >2 分记失败；
+- 真实问法集给 bootstrap 95% CI，样本量一并写进报告。
 
-| 命令 | 行为 |
-| --- | --- |
-| `make up` / `make down` | 起停 docker-compose，up 等到全部 healthy |
-| `make fetch` | 拉取语料并生成 manifest |
-| `make index` | 全量解析、切块、写三库，幂等 |
-| `make fixtures` | 从语料生成测试夹具 |
-| `make dev` | 起开发服务，热重载 |
-| `make test` | 跑单测（不含 integration） |
-| `make test-int` | 跑集成测试（依赖已起） |
-| `make eval-fast` / `make eval-full` | 120 条快集 / 500 条全量 |
-| `make bench` | Locust 压测，报告输出到 reports/ |
+## 快速开始
+
+```bash
+pip install -e ".[dev]"
+cp .env.example .env
+docker compose up -d --wait
+python scripts/fetch_corpus.py
+python scripts/build_index.py
+python scripts/build_graph.py --rebuild
+python scripts/build_vision_index.py --scan --index
+python -m uvicorn cookrag.main:app --port 8000
+```
+
+打开 `http://127.0.0.1:8000/app/`。没填真实模型 Key 时自动进入降级模式，问答仍可用。
+
+常用命令：
+
+| 命令 | 作用 |
+|---|---|
+| `make test` | 120 条后端单测 |
+| `cd web && npm test` | 29 条前端测试 |
+| `make eval-fast` | 意图/路由/检索/安全快集 |
+| `python scripts/run_eval.py --suite standard --stable-fast` | 加 judge + 生成 |
+| `python scripts/run_real_eval.py` | 人工问法集 + 置信区间 |
+| `python scripts/ab_agent.py` | workflow vs agent A/B |
+| `python scripts/run_agent_tasks.py` | 多步约束任务轨迹 |
+| `python scripts/mcp_client_smoke.py` | MCP stdio 客户端冒烟 |
 | `make lint` | ruff + mypy |
 
 ## 目录
 
-见规格书 4.1。核心：`src/cookrag/` 源码，`scripts/` 数据管道，`data/` 语料与产物，`tests/` 测试，`config/` YAML 配置。
+```
+src/cookrag/
+  agentic/      意图路由后的 judge / critic / 改写 / 分解 / 工具循环
+  retrieval/    四路召回、融合、重排、图检索
+  graph/        三元组抽取、归一、社区摘要
+  vision/       CLIP 编码、索引、VLM 理解
+  orchestrator/ workflow 编排、答案生成、SSE 事件
+  eval/         9 维评测、真实问法、报告归档
+  security/     注入/PII/租户/不可信数据边界
+  tools/        检索、详情、替代、配餐、联网、SQL
+  api/          FastAPI 路由（chat / library / auth / vision / audit）
+web/            React 19 + Vite 前端
+scripts/        数据管道、评测、A/B、MCP 冒烟
+data/eval/      评测集（含人工问法与多步任务）
+reports/        评测报告、口径、实施记录
+deploy/         公网部署（Caddy + compose）
+```
+
+## 限制与下一步
+
+- **真实用户数据不足**：人工问法集不是线上日志；下一步接匿名化真实会话，做在线指标。
+- **生成样本偏小**：`standard` 的生成维度只有 8 条，结论以 `full` 归档为准。
+- **延迟受上游限制**：p50 11–16s 主要是模型供应商；服务端已预热，下一步做首 token 流式与
+  简单问题快模型路由，目标是 p50 <5s（需要换更快的模型或本地推理）。
+- **图通道增量为零**：保留它是因为证据可溯源与概览检索，不是因为召回更好；如果后续
+  评测仍无增量，会考虑下线，降低运维成本。
+- **多模态仍弱**：纯 CLIP top1 0.41，适合「找候选」不适合「认准」；下一步补负样本拒答
+  与食材标注，不把它包装成已解决。
+
+## License
+
+代码 MIT；`data/` 中来自 HowToCook 的菜谱内容遵循其 Unlicense。

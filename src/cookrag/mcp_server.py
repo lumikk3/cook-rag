@@ -18,11 +18,17 @@ log = get_logger("mcp")
 
 
 def _tool_specs() -> list[dict]:
+    from .agentic.tool_schema import TOOL_SCHEMAS
+
     reg = get_registry()
+    names = {t["name"] for t in reg.list()}
     out = []
-    for t in reg.list():
-        out.append({"name": t["name"], "description": t["description"],
-                    "inputSchema": {"type": "object", "properties": {}}})
+    for schema in TOOL_SCHEMAS:
+        fn = schema["function"]
+        if fn["name"] not in names:
+            continue
+        out.append({"name": fn["name"], "description": fn["description"],
+                    "inputSchema": fn["parameters"]})
     return out
 
 
@@ -59,6 +65,9 @@ async def serve_stdio() -> int:
             continue
         method = req.get("method")
         rid = req.get("id")
+        if method == "notifications/initialized":
+            # 通知没有 id，协议要求不回包；之前会误回一条 -32601
+            continue
         if method == "initialize":
             resp = {"jsonrpc": "2.0", "id": rid,
                     "result": {"protocolVersion": "2024-11-05",

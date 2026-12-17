@@ -8,11 +8,15 @@ from __future__ import annotations
 import json
 import time
 
+from ..common.logging import get_logger
 from ..orchestrator.orchestrator import Orchestrator
+
+log = get_logger("eval.harness")
 
 
 async def run_case(query: str, *, session_id: str | None = None,
-                   user_id: str = "eval", emit_trace: bool = True) -> dict:
+                   user_id: str = "eval", emit_trace: bool = True,
+                   mode: str | None = None) -> dict:
     t0 = time.perf_counter()
     orch = Orchestrator()
     rec: dict = {
@@ -27,24 +31,31 @@ async def run_case(query: str, *, session_id: str | None = None,
         "elapsed_ms": 0,
         "intent": None,
     }
-    async for ev in orch.run(query, session_id, emit_trace=emit_trace, user_id=user_id):
-        kind = ev.get("event")
-        data = ev.get("data") or {}
-        rec["events"].append({"event": kind, "data": data,
-                              "t_ms": int((time.perf_counter() - t0) * 1000)})
-        if kind == "trace":
-            rec["traces"].append(data)
-        elif kind == "delta":
-            rec["answer"] += data.get("text") or ""
-        elif kind == "citation":
-            rec["citations"] = data.get("citations") or []
-            rec["source"] = data.get("source") or "kb"
-        elif kind == "clarify":
-            rec["clarify"] = data
-        elif kind == "error":
-            rec["error"] = data
-        elif kind == "intent" and data.get("type"):
-            rec["intent"] = data
+    try:
+        async for ev in orch.run(query, session_id, emit_trace=emit_trace, user_id=user_id,
+                                 mode=mode):
+            kind = ev.get("event")
+            data = ev.get("data") or {}
+            rec["events"].append({"event": kind, "data": data,
+                                  "t_ms": int((time.perf_counter() - t0) * 1000)})
+            if kind == "trace":
+                rec["traces"].append(data)
+            elif kind == "delta":
+                rec["answer"] += data.get("text") or ""
+            elif kind == "citation":
+                rec["citations"] = data.get("citations") or []
+                rec["source"] = data.get("source") or "kb"
+            elif kind == "clarify":
+                rec["clarify"] = data
+            elif kind == "error":
+                rec["error"] = data
+            elif kind == "intent" and data.get("type"):
+                rec["intent"] = data
+    except Exception as exc:  # noqa: BLE001
+        # 单条 case 的意外异常不能带走整批评测；记 error，让指标把它算失败样本
+        log.warning("eval_case_crashed", error=f"{type(exc).__name__}: {exc}"[:160])
+        rec["error"] = {"code": "E_EVAL_CASE", "message": str(exc)[:200],
+                        "retryable": False}
     rec["elapsed_ms"] = int((time.perf_counter() - t0) * 1000)
     return rec
 

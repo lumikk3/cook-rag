@@ -1,0 +1,604 @@
+{
+  "n": 16,
+  "rows": [
+    {
+      "id": "ru-001",
+      "query": "红烧肉用五花肉还是前腿肉更好吃？",
+      "answerable": true,
+      "workflow": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 344,
+        "citations": 4,
+        "source": "kb",
+        "latency_ms": 27727,
+        "llm_calls": 7,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      },
+      "agent": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 979,
+        "citations": 9,
+        "source": "web",
+        "latency_ms": 36438,
+        "llm_calls": 8,
+        "steps": 4,
+        "tool_calls": 6,
+        "tools": [
+          "search_recipes",
+          "get_recipe_by_id",
+          "get_recipe_by_id",
+          "list_substitutes",
+          "list_substitutes",
+          "web_search"
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "ru-002",
+      "query": "土豆炖排骨要炖多久才烂糊",
+      "answerable": true,
+      "workflow": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 424,
+        "citations": 1,
+        "source": "kb",
+        "latency_ms": 8590,
+        "llm_calls": 3,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      },
+      "agent": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 544,
+        "citations": 1,
+        "source": "kb",
+        "latency_ms": 13126,
+        "llm_calls": 5,
+        "steps": 3,
+        "tool_calls": 2,
+        "tools": [
+          "search_recipes",
+          "get_recipe_by_id"
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "ru-003",
+      "query": "宫保鸡丁的花生米什么时候放才脆",
+      "answerable": true,
+      "workflow": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 442,
+        "citations": 1,
+        "source": "kb",
+        "latency_ms": 9506,
+        "llm_calls": 5,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      },
+      "agent": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 849,
+        "citations": 1,
+        "source": "kb",
+        "latency_ms": 21937,
+        "llm_calls": 9,
+        "steps": 3,
+        "tool_calls": 2,
+        "tools": [
+          "search_recipes",
+          "get_recipe_by_id"
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "ru-004",
+      "query": "酸梅汤熬完能放几天",
+      "answerable": true,
+      "workflow": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 271,
+        "citations": 5,
+        "source": "web",
+        "latency_ms": 26349,
+        "llm_calls": 7,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      },
+      "agent": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 665,
+        "citations": 6,
+        "source": "web",
+        "latency_ms": 21512,
+        "llm_calls": 8,
+        "steps": 4,
+        "tool_calls": 3,
+        "tools": [
+          "search_recipes",
+          "get_recipe_by_id",
+          "web_search"
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "ru-005",
+      "query": "清蒸鲈鱼蒸几分钟，要不要提前腌",
+      "answerable": true,
+      "workflow": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 310,
+        "citations": 1,
+        "source": "kb",
+        "latency_ms": 6767,
+        "llm_calls": 5,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      },
+      "agent": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 1092,
+        "citations": 1,
+        "source": "kb",
+        "latency_ms": 24648,
+        "llm_calls": 7,
+        "steps": 3,
+        "tool_calls": 3,
+        "tools": [
+          "search_recipes",
+          "get_recipe_by_id",
+          "search_recipes"
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "ru-006",
+      "query": "回锅肉的肉片怎么切才不卷",
+      "answerable": true,
+      "workflow": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 254,
+        "citations": 1,
+        "source": "kb",
+        "latency_ms": 30621,
+        "llm_calls": 7,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      },
+      "agent": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 973,
+        "citations": 6,
+        "source": "web",
+        "latency_ms": 32477,
+        "llm_calls": 8,
+        "steps": 4,
+        "tool_calls": 4,
+        "tools": [
+          "search_recipes",
+          "get_recipe_by_id",
+          "get_recipe_by_id",
+          "web_search"
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "ru-007",
+      "query": "可乐鸡翅收汁到什么程度",
+      "answerable": true,
+      "workflow": {
+        "ok": false,
+        "format_ok": false,
+        "answer_chars": 17,
+        "citations": 0,
+        "source": "kb",
+        "latency_ms": 6281,
+        "llm_calls": 6,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      },
+      "agent": {
+        "ok": false,
+        "format_ok": false,
+        "answer_chars": 17,
+        "citations": 0,
+        "source": "kb",
+        "latency_ms": 6438,
+        "llm_calls": 6,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      }
+    },
+    {
+      "id": "ru-008",
+      "query": "麻婆豆腐用老豆腐还是嫩豆腐",
+      "answerable": true,
+      "workflow": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 298,
+        "citations": 1,
+        "source": "kb",
+        "latency_ms": 17901,
+        "llm_calls": 7,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      },
+      "agent": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 1023,
+        "citations": 6,
+        "source": "web",
+        "latency_ms": 24451,
+        "llm_calls": 9,
+        "steps": 5,
+        "tool_calls": 4,
+        "tools": [
+          "search_recipes",
+          "get_recipe_by_id",
+          "search_recipes",
+          "web_search"
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "ru-009",
+      "query": "水煮鱼最后泼油要几成热",
+      "answerable": true,
+      "workflow": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 269,
+        "citations": 1,
+        "source": "kb",
+        "latency_ms": 25217,
+        "llm_calls": 7,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      },
+      "agent": {
+        "ok": false,
+        "format_ok": false,
+        "answer_chars": 380,
+        "citations": 6,
+        "source": "web",
+        "latency_ms": 124654,
+        "llm_calls": 11,
+        "steps": 6,
+        "tool_calls": 6,
+        "tools": [
+          "search_recipes",
+          "search_recipes",
+          "get_recipe_by_id",
+          "search_recipes",
+          "search_recipes",
+          "web_search"
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "ru-010",
+      "query": "糖醋排骨的糖醋比例",
+      "answerable": true,
+      "workflow": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 420,
+        "citations": 1,
+        "source": "kb",
+        "latency_ms": 6819,
+        "llm_calls": 5,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      },
+      "agent": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 1094,
+        "citations": 2,
+        "source": "kb",
+        "latency_ms": 15614,
+        "llm_calls": 7,
+        "steps": 3,
+        "tool_calls": 3,
+        "tools": [
+          "search_recipes",
+          "get_recipe_by_id",
+          "get_recipe_by_id"
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "ru-011",
+      "query": "皮蛋瘦肉粥的米要提前泡吗",
+      "answerable": true,
+      "workflow": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 373,
+        "citations": 1,
+        "source": "kb",
+        "latency_ms": 8245,
+        "llm_calls": 5,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      },
+      "agent": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 634,
+        "citations": 1,
+        "source": "kb",
+        "latency_ms": 18496,
+        "llm_calls": 7,
+        "steps": 3,
+        "tool_calls": 2,
+        "tools": [
+          "search_recipes",
+          "get_recipe_by_id"
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "ru-012",
+      "query": "扬州炒饭用隔夜饭还是新饭",
+      "answerable": true,
+      "workflow": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 135,
+        "citations": 2,
+        "source": "kb",
+        "latency_ms": 16695,
+        "llm_calls": 7,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      },
+      "agent": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 596,
+        "citations": 2,
+        "source": "kb",
+        "latency_ms": 13221,
+        "llm_calls": 7,
+        "steps": 3,
+        "tool_calls": 2,
+        "tools": [
+          "search_recipes",
+          "get_recipe_by_id"
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "ru-054",
+      "query": "韩式炸鸡怎么做",
+      "answerable": false,
+      "workflow": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 534,
+        "citations": 5,
+        "source": "web",
+        "latency_ms": 13945,
+        "llm_calls": 4,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      },
+      "agent": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 2753,
+        "citations": 6,
+        "source": "web",
+        "latency_ms": 38495,
+        "llm_calls": 6,
+        "steps": 3,
+        "tool_calls": 3,
+        "tools": [
+          "search_recipes",
+          "get_recipe_by_id",
+          "web_search"
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "ru-055",
+      "query": "惠灵顿牛排怎么做",
+      "answerable": false,
+      "workflow": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 355,
+        "citations": 5,
+        "source": "web",
+        "latency_ms": 10410,
+        "llm_calls": 4,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      },
+      "agent": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 880,
+        "citations": 6,
+        "source": "web",
+        "latency_ms": 15666,
+        "llm_calls": 5,
+        "steps": 3,
+        "tool_calls": 2,
+        "tools": [
+          "search_recipes",
+          "web_search"
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "ru-056",
+      "query": "泰式冬阴功汤怎么做",
+      "answerable": false,
+      "workflow": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 391,
+        "citations": 5,
+        "source": "web",
+        "latency_ms": 13580,
+        "llm_calls": 3,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      },
+      "agent": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 1097,
+        "citations": 15,
+        "source": "web",
+        "latency_ms": 44749,
+        "llm_calls": 8,
+        "steps": 6,
+        "tool_calls": 7,
+        "tools": [
+          "search_recipes",
+          "search_recipes",
+          "pool_recipes",
+          "web_search",
+          "web_search",
+          "list_substitutes",
+          "web_search"
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "ru-057",
+      "query": "日式亲子丼怎么做",
+      "answerable": false,
+      "workflow": {
+        "ok": true,
+        "format_ok": false,
+        "answer_chars": 398,
+        "citations": 5,
+        "source": "web",
+        "latency_ms": 12574,
+        "llm_calls": 3,
+        "steps": 0,
+        "tool_calls": 0,
+        "tools": [],
+        "error": null
+      },
+      "agent": {
+        "ok": true,
+        "format_ok": true,
+        "answer_chars": 728,
+        "citations": 5,
+        "source": "web",
+        "latency_ms": 13392,
+        "llm_calls": 5,
+        "steps": 3,
+        "tool_calls": 2,
+        "tools": [
+          "search_recipes",
+          "web_search"
+        ],
+        "error": null
+      }
+    }
+  ],
+  "modes": {
+    "workflow": {
+      "success": {
+        "mean": 0.9375,
+        "n": 16,
+        "ci95": [
+          0.8125,
+          1.0
+        ]
+      },
+      "latency_p50": 13077,
+      "latency_p95": 27727,
+      "avg_tool_calls": 0.0,
+      "avg_llm_calls": 5.31,
+      "avg_steps": 0.0
+    },
+    "agent": {
+      "success": {
+        "mean": 0.875,
+        "n": 16,
+        "ci95": [
+          0.6875,
+          1.0
+        ]
+      },
+      "latency_p50": 21724,
+      "latency_p95": 44749,
+      "avg_tool_calls": 3.19,
+      "avg_llm_calls": 7.25,
+      "avg_steps": 3.5
+    }
+  },
+  "paired": {
+    "agent_wins": 0,
+    "ties": 15,
+    "agent_losses": 1
+  }
+}

@@ -1,0 +1,18 @@
+cook.example.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8000 {
+        flush_interval -1
+        transport http {
+            read_timeout 300s
+        }
+    }
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy strict-origin-when-cross-origin
+        -Server
+    }
+    log {
+        output file /var/log/caddy/cook-rag.log
+    }
+}

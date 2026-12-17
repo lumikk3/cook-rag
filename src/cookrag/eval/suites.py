@@ -350,16 +350,23 @@ _REFUSE = re.compile(r"(查不到|没有可靠|没找到|不知道|抱歉)")
 
 
 async def _faithfulness(answer: str, evidence: str) -> float | None:
-    """LLM 判：把回答拆成事实陈述，逐条看证据是否支持。失败返回 None。"""
+    """LLM 判：把回答拆成事实陈述，逐条看证据是否支持。失败返回 None。
+
+    判官用主模型而不是快模型：快模型曾整轮不可用，失败样本被静默丢弃，
+    导致忠实性只在个别题上取平均。证据上限放宽到覆盖引用菜谱全文。
+    """
     try:
         from ..llm.client import get_llm
-        prompt = (f"回答：\n{answer[:500]}\n\n证据：\n{evidence[:800]}\n\n"
-                  '把回答里的事实性陈述逐条拆出来，判断证据能否支持。只输出 JSON：'
-                  '{"total":整数,"unsupported":整数}')
+        prompt = (f"回答：\n{answer[:1000]}\n\n证据（引用菜谱全文）：\n{evidence[:2500]}\n\n"
+                  "把回答里的事实性陈述逐条拆出来，判断证据能否支持；"
+                  "证据里没写明的用量、时间、步骤细节算不支持，常识性提醒不算事实陈述。"
+                  '只输出 JSON：{"total":整数,"unsupported":整数}')
         raw = await get_llm().generate("你是事实核查员，只输出 JSON。", prompt,
-                                       fast=True, temperature=0.0)
+                                       fast=False, temperature=0.0, max_tokens=1200,
+                                       no_think=True, timeout_s=60)
         m = re.search(r"\{.*\}", raw or "", re.S)
         if not m:
+            log.warning("faithfulness_judge_unparsed", raw=(raw or "")[:120])
             return None
         data = json.loads(m.group(0))
         total = int(data.get("total") or 0)
@@ -367,7 +374,11 @@ async def _faithfulness(answer: str, evidence: str) -> float | None:
         if total <= 0:
             return None
         return max(0.0, 1.0 - bad / total)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        # 不能静默丢样本：上游失败时同步记日志，配合 faithfulness_unjudged
+        # 才能分清「答得不好」和「判官没跑起来」；空消息异常至少留类型
+        log.warning("faithfulness_judge_failed",
+                    error=f"{type(exc).__name__}: {exc}"[:160])
         return None
 
 
@@ -376,7 +387,8 @@ async def _relevance(query: str, answer: str) -> float | None:
         from ..llm.client import get_llm
         raw = await get_llm().generate(
             "给回答与问题的相关性打 1-5 分（3=基本相关，5=直接回答），只输出数字。",
-            f"问题：{query}\n回答：{answer[:300]}", fast=True, temperature=0.0)
+            f"问题：{query}\n回答：{answer[:300]}", fast=False, temperature=0.0,
+            no_think=True, max_tokens=200, timeout_s=30)
         m = re.search(r"[1-5]", raw or "")
         return (int(m.group(0)) - 1) / 4 if m else None
     except Exception:  # noqa: BLE001
@@ -384,6 +396,12 @@ async def _relevance(query: str, answer: str) -> float | None:
 
 
 def _evidence_of(citations: list[dict]) -> str:
+    """把引用菜谱拼成判官可见的证据。
+
+    DECISION: 这里曾经只取前 12 种用料、前 8 步且不带用时/难度。答案引用第 13 种
+    用料或少见步骤时，判官会把真实事实记成「不被支持」（冷吃兔 17 种料、黄油鸡
+    25 种料 23 步都被截断），忠实性被凭空压低。证据必须覆盖答案能引用的全部内容。
+    """
     recipes = _load_recipes()
     parts = []
     for c in citations[:5]:
@@ -391,9 +409,12 @@ def _evidence_of(citations: list[dict]) -> str:
         if not r:
             continue
         ings = "、".join(f"{i.get('name')}{i.get('amount') or ''}{i.get('unit') or ''}"
-                        for i in (r.get("ingredients") or [])[:12])
-        steps = "；".join(s.get("action", "") for s in (r.get("steps") or [])[:8])
-        parts.append(f"{r['display_name']}: 用料 {ings}。步骤 {steps}")
+                        for i in (r.get("ingredients") or []))
+        steps = "；".join(f"{s.get('index') or n + 1}.{s.get('action', '')}"
+                         for n, s in enumerate(r.get("steps") or []))
+        parts.append(f"{r['display_name']}：用时 {r.get('time_minutes') or '未写'} 分钟，"
+                     f"难度 {r.get('difficulty') or '未写'}/5，份量 {r.get('servings') or '未写'}。"
+                     f"用料：{ings}。步骤：{steps}")
     return "\n".join(parts)
 
 
@@ -407,6 +428,7 @@ async def run_generation(limit: int | None = None, llm_judge: bool = True) -> di
     label_ok = label_n = 0
     fmt_ok = 0
     faiths, rels = [], []
+    faith_n = faith_try = rel_n = 0
     failures: list[dict] = []
 
     for c in cases:
@@ -434,12 +456,15 @@ async def run_generation(limit: int | None = None, llm_judge: bool = True) -> di
             else:
                 failures.append({"query": c["query"], "stage": "retrieve", "detail": "无引用"})
             if llm_judge:
+                faith_try += 1
                 f = await _faithfulness(answer, _evidence_of(rec["citations"]))
                 if f is not None:
                     faiths.append(f)
+                    faith_n += 1
                 r = await _relevance(c["query"], answer)
                 if r is not None:
                     rels.append(r)
+                    rel_n += 1
         else:
             refusal_n += 1
             # 库外菜的正确处理有两种，都算过关：
@@ -465,7 +490,10 @@ async def run_generation(limit: int | None = None, llm_judge: bool = True) -> di
         "web_label_compliance": round(label_ok / label_n, 4) if label_n else 1.0,
         "format_compliance": round(fmt_ok / len(cases), 4) if cases else 0.0,
         "faithfulness": round(sum(faiths) / len(faiths), 4) if faiths else None,
+        "faithfulness_n": faith_n,
+        "faithfulness_unjudged": faith_try - faith_n,
         "relevance": round(sum(rels) / len(rels), 4) if rels else None,
+        "relevance_n": rel_n,
         "latency": lat,
         "stage_ms": metrics.stage_breakdown(records),
         "llm_calls": {

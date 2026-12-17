@@ -87,6 +87,8 @@ class ChatRequest(BaseModel):
     # 长期画像按 user_id 隔离；缺省走匿名画像
     user_id: str | None = None
     stream: bool = True
+    # 显式选择执行器：workflow 规则编排 / agent 模型工具循环；空则按配置
+    mode: Literal["workflow", "agent"] | None = None
 
 
 # ---- 菜谱结构化 Schema（规格书 3.2）----

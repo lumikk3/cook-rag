@@ -207,9 +207,11 @@ async def judge(query: str, candidates: list[dict], *,
     prompt = json.dumps(payload, ensure_ascii=False)
     try:
         from ..llm.client import get_llm
-        raw = await get_llm().generate(SYSTEM, prompt, fast=True, temperature=0.0)
+        raw = await get_llm().generate(SYSTEM, prompt, fast=True, temperature=0.0,
+                                       no_think=True, max_tokens=500, timeout_s=45)
     except Exception as exc:  # noqa: BLE001
-        log.warning("judge_llm_failed_heuristic", error=str(exc)[:120])
+        log.warning("judge_llm_failed_heuristic",
+                    error=f"{type(exc).__name__}: {exc}"[:160])
         return heuristic(candidates, expected_category=expected_category)
 
     data = _parse(raw)

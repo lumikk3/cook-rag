@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 from abc import ABC, abstractmethod
+from typing import Any, cast
 
 from ..common.logging import get_logger
 from ..settings import Settings, get_settings
@@ -50,7 +51,8 @@ class BgeM3Embedder(EmbeddingProvider):
 
         st = self._model
         tokenizer = st.tokenizer
-        model = st[0].auto_model
+        # sentence-transformers 的类型标注把 auto_model 推断成 Tensor，实际是 nn.Module
+        model = cast(Any, st[0].auto_model)
         skip_ids = {tokenizer.cls_token_id, tokenizer.sep_token_id, tokenizer.pad_token_id}
         out: list = []
         with torch.no_grad():

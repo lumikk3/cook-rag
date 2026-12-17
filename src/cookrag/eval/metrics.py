@@ -75,6 +75,29 @@ def pct(values: list[float], p: float) -> float:
     return float(s[idx])
 
 
+def bootstrap_ci(values: list[float], *, n_boot: int = 2000, alpha: float = 0.05,
+                 seed: int = 20261217) -> dict | None:
+    """对 0/1 或连续分值做 bootstrap 置信区间（百分位法），返回点估计与 95% CI。
+
+    DECISION: 小样本均值不能只报一个数。用固定 seed 的有放回重采样，任何机器
+    重跑都得到同一区间；n<10 时区间会很宽，报告里应显式标注样本量。
+    """
+    import random
+
+    if not values:
+        return None
+    rng = random.Random(seed)
+    n = len(values)
+    means = []
+    for _ in range(n_boot):
+        means.append(sum(values[rng.randrange(n)] for _ in range(n)) / n)
+    means.sort()
+    lo = means[int((alpha / 2) * n_boot)]
+    hi = means[min(n_boot - 1, int((1 - alpha / 2) * n_boot) - 1)]
+    return {"mean": round(sum(values) / n, 4), "n": n,
+            "ci95": [round(lo, 4), round(hi, 4)]}
+
+
 TIMEOUT_MS = 30_000
 
 
