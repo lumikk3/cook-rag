@@ -2,7 +2,7 @@ SHELL := /bin/bash
 PY := python
 COMPOSE := docker compose
 
-.PHONY: up down fetch index fixtures graph community dev test test-int eval-fast eval-standard eval-full eval-watch eval-baseline real-eval ab-agent agent-tasks bench-latency mcp-smoke check-data bench lint clean post-fix
+.PHONY: up down fetch index fixtures graph community dev test test-int eval-fast eval-standard eval-full eval-watch eval-baseline real-eval ab-agent agent-tasks bench-latency mcp-smoke check-data bench lint clean post-fix recall-probe
 
 ## 起停 docker-compose，up 等到全部 healthy 才返回
 up:
@@ -84,6 +84,10 @@ mcp-smoke:
 ## 校验评测数据（gold_id/重复/来源标注）
 check-data:
 	$(PY) scripts/check_eval_data.py
+
+## 类别级召回探针：食材/约束类问法的确定性回归门禁
+recall-probe:
+	$(PY) scripts/run_recall_probe.py --check
 
 ## Locust 压测，输出报告到 reports/
 bench:

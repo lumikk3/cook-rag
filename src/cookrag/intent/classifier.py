@@ -48,6 +48,9 @@ _KNOWLEDGE = re.compile(r"(为什么|怎么判断|油温|技巧|原理|如何挑
 _USAGE = re.compile(r"(怎么用|怎样用|如何使用|怎么使用|用法|怎么操作|使用说明)")
 # 「想吃红烧肉」「来点下饭菜」这类明确的想吃/要菜意愿，即使菜名不在库里也是推荐需求
 _CRAVING = re.compile(r"(想吃|要吃|想来|来点|来个|想吃点|做点|整点)")
+# 「想吃牛肉」里的牛肉是食材，不是菜名。原来只认「有/用/加」，这类渴望句
+# 就抽不到食材，检索退化成泛推荐。
+_CRAVING_ING = re.compile(r"(?:想吃点|想吃|要吃|想来|来点|来个|做点|整点)\s*([一-龥]{1,8})")
 # 「我对花生过敏，还能吃宫保鸡丁吗」：菜名 + 能不能吃是做法/成分问题，
 # 不是要我把过敏记进长期画像。
 _FOOD_ASK = re.compile(r"(还能吃|能吃|可以吃|能不能吃|适合我吃|适不适合我|能不能做|辣不辣|好吃吗)")
@@ -109,9 +112,12 @@ _NAMES: set[str] | None = None
 # 被当成「意图不明」直接走全通道。所以只把主句喂给分类器，规则仍看整句。
 _CLAUSE_SPLIT = re.compile(r"[，,。；;！!？?]")
 _HEAD_SIGNAL = re.compile(r"(怎么|如何|想|要|能|可以|有没有|帮我|推荐|替|换|吃|做|份)")
-_ING_CUT = re.compile(r"(能|可以|做什么|做点|怎么做|咋做|做个|做|什么|怎|哪|多少|吗|呢|区别|好$)")
+_ING_CUT = re.compile(r"(有没有|没有|推荐|菜品|能|可以|做什么|做点|怎么做|咋做|做个|做|什么|怎|哪|多少|吗|呢|区别|好$)")
 _ING_JUNK = {"拿", "用", "有", "加", "放", "吃", "做", "换", "替", "了", "的", "盐量",
-             "什么", "啥", "哪些", "区别"}
+             "什么", "啥", "哪些", "区别", "没有", "有没有", "推荐", "推荐菜", "菜品", "吃点"}
+# 泛食材词：它们是食材不是菜名。精确菜名（如「牛排」）仍走第一步的精确匹配。
+_GENERIC_FOOD = {"牛肉", "猪肉", "鸡肉", "羊肉", "鸭肉", "鱼肉", "海鲜", "肉",
+                 "菜", "蔬菜", "蛋", "牛", "猪", "鸡", "羊", "鸭", "鱼", "虾"}
 # 「有收汁火候怎么把握」这类会抽出「收汁火候」——不是食材，是做法名
 _ING_JUNK_SUB = ("火候", "时间", "顺序", "步骤", "方法", "比例", "技巧", "口感", "味道",
                  "卖相", "效果", "问题", "做法", "作用", "影响", "区别", "细节",
@@ -128,11 +134,14 @@ def _clean_ingredient(part: str) -> str:
     就抽出 "什么区别"，has_ingredients 变 True，图谱通道被无谓地拉进来。
     """
     p = part.strip().lstrip("了的和与跟及")
+    if p.startswith(("没有", "有没有")):
+        return ""
     m = _ING_CUT.search(p)
     if m:
         p = p[: m.start()]
     p = p.strip()
-    if not (2 <= len(p) <= 6):
+    # 鱼/虾/蟹/蛋这类单字食材也要能进过滤器；junk 集会把「了/的/有」挡掉
+    if not (1 <= len(p) <= 6):
         return ""
     if p in _ING_JUNK or any(ch.isdigit() for ch in p):
         return ""
@@ -170,11 +179,14 @@ def _match_dish_name(query: str, names: set[str]) -> str | None:
         if name and name in query:
             return name
     # 2) 模糊：query 的子串出现在某菜名里——用户词是菜名的一部分（如「红烧肉」命中「南派红烧肉」）
+    #    但不能把食材词当菜名：「牛肉」是「孜然牛肉」的子串，却只是食材。
     best = ""
     for i in range(len(query)):
         for j in range(i + 2, min(i + 8, len(query) + 1)):
             sub = query[i:j]
-            if sub in _NAME_STOPS:
+            if len(sub) < 3 or sub in _NAME_STOPS or sub in _GENERIC_FOOD:
+                continue
+            if _is_ingredient_name(sub):
                 continue
             if any(sub in n for n in names):
                 if len(sub) > len(best):
@@ -222,6 +234,47 @@ def _load_dish_names() -> set[str]:
     return {n for n in names if n}
 
 
+_ING_NAMES: set[str] | None = None
+
+
+def _load_ingredient_names() -> set[str]:
+    """语料里的食材名，用于区分「食材」和「菜名」。
+
+    「牛肉」是「孜然牛肉」的子串，模糊匹配会把它当菜名；有了这份词表，
+    模糊分支就能跳过食材词，把牛肉留到 include_ingredients 里。
+    """
+    global _ING_NAMES
+    if _ING_NAMES is not None:
+        return _ING_NAMES
+    from ..retrieval.ingredient_family import normalize
+
+    path = get_settings().processed_dir / "recipes.jsonl"
+    out: set[str] = set()
+    if path.exists():
+        with path.open(encoding="utf-8") as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                for i in r.get("ingredients") or []:
+                    n = normalize(i.get("name") or "")
+                    if 1 <= len(n) <= 6:
+                        out.add(n)
+    _ING_NAMES = out
+    return out
+
+
+def _is_ingredient_name(term: str) -> bool:
+    from ..retrieval.ingredient_family import normalize
+
+    t = normalize(term)
+    if not t:
+        return False
+    known = _load_ingredient_names()
+    return t in known or any(t in k for k in known if len(k) >= len(t))
+
+
 _KNOWLEDGE_NAMES: set[str] | None = None
 
 
@@ -250,6 +303,12 @@ def _load_knowledge_names() -> set[str]:
 def _extract_entities(query: str, dish_names: set[str]) -> Entities:
     ent = Entities()
     ent.dish_name = _match_dish_name(query, dish_names)
+    # 模糊匹配仍可能把食材当菜名（词表之外的写法）；命中食材就转回食材条件，
+    # 不能直接丢掉——丢掉就等于整句没有「牛肉」约束。
+    if ent.dish_name and ent.dish_name not in dish_names \
+            and _is_ingredient_name(ent.dish_name):
+        ent.ingredients.append(ent.dish_name)
+        ent.dish_name = None
     m = _PORTION.search(query)
     if m:
         for g in m.groups():
@@ -274,7 +333,16 @@ def _extract_entities(query: str, dish_names: set[str]) -> Entities:
         word = _clean_exclusion(m.group(1))
         if word:
             ent.exclusions.append(word)
-    m = re.search(r"(?:有|用|加)([一-龥、，,和与跟及]{2,20})", query)
+    # 「花生过敏」「对海鲜过敏」是硬约束，不能只在答案里提一句
+    for m in re.finditer(r"(?:对)?([一-龥]{1,6})过敏", query):
+        word = _clean_exclusion(m.group(1))
+        if word and word not in ent.exclusions:
+            ent.exclusions.append(word)
+    for m in _CRAVING_ING.finditer(query):
+        part = _clean_ingredient(m.group(1))
+        if part and _is_ingredient_name(part) and part not in ent.ingredients:
+            ent.ingredients.append(part)
+    m = re.search(r"(?:有(?!没有|没)|用|加)([一-龥、，,和与跟及]{1,20})", query)
     if m:
         for part in re.split(r"[、，,和与跟及]", m.group(1)):
             part = _clean_ingredient(part)

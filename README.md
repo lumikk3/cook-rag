@@ -164,6 +164,7 @@ python -m uvicorn cookrag.main:app --port 8000
 | `python scripts/ab_agent.py` | workflow vs agent A/B |
 | `python scripts/run_agent_tasks.py` | 多步约束任务轨迹 |
 | `python scripts/run_scenario_eval.py --limit 5 --max-turns 6 --judge` | 多轮情景评测（完整 20 情景命令见 [报告](reports/scenario_eval_20x6.md)） |
+| `make recall-probe` | 类别级召回门禁（65 条食材/约束问法，确定性，不调 LLM） |
 | `python scripts/mcp_client_smoke.py` | MCP stdio 客户端冒烟 |
 | `make lint` | ruff + mypy |
 

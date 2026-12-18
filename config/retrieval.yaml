@@ -17,8 +17,11 @@ retrieval:
   rerank:
     enabled: true
     model: bge-reranker-v2-m3
-    top_n: 5
-    timeout_s: 3.5     # 超时按融合顺序返回；重排只是排序优化，不能拖垮工具超时
+    top_n: 8            # 返回给 judge 的候选数；答案仍只列 5 条
+    candidates: 6       # 进入 cross-encoder 的条数（CPU 预算内）
+    timeout_s: 5.0      # 超时按「食材/主料预排」返回，不回退裸融合顺序
+    text_chars: 400     # 候选文本截断，长文本是 CPU 重排慢的主因
+    max_length: 128     # cross-encoder token 截断
   mmr:
     lambda: 0.7
   guard:

@@ -15,6 +15,7 @@ from ..llm.embed import EmbeddingProvider, get_embedder
 from ..settings import Settings, get_settings
 from .channels import KeywordRetriever, VectorRetriever
 from .fusion import rrf_merge
+from .ingredient_family import has_ingredient
 from .rerank import Reranker, get_reranker, rerank
 
 log = get_logger("pipeline")
@@ -31,6 +32,8 @@ class RetrievalResult:
     filtered_out: int = 0
     filters_relaxed: bool = False
     notes: list[str] = field(default_factory=list)
+    # 结构化全量召回的命中 ID：硬条件命中的菜不依赖语义通道，评测直接看这份
+    recall_ids: list[str] = field(default_factory=list)
     # ---- 图通道（方案 5.5）：字段加在 RetrievalResult 上，不动 Hit 契约 ----
     graph_mode: str = "off"
     graph_evidence: list[dict] = field(default_factory=list)
@@ -164,6 +167,20 @@ class RetrievalPipeline:
                             seen.add((h.dish_id, h.chunk_id))
                 notes.append(f"colbert 在 {pre} 条粗筛候选上做 MaxSim，入融合 {len(cb_hits)} 条")
 
+        # ---- 结构化全量召回：硬条件命中的菜不交给语义通道碰运气 ----
+        # 374 道菜全扫一遍是毫秒级；语义通道只负责排序与补充，
+        # 这样「牛肉/海鲜/一小时内/只有烤箱」这类召回上限不再由 top_k 决定。
+        structured_ids: list[str] = []
+        structured_hits = await asyncio.to_thread(
+            self._metadata_recall, f, include_knowledge, vegetarian)
+        if structured_hits:
+            structured_ids = list(dict.fromkeys(h.dish_id for h in structured_hits))
+            seen_ids = {h.dish_id for h in merged}
+            added = [h for h in structured_hits if h.dish_id not in seen_ids]
+            if added:
+                merged.extend(added)
+            notes.append(f"结构化全量召回 {len(structured_ids)} 道（语义通道外补入 {len(added)}）")
+
         # ---- 结构化过滤后置：Milvus 集合里没有 category/time 字段，统一按语料元数据过滤 ----
         filtered, dropped = await asyncio.to_thread(
             self._post_filter, merged, f, include_knowledge, vegetarian)
@@ -185,47 +202,51 @@ class RetrievalPipeline:
             pin_hits = [h for h in filtered if h.dish_id in set(pinned)][:6]
             pin_ids = {h.dish_id for h in pin_hits}
             pool = pin_hits + [h for h in filtered if h.dish_id not in pin_ids]
-        # 知识类问题候选更杂（菜谱 + tips/learn 文档），多取一些文本和重排候选，
-        # 避免真正的用法文档在 cross-encoder 阶段因候选截断而落选。
-        fetch_limit = 24 if include_knowledge else 18
-        texts = await self._fetch_texts([h.dish_id for h in pool[:fetch_limit]])
+        # 两阶段：先用确定性信号排一个廉价序，再让 cross-encoder 只看前 N 条。
+        # 食材族命中与「主料前 2 位」把真正的牛肉菜排到前面；图 pinned 继续保底。
         rerank_cfg = self.cfg.get("rerank", {})
+        target_n = int(rerank_cfg.get("top_n", 8))
+        cheap = self._cheap_rank(pool, f, pinned)
+        cross_n = int(rerank_cfg.get("candidates", 6))
+        if include_knowledge:
+            cross_n = max(cross_n, 8)
+        cross_pool = cheap[:cross_n]
+        texts = await self._fetch_texts([h.dish_id for h in cross_pool])
         # DECISION: 交叉编码器打分是同步 CPU 重活（自述 3s/次），直接在协程里跑会卡死
         # 整个事件循环；与同文件 _post_filter/_fetch_texts 一致放进线程池。
         # reranker 是只读推理（CrossEncoder.predict 不改权重、无共享可变态），
         # 并发调用安全；代价是多请求时 CPU 争抢，属可接受的吞吐换延迟。
-        # 重排是「排序优化」而不是「能不能用」：给固定预算，超时就按融合顺序返回。
-        # 此前没有上限，CPU 上 20 对长文本要 8-16s，把 search_recipes 整体拖过
-        # 12s 工具超时，用户看到的就是 E_TOOL_TIMEOUT。
-        rerank_budget = float(rerank_cfg.get("timeout_s", 3.5))
+        # 重排是「排序优化」而不是「能不能用」：给固定预算，超时就按廉价序返回。
+        rerank_budget = float(rerank_cfg.get("timeout_s", 5.0))
         try:
             final, degraded_rerank = await asyncio.wait_for(
                 asyncio.to_thread(
                     rerank,
-                    rerank_query or query, pool, texts, self.reranker,
+                    rerank_query or query, cross_pool, texts, self.reranker,
                     enabled=bool(rerank_cfg.get("enabled", True)),
-                    top_n=int(rerank_cfg.get("top_n", 5)),
+                    top_n=min(target_n, len(cross_pool)),
                     min_score=float(self.cfg.get("guard", {}).get("min_rerank_score", 0.25)),
                     mmr_lambda=float(self.cfg.get("mmr", {}).get("lambda", 0.7)),
-                    # 实测本机 cross-encoder 约 0.6s/对；只对最终 5 条排序，
-                    # 再多就是拿工具超时预算换边际收益。
                     candidate_mult=1,
+                    text_chars=int(rerank_cfg.get("text_chars", 400)),
                 ),
                 timeout=rerank_budget,
             )
         except TimeoutError:
-            log.warning("rerank_timeout_degraded", timeout_s=rerank_budget, pool=len(pool))
-            final = pool[: int(rerank_cfg.get("top_n", 5))]
+            log.warning("rerank_timeout_degraded", timeout_s=rerank_budget,
+                        pool=len(cross_pool))
+            final = cheap[:target_n]
             degraded_rerank = True
-            notes.append(f"重排超过 {rerank_budget:.1f}s，按融合顺序返回")
-        # 不足 5 条时用融合顺序补齐：候选交给 LLM 准入判定，而不是在检索层直接判死
-        if len(final) < 5:
+            notes.append(f"重排超过 {rerank_budget:.1f}s，按食材/主料预排顺序返回")
+        # cross-encoder 只排了前 N 条；剩余名额按廉价序补齐，交给 judge 判定，
+        # 不在检索层直接判死。
+        if len(final) < target_n:
             chosen_ids = {h.dish_id for h in final}
-            for h in pool:
+            for h in cheap:
                 if h.dish_id in chosen_ids:
                     continue
                 final.append(h)
-                if len(final) >= 5:
+                if len(final) >= target_n:
                     break
 
         # ---- pinned 保底：满足硬约束的菜至少进前 5（方案 5.5）----
@@ -295,7 +316,7 @@ class RetrievalPipeline:
                        "channels": dish_channels.get(h.dish_id, [h.channel])}
                       for h in final],
             channels=list(enabled.keys()), filtered_out=dropped, filters_relaxed=relaxed,
-            notes=notes, graph_mode=used_graph_mode,
+            notes=notes, graph_mode=used_graph_mode, recall_ids=structured_ids,
             graph_evidence=graph_evidence, graph_stats=graph_stats, pinned=pinned,
         )
 
@@ -453,6 +474,7 @@ class RetrievalPipeline:
                         "knowledge": " ".join(str(t) for t in (r.get("tips") or [])),
                         "is_knowledge": is_knowledge,
                         "tools": list(r.get("tools") or []),
+                        "ingredient_names": [str(i.get("name") or "") for i in ings],
                         "is_dish": (not is_knowledge)
                         and bool(r.get("steps") or r.get("ingredients")),
                     }
@@ -494,24 +516,79 @@ class RetrievalPipeline:
             if f.tools and not (set(f.tools) & set(m.get("tools") or [])):
                 dropped += 1
                 continue
-            if f.max_time_minutes and m["time"] and m["time"] > f.max_time_minutes:
-                dropped += 1
-                continue
+            if f.max_time_minutes:
+                # 未知时长不能算「满足」：20 分钟的约束里塞一道没标时长的菜最伤信任
+                if m["time"] is None or m["time"] > f.max_time_minutes:
+                    dropped += 1
+                    continue
             if f.max_difficulty and m["difficulty"] and m["difficulty"] > f.max_difficulty:
                 dropped += 1
                 continue
             if f.exclude_ingredients and any(
-                    ex and ex in m["ingredients"] for ex in f.exclude_ingredients):
+                    ex and has_ingredient(m["ingredient_names"], str(ex),
+                                          include_seasoning=True)
+                    for ex in f.exclude_ingredients):
                 dropped += 1
                 continue
             if f.include_ingredients and not any(
-                    ing and ing in m["ingredients"] for ing in f.include_ingredients):
+                    ing and has_ingredient(m["ingredient_names"], str(ing))
+                    for ing in f.include_ingredients):
                 dropped += 1
                 continue
             seen.add(h.dish_id)
             out.append(h)
         return out, dropped
 
+    def _metadata_recall(self, f: Filters, include_knowledge: bool,
+                         vegetarian: bool) -> list[Hit]:
+        """硬条件全量召回：直接扫语料元数据，不依赖向量/BM25。
+
+        只在有硬条件时启用；没有条件的泛推荐仍走语义召回，避免把 374 道菜
+        全塞进候选池。命中范围与 _post_filter 完全一致，避免两套过滤器打架。
+        """
+        hard = bool(f.include_ingredients or f.category or f.max_time_minutes
+                    or f.max_difficulty or f.tools)
+        if not hard:
+            return []
+        meta = self._meta()
+        hits = [
+            Hit(dish_id=did, channel="keyword", score=0.0,
+                reason="结构化全量召回")
+            for did, m in meta.items()
+            if include_knowledge or m["is_dish"]
+        ]
+        out, _ = self._post_filter(hits, f, include_knowledge, vegetarian)
+        return out
+
+    def _cheap_rank(self, hits: list[Hit], f: Filters,
+                    pinned: list[str]) -> list[Hit]:
+        """确定性预排：融合分 + 食材命中 + 主料命中 + 图约束保底。
+
+        cross-encoder 在 CPU 上只能排 6-8 条；预排保证真正的牛肉菜进入这 6 条，
+        超时降级时也按这个顺序返回，而不是退回无约束的融合顺序。
+        """
+        meta = self._meta()
+        pin = set(pinned or [])
+        terms = [str(t) for t in (f.include_ingredients or [])]
+        scored: list[tuple[float, int, Hit]] = []
+        for idx, h in enumerate(hits):
+            m = meta.get(h.dish_id) or {}
+            names = list(m.get("ingredient_names") or [])
+            score = float(h.score or 0.0)
+            if h.dish_id in pin:
+                score += 2.0
+            if terms:
+                matched_terms = [t for t in terms if has_ingredient(names, t)]
+                if matched_terms:
+                    score += 0.5
+                    # 牛肉在用料前 2 位才算主料；火锅牛肉卷、肥牛配角靠后排
+                    if any(has_ingredient(names[:2], t) for t in matched_terms):
+                        score += 0.3
+                    # 多个食材时优先覆盖更全的菜（牛肉+土豆 > 只有土豆）
+                    score += 0.2 * len(matched_terms) / len(terms)
+            scored.append((score, -idx, h))
+        scored.sort(key=lambda x: (-x[0], x[1]))
+        return [h for _, _, h in scored]
 
     def _load_text_cache(self) -> dict[str, str]:
         if self._text_cache is not None:

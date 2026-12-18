@@ -61,7 +61,7 @@ class SearchRecipesTool(Tool):
     description = "按用料/口味/类目/时间条件检索菜谱，返回最相关的若干道菜。"
 
     async def run(self, query: str, filters: Filters | None = None,
-                  top_k: int = 5, include_knowledge: bool = False,
+                  top_k: int = 8, include_knowledge: bool = False,
                   vegetarian: bool = False,
                   channels: list[str] | None = None,
                   rerank_query: str | None = None,
@@ -99,6 +99,7 @@ class SearchRecipesTool(Tool):
             "channel_counts": result.channel_counts,
             "latency_ms": result.latency_ms,
             "filtered_out": result.filtered_out,
+            "structured_recall": len(result.recall_ids),
             "filters_relaxed": result.filters_relaxed,
             "reranked": [
                 {

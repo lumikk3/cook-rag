@@ -17,11 +17,11 @@ class Reranker(ABC):
 
 
 class BgeReranker(Reranker):
-    def __init__(self, model_path: str) -> None:
+    def __init__(self, model_path: str, *, max_length: int = 256) -> None:
         from sentence_transformers import CrossEncoder
-        # 截到 256 token：候选文本是「用料+步骤」，前 256 token 已覆盖判断相关性所需，
-        # 却能把 CPU 上的 cross-encoder 从 8-16s 压到秒级（此前没过 12s 工具超时）。
-        self._model = CrossEncoder(model_path, max_length=256)
+        # 截断长度可配：CPU 上 128 token 能把 6-8 条候选压进 5s 预算，
+        # 同时保留「用料 + 步骤开头」的判断依据。
+        self._model = CrossEncoder(model_path, max_length=max_length)
 
     def score(self, query: str, candidates: list[tuple[str, str]]) -> list[float]:
         if not candidates:
@@ -47,7 +47,8 @@ def get_reranker(settings: Settings | None = None) -> Reranker:
     s = settings or get_settings()
     # retrieval.yaml 的 rerank.model 作为缓存标识的一部分：换模型不会复用旧权重实例
     model_tag = str((s.retrieval_cfg.get("rerank") or {}).get("model") or "")
-    key = (s.offline_mode, s.rerank_model_path, model_tag)
+    max_length = int((s.retrieval_cfg.get("rerank") or {}).get("max_length", 256))
+    key = (s.offline_mode, s.rerank_model_path, model_tag, max_length)
     cached = _RERANKER_CACHE.get(key)
     if cached is not None:
         return cached
@@ -56,7 +57,7 @@ def get_reranker(settings: Settings | None = None) -> Reranker:
         r = FakeReranker()
     else:
         try:
-            r = BgeReranker(s.rerank_model_path)
+            r = BgeReranker(s.rerank_model_path, max_length=max_length)
         except Exception as exc:  # noqa: BLE001
             log.warning("reranker_unavailable_fallback_fake", error=str(exc))
             r = FakeReranker()
@@ -101,6 +102,7 @@ def rerank(
     min_score: float = 0.25,
     mmr_lambda: float = 0.7,
     candidate_mult: int = 3,
+    text_chars: int = 700,
 ) -> tuple[list[Hit], bool]:
     """返回 (最终命中, 是否降级)。
 
@@ -113,8 +115,9 @@ def rerank(
     if not enabled:
         return hits[:top_n], True
     cand_limit = top_n * max(1, candidate_mult)
-    # 每条候选只取前 700 字：超长文本是 cross-encoder 慢的主因，尾部多是小贴士。
-    candidates = [(h.dish_id, (chunk_texts.get(h.dish_id) or "")[:700]) for h in hits[:cand_limit]]
+    # 每条候选只取前 text_chars 字：超长文本是 cross-encoder 慢的主因。
+    candidates = [(h.dish_id, (chunk_texts.get(h.dish_id) or "")[:text_chars])
+                  for h in hits[:cand_limit]]
     try:
         scores_list = reranker.score(query, candidates)
     except Exception as exc:  # noqa: BLE001

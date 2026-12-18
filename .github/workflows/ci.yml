@@ -32,6 +32,27 @@ jobs:
       - name: Unit tests
         run: python -m pytest tests/unit -q
 
+  recall-gate:
+    runs-on: ubuntu-latest
+    env:
+      COOKRAG_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Fetch corpus
+        run: python scripts/fetch_corpus.py
+      - name: Parse corpus
+        run: python -m cookrag.ingest.parser --check
+      - name: Category recall gate
+        run: python scripts/run_recall_probe.py --check
+
   web:
     runs-on: ubuntu-latest
     defaults:

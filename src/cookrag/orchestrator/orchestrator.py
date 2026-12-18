@@ -47,6 +47,7 @@ from ..memory.context import (
 )
 from ..memory.decision import last_snapshot, save_snapshot
 from ..memory.profile import get_profile_store, hard_exclusions, profile_prompt
+from ..retrieval.ingredient_family import dish_satisfies
 from ..security.tenant import apply_tenant, resolve_tenant
 from ..settings import get_settings
 from ..tools.recipe import _load_recipes, is_dish
@@ -369,6 +370,47 @@ class Orchestrator:
                 kept_results.append(r)
         return kept_results, [c for c in citations if c.dish_id in ids or c.source == "web"]
 
+    def _validate_usable(self, ids: list[str], filters: Filters) -> list[str]:
+        """judge 放行后再过一遍确定性硬约束。
+
+        判官会把「炸酱面」放进牛肉题的 usable_ids，也可能忽略海鲜/蒜忌口。
+        这里按食材族、类目、厨具、时长重新校验，避免只靠 LLM 守安全线。
+        """
+        recipes = _load_recipes()
+        kept: list[str] = []
+        for did in ids:
+            rec = recipes.get(did)
+            if not rec:
+                continue
+            if "tips" in (rec.get("category") or []):
+                kept.append(did)
+                continue
+            if dish_satisfies(rec, filters):
+                kept.append(did)
+        return kept
+
+    def _guard_verdict(self, verdict: JudgeVerdict, results: list, filters: Filters,
+                       out: list[dict] | None) -> JudgeVerdict:
+        """校验 judge 的 usable_ids；全被否掉时用确定性排序保底。"""
+        cand_ids = [str(c["id"]) for c in self._candidates(results)]
+        all_ids = list(dict.fromkeys(cand_ids + list(verdict.usable_ids)))
+        valid_all = set(self._validate_usable(all_ids, filters))
+        valid = [d for d in verdict.usable_ids if d in valid_all]
+        fallback = False
+        # 只有在用户给了硬条件时才用确定性候选保底；没有条件的推荐/知识题
+        # 仍以 judge 的「不可用」为准，避免拿一堆不相关候选硬答。
+        constrained = bool(filters.include_ingredients or filters.category
+                           or filters.max_time_minutes or filters.tools)
+        if not valid and cand_ids and constrained:
+            valid = [d for d in cand_ids if d in valid_all][:3]
+            fallback = bool(valid)
+        dropped = [d for d in verdict.usable_ids if d not in valid_all]
+        if out is not None and (dropped or fallback):
+            out.append(self._trace("judge_guard", dropped=dropped[:6],
+                                   kept=valid[:6], fallback=fallback))
+        verdict.usable_ids = valid
+        return verdict
+
     async def run(self, query: str, session_id: str | None = None,
                   emit_trace: bool = False, user_id: str | None = None,
                   pre_intent: IntentResult | None = None,
@@ -473,6 +515,10 @@ class Orchestrator:
             if intent.entities.dish_name and not _resolve_dish_ids(intent.entities.dish_name):
                 from ..tools.registry import _known_ingredients
                 if intent.entities.dish_name in _known_ingredients():
+                    # 食材不能只丢掉：丢掉后 include_ingredients 为空，
+                    # 「想吃牛肉」就退化成没有约束的泛推荐。
+                    if intent.entities.dish_name not in intent.entities.ingredients:
+                        intent.entities.ingredients.append(intent.entities.dish_name)
                     intent.entities.dish_name = None
                 else:
                     # 实体可能是一整段短语（「换酒之后，红烧肉」）：先取最后一个分句
@@ -1305,12 +1351,15 @@ class Orchestrator:
                                   intent_type=intent.type.value)
             if out is not None:
                 out.append(self._trace("judge", **verdict.to_trace()))
+            verdict = self._guard_verdict(verdict, results, filters, out)
             if verdict.usable and verdict.action in ("accept", "clarify", "web"):
                 keep_usable()
                 break
             if round_no == 2:
                 if verdict.usable:
                     keep_usable()
+                else:
+                    results, citations = [], []
                 break
             action = verdict.action
             if action == "reroute" and reroute_left:
@@ -1325,12 +1374,22 @@ class Orchestrator:
                     filters=filters, plan=new_plan)
             elif action == "relax_filters" and relax_left:
                 relax_left = 0
-                dropped_category = filters.category
-                soft = Filters(exclude_ingredients=filters.exclude_ingredients,
+                # 放宽的是全部软约束（类目/时长/厨具/难度），忌口和主食材必须保留；
+                # trace 里列出实际丢掉的字段，别只写成 category 误导排查。
+                dropped = [
+                    name for name, value in (
+                        ("category", filters.category),
+                        ("max_time_minutes", filters.max_time_minutes),
+                        ("tools", filters.tools),
+                        ("max_difficulty", filters.max_difficulty),
+                    ) if value
+                ]
+                soft = Filters(include_ingredients=filters.include_ingredients,
+                               exclude_ingredients=filters.exclude_ingredients,
                                tenant_id=filters.tenant_id)
                 filters = soft
                 if out is not None:
-                    out.append(self._trace("relax_filters", dropped=dropped_category))
+                    out.append(self._trace("relax_filters", dropped=dropped))
                 results, citations, _ = await self._dispatch(
                     intent, judge_query, out, uid, filters=soft, plan=plan)
             elif action == "rewrite" and rewrite_left:
@@ -1381,6 +1440,8 @@ class Orchestrator:
             else:
                 if verdict.usable:
                     keep_usable()
+                else:
+                    results, citations = [], []
                 break
 
         # ---- 类目池兜底：语义召不动但库里该类目有一堆可选（「想吃有肉的硬菜」）----
@@ -1395,6 +1456,7 @@ class Orchestrator:
                     intent_type=intent.type.value)
                 if out is not None:
                     out.append(self._trace("judge", **verdict.to_trace()))
+                verdict = self._guard_verdict(verdict, results, filters, out)
                 if verdict.usable:
                     keep_usable()
         return results, citations, verdict, plan
@@ -1471,6 +1533,7 @@ class Orchestrator:
                                    channel_counts=t.get("channel_counts", {}),
                                    latency_ms=t.get("latency_ms", {}),
                                    filtered_out=t.get("filtered_out", 0),
+                                   structured_recall=t.get("structured_recall", 0),
                                    filters_relaxed=t.get("filters_relaxed", False),
                                    notes=t.get("notes", []),
                                    graph_mode=t.get("graph_mode", "off")))
@@ -1679,7 +1742,7 @@ class Orchestrator:
         extra = list(ent.ingredients or [])
         if context_dish and context_dish not in extra:
             extra.append(context_dish)
-        res = await self._call("search_recipes", out, query=search_q, filters=f, top_k=5,
+        res = await self._call("search_recipes", out, query=search_q, filters=f, top_k=8,
                                include_knowledge=include_kb,
                                vegetarian=_is_veg(query, ent.exclusions),
                                channels=channels, rerank_query=rq,

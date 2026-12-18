@@ -29,6 +29,7 @@ data/tenants/
 reports/eval/runs/
 reports/eval/legacy/
 reports/scenario_eval/
+reports/recall_probe/results.json
 reports/graph_build_*.json
 reports/vision_build_*.json
 reports/**/*.png
