@@ -19,7 +19,9 @@ class Reranker(ABC):
 class BgeReranker(Reranker):
     def __init__(self, model_path: str) -> None:
         from sentence_transformers import CrossEncoder
-        self._model = CrossEncoder(model_path)
+        # 截到 256 token：候选文本是「用料+步骤」，前 256 token 已覆盖判断相关性所需，
+        # 却能把 CPU 上的 cross-encoder 从 8-16s 压到秒级（此前没过 12s 工具超时）。
+        self._model = CrossEncoder(model_path, max_length=256)
 
     def score(self, query: str, candidates: list[tuple[str, str]]) -> list[float]:
         if not candidates:
@@ -111,7 +113,8 @@ def rerank(
     if not enabled:
         return hits[:top_n], True
     cand_limit = top_n * max(1, candidate_mult)
-    candidates = [(h.dish_id, chunk_texts.get(h.dish_id, "")) for h in hits[:cand_limit]]
+    # 每条候选只取前 700 字：超长文本是 cross-encoder 慢的主因，尾部多是小贴士。
+    candidates = [(h.dish_id, (chunk_texts.get(h.dish_id) or "")[:700]) for h in hits[:cand_limit]]
     try:
         scores_list = reranker.score(query, candidates)
     except Exception as exc:  # noqa: BLE001

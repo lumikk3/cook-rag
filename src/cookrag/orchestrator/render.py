@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+import re
+
 from ..common.models import IntentResult, IntentType, ToolResult
 
 CATEGORY_LABEL = {
@@ -37,6 +39,42 @@ def _unwrap(r):
     return r, None
 
 
+_META = re.compile(
+    r"(记录.{0,6}(吗|么)|日志|审计|你(是谁|叫什么|能做|会做|能帮|会帮|能看|会看|能联网|能上网)|"
+    r"数据(是从哪|来源|哪来)|照片|图片|识别|菜谱.*(从哪|来源)|你怎么知道|隐私|原文|核对|出处|"
+    r"(网上|网络).{0,8}(查|来源|还是|数据)|(查|来源).{0,4}(网上|网络))")
+
+
+def meta_answer(query: str) -> str | None:
+    """系统/能力类问题的确定性回答：不检索、不编，口径固定且与实现一致。"""
+    q = query or ""
+    if re.search(r"(记录|日志|审计)", q):
+        return ("会记录。注入拦截、越权索取这类安全事件会写审计日志，只记请求类型、时间和处理结果，"
+                "不会把菜谱以外的内容存下来；日志只用于排障和追溯，不对外提供。")
+    if re.search(r"(原文|核对|出处|依据)", q):
+        return ("每条菜谱回答都带引用，点开菜名就能看到 HowToCook 的原文；用量、步骤、用时"
+                "都能逐条对照，原文没写的会明确标成「经验建议」，你可以直接核对。")
+    if re.search(r"(数据|菜谱).{0,6}(从哪|来源|哪来)|你怎么知道|菜谱库|库里|"
+                 r"(网上|网络).{0,8}(查|来源|还是|数据)|(查|来源).{0,4}(网上|网络)", q):
+        return ("菜谱来自开源的 HowToCook 菜谱库（当前收录 393 道），另外有按原文整理的厨房常识文档。"
+                "回答里的每条引用都会标出菜名，你可以点开核对原文，不靠我口说；"
+                "只有本地确实没有时才会联网，并把来源标成「来自网络，未必准确」。")
+    if re.search(r"(联网|上网)", q):
+        return ("可以，但默认先查本地菜谱库；只有本地没有可靠结果时才联网，并把来源标成"
+                "「来自网络，未必准确」。你也可以关掉联网，只用库内资料。")
+    if re.search(r"(照片|图片|识别)", q):
+        return ("能看懂照片里的菜和食材：上传后我先识别出菜名或主料，再按库里的原文回答；"
+                "识别不准时我会直接说拿不准，不会硬猜。图片只用于这一轮识别，"
+                "不写进你的长期偏好。")
+    if re.search(r"(你是谁|叫什么)", q):
+        return ("我是「尝尝咸淡」，一个基于菜谱库的做饭助手：能按食材和约束找菜、讲具体做法、"
+                "换算分量、给替代方案。所有做法和用量都能追到原文引用。")
+    if re.search(r"(你(能做|会做|能帮|会帮)|你能做什么|你会什么|能帮我做什么)", q):
+        return ("我能做四类事：按条件推荐菜、讲某道菜的原文做法、按人数换算分量、查食材替代；"
+                "还能看图识菜、查做饭历史。下单付款、医疗诊断这类事我不做。")
+    return None
+
+
 def render_answer(intent: IntentResult, tool_results: list, query: str) -> str:
     t = intent.type
     if t == IntentType.CHITCHAT:
@@ -54,8 +92,13 @@ def render_answer(intent: IntentResult, tool_results: list, query: str) -> str:
         data, _ = _unwrap(tool_results[0]) if tool_results else ([], None)
         if not data:
             return "语料里没找到明确的替代方案，建议保持原配方或自行判断。"
-        names = "、".join(d.get("name") or d.get("display_name") or "" for d in data if isinstance(d, dict))
-        return f"可以参考这几道用到同类食材的菜：{names}。具体用料见引用。"
+        names = [str(d.get("name") or d.get("display_name"))
+                 for d in data if isinstance(d, dict) and (d.get("name") or d.get("display_name"))]
+        if not names:
+            # 早前这里会拼出一个「、、、、」的空列表回答：data 有行但没名字时
+            # 必须退回到「没有明确替代方案」，不能把空字符串当答案。
+            return "语料里没找到明确的替代方案，建议保持原配方或自行判断。"
+        return f"可以参考这几道用到同类食材的菜：{'、'.join(names[:5])}。具体用料见引用。"
     if t == IntentType.PORTION_CALC:
         return _render_portion(tool_results)
     if t == IntentType.RECIPE_DETAIL:

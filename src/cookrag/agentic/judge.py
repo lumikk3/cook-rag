@@ -32,6 +32,7 @@ SYSTEM = """你是菜谱检索的准入审核员。给你一个问题、用户�
 - irrelevant：一条都用不上。
 answer_type 说明：
 - knowledge_query 是用法/原理/技巧类问题（如「微波炉怎么用」「油温怎么判断」）：候选里必须有能直接说明该用法/原理的知识文档（tips、learn 等）或具体操作步骤；只召回几道菜谱、用「这些比较合适」来推荐，不算回答了问题，此时判 partial 并优先 reroute/rewrite，不要 accept。
+  但菜谱的「步骤」本身就是操作事实：问「先炒蛋还是先炒饭」而《蛋炒饭》步骤写着先炒蛋盛出、再下饭，就是能直接回答，应判 relevant/partial + accept，不要因为它是菜谱名就判 irrelevant。
 - 一句话混了两个意图（例如「微波炉怎么用，再给我个鸡蛋羹做法」）且无法一次答全时，action=clarify，并在 clarify_question 里用一句口语问用户想先听哪个；若其中一个意图已有明确直接答案、另一个只是附带，可 accept 并优先回答主问题。
 归因与动作必须自洽：
 - 库里确实没有这道菜/这个做法 → gold_missing + web

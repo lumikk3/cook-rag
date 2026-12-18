@@ -116,3 +116,11 @@ def test_parse_failure_raises() -> None:
     """无标题文本必须抛 ParseError（进 quarantine），不静默返回空对象。"""
     with pytest.raises(ParseError):
         parse_recipe("dishes/x.md", "没有标题的一段文字")
+
+
+def test_total_time_prefers_sum_when_preamble_splits_stages():
+    # 真实语料：农家一碗香「备菜 7 分钟，烹饪 10 分钟，总共约 17 分钟」
+    from cookrag.ingest.parser import _parse_time
+    assert _parse_time("预计备菜 7 分钟，烹饪 10 分钟，总共约 17 分钟就能出锅。") == 17
+    assert _parse_time("从备料到出锅大约需要 1.5 小时") == 90
+    assert _parse_time("焯水 2 分钟即可") == 2

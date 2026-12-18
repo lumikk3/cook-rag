@@ -32,13 +32,31 @@ class ToolRegistry:
         return [t.spec() for t in self._tools.values()]
 
     async def call(self, name: str, **kwargs: Any) -> ToolResult:
+        import time
+
+        from ..common.logging import get_logger
         from ..common.retry import call_with_timeout
         from ..settings import get_settings
         tool = self._tools.get(name)
         if tool is None:
             return ToolResult(ok=False, error_type="E_TOOL_UNKNOWN", message=f"未知工具: {name}")
         timeout = get_settings().tool_timeout_s
-        return await call_with_timeout(lambda: tool.run(**kwargs), timeout_s=timeout)
+        t0 = time.perf_counter()
+        try:
+            return await call_with_timeout(lambda: tool.run(**kwargs), timeout_s=timeout)
+        except Exception as exc:
+            # 工具失败必须留痕：此前异常直接冒到编排器，trace 里看不到是哪个工具、
+            # 跑了多久，线上只能看到一个 504。
+            get_logger("tools.registry").warning(
+                "tool_call_failed", tool=name, timeout_s=timeout,
+                elapsed_ms=int((time.perf_counter() - t0) * 1000),
+                error=f"{type(exc).__name__}: {exc}"[:160])
+            raise
+        finally:
+            elapsed_ms = int((time.perf_counter() - t0) * 1000)
+            if elapsed_ms > 3000:
+                get_logger("tools.registry").info(
+                    "tool_call_slow", tool=name, elapsed_ms=elapsed_ms, timeout_s=timeout)
 
 
 def make_filters(entities: Any, categories: list[str] | None = None) -> Filters:

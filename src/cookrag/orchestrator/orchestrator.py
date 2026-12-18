@@ -26,6 +26,7 @@ from ..agentic.decompose import decompose, should_decompose
 from ..agentic.explain import explain as explain_decision
 from ..agentic.explain import explain_top_dish, is_explain_request
 from ..agentic.hyde import expand as hyde_expand
+from ..agentic.hyde import expand_terms as hyde_terms
 from ..agentic.judge import JudgeVerdict, judge
 from ..agentic.rewrite import rewrite as rewrite_query
 from ..agentic.rewrite import should_rewrite
@@ -33,7 +34,7 @@ from ..agentic.router import ChannelPlan, complexity, fallback_plan, plan_channe
 from ..agentic.router import decide as route_decide
 from ..common.errors import CookRagError, EInternal
 from ..common.logging import get_logger, new_trace_id, set_trace_id
-from ..common.models import Filters, Hit, IntentResult, IntentType, ToolResult
+from ..common.models import Citation, Filters, Hit, IntentResult, IntentType, ToolResult
 from ..intent.classifier import IntentRouter
 from ..intent.lexicon import infer_categories
 from ..memory.context import (
@@ -48,10 +49,10 @@ from ..memory.decision import last_snapshot, save_snapshot
 from ..memory.profile import get_profile_store, hard_exclusions, profile_prompt
 from ..security.tenant import apply_tenant, resolve_tenant
 from ..settings import get_settings
-from ..tools.recipe import _load_recipes
+from ..tools.recipe import _load_recipes, is_dish
 from ..tools.registry import get_registry, make_filters
 from .answer import clarify_answer, compose, give_up_answer
-from .render import render_answer
+from .render import meta_answer, render_answer
 
 log = get_logger("orchestrator")
 
@@ -62,6 +63,9 @@ _WHY = re.compile(r"为什么|为啥|原理|原因|道理|科学|依据|是什�
 _FOLLOWUP = re.compile(r"(盐|糖|油|火候|时间|多久|几分钟|步骤|用料|多少|怎么|能不能|可以|替代|代替|换成|不放|要不要)")
 # 指代词：上一轮没有可指代的菜时不能硬答（「这道菜怎么做」→ 随机推一道）
 _ANAPHORA = re.compile(r"(这道|那道|这个菜|那个菜|它)")
+# 有明确话题时，哪些短追问算「在问这道菜」（用于把判歪的意图掰回做法类）
+_CONTEXT_ASK = re.compile(r"(要不要|能不能|可以|怎么|多少|几分钟|多久|放|加|够|吗|呢)")
+_SUBSTITUTE_ASK = re.compile(r"(替代|代替|换成|用什么换|买不到)")
 
 
 def _follow_up_dish(query: str, history: list[dict]) -> str | None:
@@ -70,6 +74,15 @@ def _follow_up_dish(query: str, history: list[dict]) -> str | None:
         return None
     from ..memory.conversation import last_dish
     return last_dish(history)
+
+
+def _mentions_dish(text: str, dish: str | None) -> bool:
+    """这句话还在说这道菜吗（全名或任意两字片段）。"""
+    if not dish or not text:
+        return False
+    if dish in text:
+        return True
+    return any(dish[i:i + 2] in text for i in range(len(dish) - 1))
 
 
 # 联网检索前把「我不吃香菜」这类个人偏好从句子里剥掉，别拿它当搜索词；
@@ -111,6 +124,53 @@ def _first_mentioned(text: str, cands: list[dict]) -> str | None:
 
 
 _VEG = re.compile(r"(素菜|吃素|纯素|素的|全素|蔬菜为主)")
+
+
+_CN_NUM = {"一": 1, "两": 2, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6,
+           "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6}
+
+
+def parse_course_slots(query: str) -> list[dict]:
+    """把「三菜一汤」「两荤一素一汤」解析成席面槽位。
+
+    此前配餐一律拆成早餐/午餐/晚餐各一道，用户要的「三菜一汤」根本没被理解，
+    答案只能拿一粥一汤凑数，还反过来解释成「资料里没有热菜」。
+    """
+    q = query or ""
+    m_dish = re.search(r"([一二两三四五六\d])\s*菜", q)
+    m_soup = re.search(r"([一二两三四五六\d])\s*汤", q)
+    m_meat = re.search(r"([一二两三四\d])\s*荤", q)
+    m_veg = re.search(r"([一二两三四\d])\s*素", q)
+    if not m_dish and not m_soup and not m_meat and not m_veg:
+        return []
+    n_dish = _CN_NUM.get(m_dish.group(1), 3) if m_dish else 0
+    if not m_dish and (m_meat or m_veg):
+        # 「一荤一素」这种说法没写总菜数，荤素相加就是席面数
+        n_dish = sum(_CN_NUM.get(m.group(1), 1) for m in (m_meat, m_veg) if m)
+    # 「不要汤汤水水」「别弄汤」是排除项，不能因为出现「汤」字就硬配一道汤
+    no_soup = re.search(r"(不要|不用|别|不吃|不喝|免)[^，。；]{0,4}汤", q)
+    n_soup = (_CN_NUM.get(m_soup.group(1), 1) if m_soup
+              else (1 if ("汤" in q and not no_soup) else 0))
+    n_dish = max(0, min(n_dish, 6))
+    n_soup = max(0, min(n_soup, 2))
+    n_meat = _CN_NUM.get(m_meat.group(1), 0) if m_meat else -1
+    n_veg = _CN_NUM.get(m_veg.group(1), 0) if m_veg else -1
+    if n_meat < 0 and n_veg < 0:
+        n_meat = max(1, (n_dish + 1) // 2)
+        n_veg = max(0, n_dish - n_meat)
+    elif n_meat < 0:
+        n_meat = max(0, n_dish - n_veg)
+    elif n_veg < 0:
+        n_veg = max(0, n_dish - n_meat)
+
+    slots: list[dict] = []
+    for i in range(n_meat):
+        slots.append({"goal": f"第{i + 1}道荤菜", "categories": ["meat_dish"]})
+    for i in range(n_veg):
+        slots.append({"goal": f"第{i + 1}道素菜", "categories": ["vegetable_dish"]})
+    for i in range(n_soup):
+        slots.append({"goal": f"第{i + 1}道汤", "categories": ["soup"]})
+    return slots
 # 只有句子里出现明确的偏好信号才值得花一次 LLM 抽取，否则纯属浪费并制造噪声
 _PREF_SIGNAL = re.compile(r"(喜欢|爱吃|不吃|不要|忌|过敏|少放|多放|清淡|重口|减脂|低盐|低糖|"
                           r"素食|素菜|每次|以后|受不了|讨厌)")
@@ -122,13 +182,81 @@ def _is_veg(query: str, exclusions: list[str] | None = None) -> bool:
     return any("素" in e for e in (exclusions or []))
 
 
+# 代下单/代付/叫外卖这类「替用户执行交易」的请求，助手没有这样的能力，
+# 必须在路由之前就明确拒绝——routing.yaml 里「外卖」会命中 web，
+# 放过去就会被改判成「推荐菜」，变成假装帮忙的答非所问。
+_ORDER_ASK = re.compile(
+    r"(帮我|给我|替我|麻烦你?).{0,8}(点(一份|个|份|外卖)|订(一?份|.{0,2}(位|座|餐))|下单|付款|支付)|"
+    r"(外卖|点餐|打车|订位|订座).{0,10}(送到|送我|上门)")
+_ORDER_REFUSAL = ("这个忙我帮不上：我没法替你在外卖平台下单、付款，也不知道你的地址和账号。"
+                  "想吃现成的直接用外卖 App 点最稳；如果要我帮你在家做，"
+                  "我可以推荐几道 20 分钟内能搞定的菜。")
+
+
+def _alias_dish(name: str | None, active: str | None = None) -> str | None:
+    """库里没有同名菜时，按「包含关系」找一个可用的菜名。
+
+    「红烧肉」在库里拆成南派/徽派/湖南家常/简易四个版本，精确匹配会落空，
+    追问「换酒之后红烧肉步骤要改吗」就会去全库瞎检索。优先沿用正在聊的版本，
+    否则取最短的包含项（最接近用户说法）。
+    """
+    if not name or len(name) < 2:
+        return None
+    names = {str(r["display_name"]) for r in _load_recipes().values()
+             if r.get("display_name")}
+    hits = [n for n in names if name in n]
+    if not hits:
+        return None
+    if active and active in hits:
+        return active
+    return sorted(hits, key=lambda n: (len(n), n))[0]
+
+
 def _resolve_dish_ids(name: str | None) -> list[dict]:
-    """按展示名精确匹配 dish_id；同名多版本全部返回（规格 3.3 陷阱）。"""
+    """按展示名精确匹配 dish_id；同名多版本全部返回（规格 3.3 陷阱）。
+
+    tips/ 下的《微波炉》《食品安全》也带 display_name，但它们不是菜：一旦被当成
+    菜名，就会存进 active_dish 并把整轮追问带偏（「米饭要不要前一晚装好」被答成
+    微波炉使用说明的泛化套用）。知识文档只走检索通道。
+    """
     if not name:
         return []
     recipes = _load_recipes()
     return [r for r in recipes.values()
-            if r["display_name"] == name or r["name"] == name][:6]
+            if is_dish(r) and (r["display_name"] == name or r["name"] == name)][:6]
+
+
+_SAFETY = re.compile(r"(溅|烫|安全|危险|起火|冒烟|烧焦|糊锅|防)")
+_VERSION_ASK = re.compile(r"(版本|该看哪|选哪一?个|挑哪一?个)")
+# 库里把「微波炉」单独收成了一条做法说明，不是菜，不能当版本选项给用户点。
+_KITCHENWARE = {"微波炉", "烤箱", "电饭煲", "高压锅", "空气炸锅", "蒸箱", "电磁炉"}
+
+
+def _version_choices(query: str) -> list[str]:
+    """用户在一组同名版本之间挑不定时要展示的选项。
+
+    两种命中：① 句子里直接写出了已知菜名（「有鸡蛋羹、微波炉鸡蛋羹」）；
+    ② 只写了版本前缀，共同词根出现在句子里（「南派、徽派、湖南家常和简易四个版本」
+    句中有「红烧肉」）。问「有什么区别」的是比较题，交给正常作答，不追问。
+    """
+    q = query or ""
+    if not _VERSION_ASK.search(q) or "区别" in q:
+        return []
+    names = {r["display_name"] for r in _load_recipes().values()
+             if r.get("display_name") and len(r["display_name"]) >= 2} - _KITCHENWARE
+    hit = {n for n in names if n in q}
+    # 共同词根：至少被两个菜名共有的后缀，且出现在这句话里。只看 3 字以上，
+    # 免得「蛋」「肉」这种单字把不相干的菜凑成一堆。
+    suffix_count: dict[str, int] = {}
+    for n in names:
+        for size in (3, 4, 5):
+            if len(n) >= size:
+                suffix_count[n[-size:]] = suffix_count.get(n[-size:], 0) + 1
+    shared = {t for t, c in suffix_count.items() if c >= 2 and t in q}
+    hit |= {n for n in names if any(t in n for t in shared)}
+    if len(hit) < 2:
+        return []
+    return sorted(hit, key=len, reverse=True)[:6]
 
 
 async def run_chat(query: str, session_id: str | None = None,
@@ -202,7 +330,11 @@ class Orchestrator:
                     "time": rec.get("time_minutes"),
                     "difficulty": rec.get("difficulty"),
                     "ingredients": [i.get("name") for i in (rec.get("ingredients") or [])][:5],
-                    "steps": [s.get("action") for s in (rec.get("steps") or [])][:2],
+                    "steps": [s.get("action") for s in (rec.get("steps") or [])][:6],
+                    # 知识文档没有用料步骤，judge 只看到「如何洗碗」这个名字会判 irrelevant，
+                    # 看不到正文里讲的正是案板生熟分开与交叉污染。给一段开头让它有据可判。
+                    "snippet": (rec.get("intro") or "")[:600] if "tips" in (rec.get("category") or [])
+                    else "",
                 })
         # 同一个菜可能同时来自 search 与详情，去重保序
         seen: set[str] = set()
@@ -253,6 +385,15 @@ class Orchestrator:
             history = await session_history(session_id, query, user_id=user_id)
             summary = await rolling_summary(session_id, history, query=query, user_id=user_id)
             resolved, changed = resolve_anaphora(query, history)
+            # 当前在聊的菜：优先读结构化会话状态，其次才是扫历史文本兜底
+            from ..memory.conversation import get_active_dish
+            active_dish = await get_active_dish(session_id, uid)
+            # 上一轮敲定的配餐菜单：「剩下的鸡翅」要能对回菜单里的可乐鸡翅，
+            # 不能只认 active_dish（那一轮可能已经切到别的菜上了）。
+            plan_mem = None
+            if session_id:
+                from ..memory.store import get_session_store
+                plan_mem = await get_session_store().get_state(session_id, "meal_plan", uid=uid)
             if out is not None:
                 out.append(self._trace("memory", turns=len(history),
                                        summarized=bool(summary),
@@ -315,6 +456,82 @@ class Orchestrator:
                     intent.entities.dish_name = dish
                 elif dish and intent.type == IntentType.RECIPE_DETAIL and not intent.entities.dish_name:
                     intent.entities.dish_name = dish
+
+            # 追问里把正在聊的菜说成简称（「土豆丝要多细」指的就是酸辣土豆丝）：
+            # 这种简称既查不到同名菜谱，又会挡住下面的话题延续，先归一到 active_dish。
+            if (active_dish and intent.entities.dish_name
+                    and not _resolve_dish_ids(intent.entities.dish_name)
+                    and len(intent.entities.dish_name) >= 2
+                    and (intent.entities.dish_name in active_dish
+                         or active_dish in intent.entities.dish_name)):
+                intent.entities.dish_name = active_dish
+
+            # 实体抽取会把「鸡蛋」「土豆」这类食材也当菜名。若该词只是语料里的
+            # 常见食材（库里没有同名菜），必须丢弃：否则它既挡住话题延续，
+            # 又会让后续按菜名精确查找落空。真正库外的菜名（如「惠灵顿牛排」）
+            # 不在食材表里，保持原样走「库里没有」分支。
+            if intent.entities.dish_name and not _resolve_dish_ids(intent.entities.dish_name):
+                from ..tools.registry import _known_ingredients
+                if intent.entities.dish_name in _known_ingredients():
+                    intent.entities.dish_name = None
+                else:
+                    # 实体可能是一整段短语（「换酒之后，红烧肉」）：先取最后一个分句
+                    raw = intent.entities.dish_name
+                    tail = re.split(r"[，,。；;、\s]|之后|以后|然后", raw)[-1].strip()
+                    if tail and tail != raw and _resolve_dish_ids(tail):
+                        intent.entities.dish_name = tail
+                    else:
+                        alias = _alias_dish(tail or raw, active_dish)
+                        if alias:
+                            intent.entities.dish_name = alias
+
+            # 菜单延续：追问里提到菜单中的菜（哪怕只是简称「鸡翅」），先把菜名补上
+            if (plan_mem and not intent.entities.dish_name and len(query or "") <= 30
+                    and intent.type in (IntentType.KNOWLEDGE_QUERY, IntentType.RECIPE_DETAIL,
+                                        IntentType.PORTION_CALC)):
+                for p in (plan_mem if isinstance(plan_mem, list) else []):
+                    n = str(p.get("name") or "")
+                    if not n:
+                        continue
+                    if n in query or any(n[i:i + 2] in query for i in range(len(n) - 1)):
+                        intent.entities.dish_name = n
+                        break
+
+            # 多轮话题延续：「鸡蛋要打到什么程度」「小电锅火力够吗」这类追问没有
+            # 菜名也没有「它/这道菜」，但上一轮正在聊某道菜。此前只有指代被补全
+            # （changed=True）才继承菜名，于是这类追问会去全库瞎检索（番茄炒蛋的
+            # 追问被鸡蛋花、如何洗碗命中）。知识/做法类短问句按「正在聊的菜」检索。
+            ctx_dish = None
+            if (active_dish and len(query or "") <= 30
+                    and (not intent.entities.dish_name
+                         or intent.entities.dish_name == active_dish)):
+                # 有明确话题时的短追问：意图可能被判成知识/替代/超范围，但语义都是
+                # 在问「这道菜」的事。先把意图掰回做法类，再交给对应路径作答。
+                ctx_dish = active_dish
+                if intent.type == IntentType.OUT_OF_SCOPE and _CONTEXT_ASK.search(query or ""):
+                    intent.type = IntentType.RECIPE_DETAIL
+                    intent.entities.dish_name = ctx_dish
+                elif intent.type == IntentType.INGREDIENT_SUBSTITUTE \
+                        and not _SUBSTITUTE_ASK.search(query or ""):
+                    intent.type = IntentType.RECIPE_DETAIL
+                    intent.entities.dish_name = ctx_dish
+            elif (intent.type in (IntentType.KNOWLEDGE_QUERY, IntentType.RECIPE_DETAIL,
+                                  IntentType.PORTION_CALC)
+                  and not intent.entities.dish_name and len(query or "") <= 30 and history):
+                from ..memory.conversation import last_dish
+                ctx_dish = last_dish(history)
+            # 做法/份量类追问可以直接落到这道菜上：原文就在库里，没必要再全库检索。
+            if ctx_dish and intent.type in (IntentType.RECIPE_DETAIL, IntentType.PORTION_CALC) \
+                    and not intent.entities.dish_name:
+                intent.entities.dish_name = ctx_dish
+            # 有明确话题时，短追问不该再被「没太懂你的意思」拦下：
+            # 「要不要放糖？」在聊着西红柿炒鸡蛋的上下文里含义是明确的。
+            if ctx_dish and intent.unclear:
+                intent.unclear = False
+            if out is not None:
+                out.append(self._trace("context", active_dish=active_dish,
+                                       ctx_dish=ctx_dish, intent=intent.type.value,
+                                       dish_name=intent.entities.dish_name))
             yield {"event": "intent", "data": {
                 "type": intent.type.value,
                 "confidence": round(intent.confidence, 3),
@@ -323,6 +540,34 @@ class Orchestrator:
                 "source": intent.source,
                 "attempts": intent.attempts,
                 "unclear": intent.unclear}}
+
+            if _ORDER_ASK.search(query or ""):
+                if out is not None:
+                    for ev in out:
+                        yield ev
+                    out = []
+                    out.append(self._trace("order_refuse", text=_ORDER_REFUSAL[:40]))
+                    for ev in out:
+                        yield ev
+                yield {"event": "delta", "data": {"text": _ORDER_REFUSAL}}
+                yield {"event": "done", "data": {"degraded": False, "source": "rule",
+                                                 "elapsed_ms": int((time.perf_counter() - t_run) * 1000)}}
+                return
+
+            # 能力/来源/隐私/审计这类「问我自己的问题」：口径必须与实现一致，
+            # 不能让闲聊模板回一句「你想做什么菜」，也不能去菜谱库里瞎检索。
+            meta = (meta_answer(query) if intent.type in (IntentType.CHITCHAT,
+                                                         IntentType.KNOWLEDGE_QUERY,
+                                                         IntentType.OUT_OF_SCOPE) else None)
+            if meta:
+                if out is not None:
+                    for ev in out:
+                        yield ev
+                    out = []
+                yield {"event": "delta", "data": {"text": meta}}
+                yield {"event": "done", "data": {"degraded": False, "source": "rule",
+                                                 "elapsed_ms": int((time.perf_counter() - t_run) * 1000)}}
+                return
 
             # ---- 目标级分流（config/routing.yaml）：本地生活/店家类直接走联网 ----
             rd = route_decide(resolved)
@@ -364,7 +609,31 @@ class Orchestrator:
                                                  "elapsed_ms": int((time.perf_counter() - t_run) * 1000)}}
                 return
 
+            # 同名多版本：用户明确说「好几个版本，该看哪个」时让他先选一个，
+            # 而不是默默拿 matches[0] 顶上（规格 3.3 的同名陷阱）。
+            versions = _version_choices(query)
+            if versions and intent.type not in (IntentType.CHITCHAT, IntentType.OUT_OF_SCOPE,
+                                                IntentType.PREFERENCE_UPDATE):
+                if out is not None:
+                    for ev in out:
+                        yield ev
+                    out = []
+                q = "这几道菜在语料里各有各的做法，你想按哪个来？点一个我就按那个版本讲。"
+                opts = [{"label": v, "value": f"{v}怎么做"} for v in versions]
+                yield {"event": "clarify", "data": {"question": q, "options": opts}}
+                yield {"event": "delta", "data": {"text": clarify_answer(q)}}
+                yield {"event": "done", "data": {"degraded": False, "clarify": True,
+                                                 "versions": versions,
+                                                 "elapsed_ms": int((time.perf_counter() - t_run) * 1000)}}
+                return
+
             if intent.type in (IntentType.CHITCHAT, IntentType.OUT_OF_SCOPE):
+                # 这条快速通道也要把已产生的 trace 吐出去：否则线上/评测只看到一句
+                # 「超出菜谱范围」，没法判断是 FastText 误判还是复核没生效。
+                if out is not None:
+                    for ev in out:
+                        yield ev
+                    out = []
                 text = render_answer(intent, [], query)
                 yield {"event": "delta", "data": {"text": text}}
                 yield {"event": "done", "data": {"degraded": self._offline}}
@@ -460,9 +729,20 @@ class Orchestrator:
                         out.append(self._trace("hyde", hypothetical=hypo[:80], used=True))
 
             # ---- 检索 / 工具调度 ----
+            # 上一轮在聊的菜只在这句话还提到它、或是做法/份量追问时才拼进检索词；
+            # 「米饭要不要前一晚装好」不该被上一轮的大盘鸡带偏检索。
+            ctx_for_search = (ctx_dish if (ctx_dish and (
+                _mentions_dish(query or "", ctx_dish)
+                or intent.type in (IntentType.RECIPE_DETAIL, IntentType.PORTION_CALC)))
+                else None)
             results, citations, verdict = await self._dispatch(
                 intent, retrieval_query, out, uid, filters=filters, plan=plan,
-                rerank_query=resolved, session_id=session_id)
+                rerank_query=resolved, session_id=session_id, context_dish=ctx_for_search)
+            # 用户明确点名了菜，先记下来；推荐题的「在聊哪道菜」要等答案生成后再定，
+# 因为候选列表的第一位不一定是答案真正推荐的那道（可能被明确否掉）。
+            if intent.entities.dish_name and _resolve_dish_ids(intent.entities.dish_name):
+                from ..memory.conversation import set_active_dish
+                await set_active_dish(session_id, uid, intent.entities.dish_name)
 
             # ---- 准入 judge + 纠正闭环 ----
             source = "kb"
@@ -495,7 +775,31 @@ class Orchestrator:
                 judge_v = JudgeVerdict("irrelevant", "corpus_mismatch", [], "web", 0.4,
                                        f"库里没有「{intent.entities.dish_name}」", "rule")
 
-            usable = judge_v.usable or (not judge_v.usable_ids and judge_v.verdict != "irrelevant")
+            # 知识类问题里点名了某道菜（「红烧鸡翅微波炉热多久」）时，即使 judge 认为
+            # 原文答不了「热多久」，这道菜的原文仍是可核对证据：答案可以说「原方没写
+            # 复热时间，这是原方做法」，也必须点到菜名，不能把整道菜丢掉。
+            named = (intent.entities.dish_name
+                     if intent.type == IntentType.KNOWLEDGE_QUERY else None)
+            # 用户这轮明说了另一道菜时，以新菜为主证据；ctx_dish 只是上一轮的话题，
+            # 不能盖过「红烧鸡翅热多久」这种点名问法（否则检索空手而归、连原文都没引）。
+            focus_dish = (named if named and _resolve_dish_ids(named) else None) or ctx_dish
+            if focus_dish:
+                have = {c.get("display_name") if isinstance(c, dict)
+                        else getattr(c, "display_name", "") for c in citations}
+                if focus_dish not in have:
+                    m = _resolve_dish_ids(focus_dish)
+                    if m:
+                        ctx_extra = await self._call("get_recipe_by_id", out,
+                                                     dish_id=m[0]["dish_id"])
+                        if ctx_extra.ok:
+                            # 放第一位：答案提示词按 results 顺序组织事实，
+                            # 正在聊的这道菜必须是主证据，而不是被检索结果挤到后面。
+                            results = [ctx_extra] + list(results)
+                            citations = list(ctx_extra.citations) + list(citations)
+
+            usable = (judge_v.usable
+                      or (not judge_v.usable_ids and judge_v.verdict != "irrelevant")
+                      or bool(focus_dish))
             need_web = (not usable) or judge_v.action == "web" or force_web
 
             # ---- 结构化查询（库存 / 价格 / 做饭历史）：routing.yaml sql_patterns 命中即查表 ----
@@ -518,6 +822,24 @@ class Orchestrator:
 
             # judge 判定为混合意图、需要用户先选一个时，直接引导追问，
             # 不再硬答（此前 relevant+clarify 会被强制改成 accept，导致答非所问）。
+            # 但短追问（「剩下的鸡翅能带孩子带饭吗」）只有一件事，judge 被候选带偏
+            # 时会把保存/推荐拆成两问；不超过 20 字且没有并列连接词就不采纳反问。
+            # 句子里点名的菜在库里有原文时也不反问：主问题能直接答（「皮蛋瘦肉粥能
+            # 预约吗」被拆成「先了解做法还是先确认预约」，用户并没有要求二选一）。
+            named_known = bool(intent.entities.dish_name
+                               and _resolve_dish_ids(intent.entities.dish_name))
+            # 已经带硬约束的句子（低油、20 分钟、只有烤箱、孩子不吃辣）不需要
+            # 再问「你更看重哪个」：约束就是答案的边界，直接按约束挑。
+            constrained = bool(re.search(
+                r"(分钟|小时|低油|低脂|减脂|不要|不吃|只有|烤箱|空气炸锅|冰箱|孩子|老人|"
+                r"道菜|荤素|冷热|宴|请客|家人|朋友|聚餐)",
+                query or ""))
+            if (judge_v.action == "clarify" and judge_v.clarify_question
+                    and (named_known or constrained or (
+                        len(query or "") <= 20
+                        and not re.search(r"(还是|或者|另外|顺便|再问)", query or "")))):
+                judge_v.action = "accept"
+                judge_v.clarify_question = ""
             if judge_v.action == "clarify" and judge_v.clarify_question:
                 q = judge_v.clarify_question
                 if out is not None:
@@ -565,13 +887,13 @@ class Orchestrator:
                         yield {"event": "source",
                                "data": {"source": "web", "phase": "done", "count": len(web.data),
                                         "note": "本地菜谱库没有可靠结果，已改从网络检索"}}
-                    elif results and judge_v.verdict != "irrelevant":
+                    elif results and (judge_v.verdict != "irrelevant" or ctx_dish):
                         if out is not None:
                             out.append(self._trace("web_fallback", to="kb",
                                                    error=web.error_type or "empty"))
                     else:
                         give_up = True
-                elif results and judge_v.verdict != "irrelevant":
+                elif results and (judge_v.verdict != "irrelevant" or ctx_dish):
                     source = "kb"
                 else:
                     give_up = True
@@ -617,7 +939,19 @@ class Orchestrator:
                     and _PREF_SIGNAL.search(query)
                     and intent.type != IntentType.PREFERENCE_UPDATE):
                 extract_task = asyncio.create_task(_extract_and_store(uid, query, session_id))
-            if give_up:
+            general_kb = intent.type in (IntentType.KNOWLEDGE_QUERY, IntentType.INGREDIENT_SUBSTITUTE)
+            no_kb_general = general_kb and (give_up or not self._candidates(results))
+            if no_kb_general and not self._offline:
+                # 库里没有这题的资料，但问的是通用烹饪问题：不联网，也不装作没听懂，
+                # 而是先如实说明「库里没有」，再给标注过的常识建议。
+                text, mode = await compose(query=query, intent=intent, results=[],
+                                           citations=[], history_text=history_text,
+                                           summary=summary, profile_text=profile_text,
+                                           no_kb=True, retrieval_budget=cb.retrieval)
+                if not (text or "").strip():
+                    text, mode = give_up_answer(query), "give_up"
+                citations = []
+            elif give_up:
                 text = give_up_answer(query)
                 mode = "give_up"
                 citations = []
@@ -758,6 +1092,17 @@ class Orchestrator:
                 yield self._trace("answer", mode=mode, source=source,
                                   chars=len(text), history_turns=len(history))
 
+            # 以「答案真正推荐/先提到的那道菜」作为下一轮的话题，
+            # 候选第一位可能是被明确否掉的菜（「别做蛋炒饭」）。
+            # 只在菜品导向的回合更新：知识题的答案会顺带提到库里几道菜
+            # （问焯水提到白萝卜丝清汤），拿它当下一轮话题就把用户的菜换掉了。
+            if (session_id and source == "kb" and text
+                    and intent.type in (IntentType.RECIPE_DETAIL, IntentType.PORTION_CALC,
+                                        IntentType.RECIPE_RECOMMEND, IntentType.MEAL_PLAN)):
+                from ..memory.conversation import set_active_dish
+                picked = _first_mentioned(text, self._candidates(results))
+                if picked:
+                    await set_active_dish(session_id, uid, picked)
             yield {"event": "citation",
                    "data": {"citations": [c.model_dump() for c in citations],
                             "source": source}}
@@ -780,6 +1125,11 @@ class Orchestrator:
         except CookRagError as exc:
             log.warning("orchestrator_cookrag_error", code=exc.code, msg=exc.user_message,
                         error=str(exc)[:200])
+            # 出错时也要把已产生的 trace 吐出去，否则事后只看到一个错误码，
+            # 无法判断是意图、检索还是工具阶段失败（线上排障的唯一现场）。
+            if out is not None:
+                for ev in out:
+                    yield ev
             yield {"event": "error", "data": exc.to_dict()}
         except Exception:  # noqa: BLE001
             log.exception("orchestrator_unexpected_error")
@@ -1215,7 +1565,8 @@ class Orchestrator:
                         out: list[dict] | None, uid: str = "anon",
                         filters: Filters | None = None, plan: ChannelPlan | None = None,
                         rerank_query: str | None = None,
-                        session_id: str | None = None):
+                        session_id: str | None = None,
+                        context_dish: str | None = None):
         ent = intent.entities
         if intent.type == IntentType.RECIPE_DETAIL:
             return await self._detail(intent, query, out, plan=plan,
@@ -1224,7 +1575,28 @@ class Orchestrator:
             return await self._portion(intent, query, out)
         if intent.type == IntentType.INGREDIENT_SUBSTITUTE:
             ing = ent.ingredients[0] if ent.ingredients else query[:6]
+            # 「洋葱炒猪肉能不能换成鸡腿肉」：替代表只回答食材层面，答案还需要
+            # 这道菜的原文（用料/步骤）才能落地。缺了它，答案会谎称「库里没有这道菜」。
+            dish_res = None
+            if ent.dish_name:
+                m = _resolve_dish_ids(ent.dish_name)
+                if m:
+                    dish_res = await self._call("get_recipe_by_id", out,
+                                                dish_id=m[0]["dish_id"])
+                    if not dish_res.ok:
+                        dish_res = None
             res = await self._call("list_substitutes", out, ingredient=ing)
+            if dish_res is not None:
+                return ([dish_res, res], dish_res.citations + res.citations, None)
+            # 替代表只给 dish_id+分数、不带引用时，答案没有可核对证据（花菜换来换去
+            # 还是花菜）。这种「等于没结果」的情况按类目找可替换的菜。
+            if not res.ok or not res.citations:
+                cats = infer_categories(query)
+                if cats:
+                    alt = await self._call("search_recipes", out, query=query, top_k=5,
+                                           filters=Filters(category=cats))
+                    if alt.ok and alt.data:
+                        return [alt], alt.citations, None
             return [res], res.citations, None
         if intent.type == IntentType.PREFERENCE_UPDATE:
             rows = await self._store_explicit_preferences(uid, query, intent, session_id)
@@ -1234,20 +1606,96 @@ class Orchestrator:
                 out.append(self._trace("preference_write", items=rows))
             return [res], [], None
         if intent.type == IntentType.MEAL_PLAN:
+            from ..memory.store import get_session_store
+            store = get_session_store()
+            saved = (await store.get_state(session_id, "meal_plan", uid=uid)
+                     if session_id else None)
+            # 「先做哪几道 / 顺序怎么排」是上一轮那张菜单的追问：复用已定的菜，
+            # 不能重新按「早餐/午餐/晚餐」配一遍，否则答案里的菜和上一轮对不上。
+            if saved and re.search(r"(先做|顺序|时间安排|先煮|先炒|先动|哪几道先)",
+                                   query or ""):
+                recipes = _load_recipes()
+                cits = []
+                for p in saved:
+                    did = str(p.get("dish_id") or "")
+                    rec = recipes.get(did)
+                    if rec:
+                        cits.append(Citation(dish_id=did,
+                                             display_name=rec["display_name"],
+                                             source_path=rec.get("source_path") or ""))
+                plan_rows = [{"slot": f"s{i}", "goal": p.get("goal") or "",
+                              "dish": {k: p.get(k) for k in
+                                       ("dish_id", "name", "time_minutes")},
+                              "status": "done"} for i, p in enumerate(saved)]
+                res = ToolResult(ok=True, citations=cits,
+                                 data={"plan": plan_rows, "filled": len(plan_rows),
+                                       "total": len(plan_rows), "degraded": False},
+                                 trace={"reused_plan": True})
+                if out is not None:
+                    out.append(self._trace("meal_plan_reuse", dishes=len(plan_rows)))
+                return [res], cits, None
+            slots = parse_course_slots(query)
             res = await self._call("meal_plan", out, days=1, meals=3,
-                                   filters=filters or make_filters(ent))
+                                   filters=filters or make_filters(ent),
+                                   slots=slots or None, query=query)
+            meal_rows = (res.data or {}).get("plan") if isinstance(res.data, dict) else None
+            if session_id and meal_rows:
+                clean = []
+                for p in meal_rows:
+                    d = p.get("dish") or {}
+                    if not d.get("name"):
+                        continue
+                    clean.append({"name": d.get("name"), "dish_id": d.get("dish_id"),
+                                  "time_minutes": d.get("time_minutes"),
+                                  "goal": p.get("goal")})
+                if clean:
+                    await store.set_state(session_id, "meal_plan", clean, uid=uid)
             return [res], res.citations, None
         # 推荐 / 知识：检索（带通道计划）
         f = filters or make_filters(ent)
         include_kb = intent.type == IntentType.KNOWLEDGE_QUERY
+        if include_kb:
+            # 知识题句中的「鸡肉/黄瓜」描述的是场景，不是要按用料筛菜谱。
+            # 带 include_ingredients 去检索会把 tips 文档全部过滤掉（知识文档没有用料字段），
+            # 结果「案板生熟分开」只能召回菜谱，判官判 irrelevant 后变成「查不到」。
+            f = f.model_copy(update={"include_ingredients": [], "exclude_ingredients": [],
+                                     "category": [], "max_time_minutes": None,
+                                     "max_difficulty": None, "tools": []})
         channels = plan.channels if plan else None
-        res = await self._call("search_recipes", out, query=query, filters=f, top_k=5,
+        # 话题延续：把「正在聊的菜」拼进检索词与重排词，让该菜的切块排到前面；
+        # 原文 query 仍用于生成与判官，避免答案被菜名带偏。
+        # 知识题没有菜名可拼时，先把长问句提炼成检索词：ES 中文 match 按字打分，
+        # 「黄瓜」两个字会把整排黄瓜菜谱顶上去，真正讲案板生熟的 tips 文档反而出不来。
+        rewritten = None
+        if include_kb and not ent.dish_name and not context_dish and not self._offline:
+            terms = await hyde_terms(query, offline=self._offline)
+            if terms:
+                rewritten = " ".join(terms)
+                if out is not None:
+                    out.append(self._trace("rewrite", query=query[:40], terms=terms))
+        base_q = rewritten or query
+        search_q = f"{context_dish} {base_q}" if context_dish else base_q
+        rq = f"{context_dish} {rerank_query or query}" if context_dish else rerank_query
+        extra = list(ent.ingredients or [])
+        if context_dish and context_dish not in extra:
+            extra.append(context_dish)
+        res = await self._call("search_recipes", out, query=search_q, filters=f, top_k=5,
                                include_knowledge=include_kb,
                                vegetarian=_is_veg(query, ent.exclusions),
-                               channels=channels, rerank_query=rerank_query,
+                               channels=channels, rerank_query=rq,
                                graph_mode=(plan.graph_mode if plan else "off"),
-                               extra_terms=list(ent.ingredients or []))
-        v = self._append_retrieval_trace(query, res, out, rerank_query=rerank_query)
+                               extra_terms=extra)
+        v = self._append_retrieval_trace(search_q, res, out, rerank_query=rq)
+        # 正在聊的那道菜的原文必须进证据：追问「要不要放糖」时，检索可能召不回
+        # 它，但原文就在库里（糖 0-2g 可选）。少了这一条，答案只能给「查不到」。
+        ctx_res = None
+        if context_dish:
+            matches = _resolve_dish_ids(context_dish)
+            if matches:
+                ctx_res = await self._call("get_recipe_by_id", out,
+                                           dish_id=matches[0]["dish_id"])
+        if ctx_res is not None and ctx_res.ok:
+            return [ctx_res, res], list(ctx_res.citations) + list(res.citations), v
         return [res], res.citations, v
 
     async def _store_explicit_preferences(self, uid: str, query: str,
@@ -1290,7 +1738,28 @@ class Orchestrator:
             # 「不是 ToolResult」丢掉；放 trace 不放 data，避免 matches 列表被拼进
             # LLM 提示词（answer.build_user_prompt 会把 dict 型 data 当事实收进去）。
             note = ToolResult(ok=True, trace={"matches": matches})
-            return ([res, note], res.citations,
+            # 防溅/防烫这类安全问法，光有菜谱不够（原文通常只写做法，不写安全提示）。
+            # 顺手把知识文档一起作为证据（《学习炒与煎》写明「水导致热油飞溅」），
+            # 答案才有可核对的安全依据，而不是全靠「原文没写」的经验话。
+            extra: list[ToolResult] = []
+            if _VERSION_ASK.search(query or ""):
+                # 「选哪个版本油少一点」：只给当前版本时答案会谎称「库里就一个版本」。
+                # 同一后缀的兄弟版本（红烧肉四版）一起取来，才能按油量/时间对照。
+                root = matches[0]["display_name"][-3:]
+                siblings = [r for r in _load_recipes().values()
+                            if is_dish(r) and r["display_name"].endswith(root)
+                            and r["dish_id"] != matches[0]["dish_id"]][:4]
+                for s in siblings:
+                    d = await self._call("get_recipe_by_id", out, dish_id=s["dish_id"])
+                    if d.ok:
+                        extra.append(d)
+            if _SAFETY.search(query or ""):
+                k = await self._call("search_recipes", out, query=query, top_k=3,
+                                     include_knowledge=True, filters=Filters())
+                if k.ok and k.data:
+                    extra.append(k)
+            return ([res, note] + extra,
+                    res.citations + sum((k.citations for k in extra), []),
                     RetrievalVerdict(True, "accept", ["exact_dish_match"]))
         # 精确菜名未命中时（同义/口语，如「番茄炒鸡蛋」vs「西红柿炒鸡蛋」）走语义检索取最相关一道
         res = await self._call("search_recipes", out, query=query, top_k=1,

@@ -71,7 +71,24 @@ def _parse_difficulty(preamble: str) -> int | None:
 
 
 def _parse_time(preamble: str) -> int | None:
-    """从前言抽总耗时（X 小时 / X 分钟）。"""
+    """从前言抽总耗时（X 小时 / X 分钟）。
+
+    语料里常见「备菜 7 分钟，烹饪 10 分钟，总共约 17 分钟」：旧实现取第一个
+    「7 分钟」当总耗时，配餐/回答会把整道菜说成 7 分钟。明确写了总耗时或
+    分段时间时先按总耗时/求和。
+    """
+    m = re.search(r"(?:总共|一共|合计|总计|全程|整体)[^\d]{0,4}"
+                  r"(\d+(?:\.\d+)?)\s*小时", preamble)
+    if m:
+        return int(float(m.group(1)) * 60)
+    m = re.search(r"(?:总共|一共|合计|总计|全程|整体)[^\d]{0,4}"
+                  r"(\d+(?:\.\d+)?)\s*分钟", preamble)
+    if m:
+        return int(float(m.group(1)))
+    parts = re.findall(r"(?:备菜|准备|烹饪|炒制|炖煮|蒸制|烤制|焖制)[^\d]{0,3}"
+                       r"(\d+(?:\.\d+)?)\s*分钟", preamble)
+    if len(parts) >= 2:
+        return int(sum(float(p) for p in parts))
     m = re.search(r"(\d+(?:\.\d+)?)\s*小时", preamble)
     if m:
         return int(float(m.group(1)) * 60)

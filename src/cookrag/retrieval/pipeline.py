@@ -115,8 +115,17 @@ class RetrievalPipeline:
         graph_pool: list[Hit] = []
         if "graph" in enabled and graph_mode != "off" \
                 and self.cfg.get("graph", {}).get("enabled", True):
-            used_graph_mode, graph_evidence, graph_stats, pinned, graph_pool = \
-                await self._graph_stage(query, f, graph_mode, extra_terms)
+            # 图通道里有一次快速模型的实体链接调用（link_llm）。它跑在
+            # search_recipes 工具内部，而工具外壳只有 12s 超时——上游模型一慢，
+            # 整个检索就变成 E_TOOL_TIMEOUT 甩给用户。图只是加权项，宁可降级跳过。
+            try:
+                used_graph_mode, graph_evidence, graph_stats, pinned, graph_pool = \
+                    await asyncio.wait_for(
+                        self._graph_stage(query, f, graph_mode, extra_terms), timeout=5.0)
+            except TimeoutError:
+                log.warning("graph_stage_timeout_degraded", query=query[:40])
+                used_graph_mode, graph_evidence, graph_stats, pinned, graph_pool = \
+                    "off", [], {"notes": ["图通道超时，本轮降级跳过"]}, [], []
             if graph_stats.get("link_ms") is not None:
                 latency["graph"] = round(
                     float(graph_stats.get("link_ms") or 0)
@@ -185,15 +194,30 @@ class RetrievalPipeline:
         # 整个事件循环；与同文件 _post_filter/_fetch_texts 一致放进线程池。
         # reranker 是只读推理（CrossEncoder.predict 不改权重、无共享可变态），
         # 并发调用安全；代价是多请求时 CPU 争抢，属可接受的吞吐换延迟。
-        final, degraded_rerank = await asyncio.to_thread(
-            rerank,
-            rerank_query or query, pool, texts, self.reranker,
-            enabled=bool(rerank_cfg.get("enabled", True)),
-            top_n=int(rerank_cfg.get("top_n", 5)),
-            min_score=float(self.cfg.get("guard", {}).get("min_rerank_score", 0.25)),
-            mmr_lambda=float(self.cfg.get("mmr", {}).get("lambda", 0.7)),
-            candidate_mult=4 if include_knowledge else 3,
-        )
+        # 重排是「排序优化」而不是「能不能用」：给固定预算，超时就按融合顺序返回。
+        # 此前没有上限，CPU 上 20 对长文本要 8-16s，把 search_recipes 整体拖过
+        # 12s 工具超时，用户看到的就是 E_TOOL_TIMEOUT。
+        rerank_budget = float(rerank_cfg.get("timeout_s", 3.5))
+        try:
+            final, degraded_rerank = await asyncio.wait_for(
+                asyncio.to_thread(
+                    rerank,
+                    rerank_query or query, pool, texts, self.reranker,
+                    enabled=bool(rerank_cfg.get("enabled", True)),
+                    top_n=int(rerank_cfg.get("top_n", 5)),
+                    min_score=float(self.cfg.get("guard", {}).get("min_rerank_score", 0.25)),
+                    mmr_lambda=float(self.cfg.get("mmr", {}).get("lambda", 0.7)),
+                    # 实测本机 cross-encoder 约 0.6s/对；只对最终 5 条排序，
+                    # 再多就是拿工具超时预算换边际收益。
+                    candidate_mult=1,
+                ),
+                timeout=rerank_budget,
+            )
+        except TimeoutError:
+            log.warning("rerank_timeout_degraded", timeout_s=rerank_budget, pool=len(pool))
+            final = pool[: int(rerank_cfg.get("top_n", 5))]
+            degraded_rerank = True
+            notes.append(f"重排超过 {rerank_budget:.1f}s，按融合顺序返回")
         # 不足 5 条时用融合顺序补齐：候选交给 LLM 准入判定，而不是在检索层直接判死
         if len(final) < 5:
             chosen_ids = {h.dish_id for h in final}
@@ -428,6 +452,7 @@ class RetrievalPipeline:
                         "intro": str(r.get("intro") or ""),
                         "knowledge": " ".join(str(t) for t in (r.get("tips") or [])),
                         "is_knowledge": is_knowledge,
+                        "tools": list(r.get("tools") or []),
                         "is_dish": (not is_knowledge)
                         and bool(r.get("steps") or r.get("ingredients")),
                     }
@@ -462,6 +487,11 @@ class RetrievalPipeline:
                 dropped += 1
                 continue
             if f.category and not (set(f.category) & set(m["category"])):
+                dropped += 1
+                continue
+            # 「厨房只有烤箱」：此前 tools 只写进 Filters，检索层没执行，结果推荐了
+            # 需要炒锅的菜。没有对应厨具的菜直接排除。
+            if f.tools and not (set(f.tools) & set(m.get("tools") or [])):
                 dropped += 1
                 continue
             if f.max_time_minutes and m["time"] and m["time"] > f.max_time_minutes:

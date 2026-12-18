@@ -214,7 +214,7 @@ async def _llm_link(query: str, candidates: list[str]) -> list[str]:
               '{"matched": ["..."], "none": false}。没提到就给空数组并在 none 里写 true。')
     raw = await get_llm().generate("你是实体链接判别器，只输出 JSON。", prompt,
                                    fast=True, temperature=0.0,
-                                   no_think=True, max_tokens=300, timeout_s=30)
+                                   no_think=True, max_tokens=300, timeout_s=4)
     m = re.search(r"\{.*\}", raw or "", re.S)
     if not m:
         return []

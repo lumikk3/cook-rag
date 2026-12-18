@@ -21,10 +21,16 @@ def session_key(uid: str | None, session_id: str) -> str:
     return f"session:{bucket}:{session_id}"
 
 
+def state_key(uid: str | None, session_id: str) -> str:
+    bucket = (uid or "").strip() or _ANON_BUCKET
+    return f"state:{bucket}:{session_id}"
+
+
 class SessionStore:
     def __init__(self, redis_url: str | None = None) -> None:
         self._url = redis_url or get_settings().redis_url
         self._local: dict[str, deque] = defaultdict(lambda: deque(maxlen=50))
+        self._state: dict[str, dict] = defaultdict(dict)
         self._degraded = False
         self._redis = None
 
@@ -72,11 +78,42 @@ class SessionStore:
 
     async def clear(self, session_id: str, *, uid: str | None = None) -> None:
         key = session_key(uid, session_id)
+        self._state.pop(key, None)
         r = await self._client()
         if r is None:
             self._local[key].clear()
             return
-        await r.delete(key)
+        await r.delete(key, state_key(uid, session_id))
+
+    async def set_state(self, session_id: str, name: str, value,
+                        *, uid: str | None = None) -> None:
+        """会话级结构化状态（当前在聊的菜等）。存哈希而不是消息文本：
+        助手回答里常常只写「这菜」，靠扫字符串猜不出上下文。"""
+        key = state_key(uid, session_id)
+        payload = json.dumps(value, ensure_ascii=False)
+        r = await self._client()
+        if r is None:
+            self._state[key][name] = payload
+            return
+        await r.hset(key, name, payload)
+        await r.expire(key, 86400)
+
+    async def get_state(self, session_id: str, name: str, default=None,
+                        *, uid: str | None = None):
+        key = state_key(uid, session_id)
+        r = await self._client()
+        raw = None
+        if r is None:
+            raw = self._state.get(key, {}).get(name)
+        else:
+            raw = await r.hget(key, name)
+            raw = raw.decode() if isinstance(raw, bytes) else raw
+        if raw is None:
+            return default
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            return default
 
 
 _STORE: SessionStore | None = None

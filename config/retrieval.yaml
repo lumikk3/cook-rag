@@ -18,6 +18,7 @@ retrieval:
     enabled: true
     model: bge-reranker-v2-m3
     top_n: 5
+    timeout_s: 3.5     # 超时按融合顺序返回；重排只是排序优化，不能拖垮工具超时
   mmr:
     lambda: 0.7
   guard:

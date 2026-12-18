@@ -49,6 +49,15 @@ def test_classify_portion():
     assert r.entities.servings == 3
 
 
+def test_time_limit_chinese_numerals():
+    # 「一小时内」不解析的话，配餐会把 90 分钟的汤塞进 60 分钟方案
+    assert classify_rule("一家四口一小时内做两荤一素一汤").entities.time_limit == 60
+    assert classify_rule("半小时能做的快手菜").entities.time_limit == 30
+    assert classify_rule("四十五分钟搞定的菜").entities.time_limit == 45
+    assert classify_rule("60分钟能做好的菜").entities.time_limit == 60
+    assert classify_rule("一家四口晚饭怎么配").entities.servings == 4
+
+
 def test_classify_substitute():
     assert classify_rule("没有料酒可以用什么代替").type.value == "ingredient_substitute"
 
@@ -56,3 +65,19 @@ def test_classify_substitute():
 def test_default_is_recommend():
     r = classify_rule("有牛肉和土豆能做什么")
     assert r.type.value == "recipe_recommend"
+
+
+def test_sleep_caffeine_question_is_knowledge():
+    # 「晚上喝一杯会不会影响睡眠」曾被判 out_of_scope 直接拒绝；奶茶/咖啡因属于饮食知识
+    assert classify_rule("晚上喝一杯会不会影响睡眠").type.value == "knowledge_query"
+
+
+def test_side_dish_maps_to_vegetable():
+    from cookrag.intent.lexicon import infer_categories
+    assert infer_categories("咸粥配什么小菜比较好") == ["vegetable_dish"]
+
+
+def test_only_tool_becomes_filter_constraint():
+    # 「厨房只有烤箱」应限定厨具；「微波炉热一下」只是做法，不能锁死候选
+    assert classify_rule("厨房只有烤箱没有炒锅能做哪些菜").entities.tools == ["烤箱"]
+    assert classify_rule("前一晚做好第二天微波炉热，推荐两个菜").entities.tools == []

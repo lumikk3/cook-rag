@@ -209,6 +209,29 @@ def last_dish(history: list[dict]) -> str | None:
     return None
 
 
+async def get_active_dish(session_id: str | None, uid: str | None) -> str | None:
+    """读会话级「当前在聊的菜」。比扫历史文本可靠：答案里常常只写「这菜」。"""
+    if not session_id:
+        return None
+    from .store import get_session_store
+    try:
+        value = await get_session_store().get_state(session_id, "active_dish", uid=uid)
+    except Exception:  # noqa: BLE001
+        return None
+    return str(value) if value else None
+
+
+async def set_active_dish(session_id: str | None, uid: str | None,
+                          dish: str | None) -> None:
+    if not session_id or not dish:
+        return
+    from .store import get_session_store
+    try:
+        await get_session_store().set_state(session_id, "active_dish", dish, uid=uid)
+    except Exception:  # noqa: BLE001
+        return
+
+
 def resolve_anaphora(query: str, history: list[dict]) -> tuple[str, bool]:
     """「那它要多少盐」→「红烧肉 要多少盐」；不做改写就原样返回。"""
     if not history:

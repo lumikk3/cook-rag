@@ -53,6 +53,10 @@ def infer_categories(query: str) -> list[str]:
         out.remove("meat_dish")
     if "staple" in out and "soup" in out and re.search(r"(粥|面)", query):
         out.remove("soup")
+    # 「咸粥配什么小菜」里的「粥」会把类目锁成主食，检索结果全是饭面；小菜/凉菜
+    # 按素菜找才有可推荐的菜。
+    if re.search(r"(小菜|配菜|凉拌菜|凉菜|下酒菜)", query):
+        return ["vegetable_dish"]
     return out
 
 

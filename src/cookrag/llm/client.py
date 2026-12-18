@@ -88,6 +88,11 @@ class OpenAIClient(LLMClient):
         models: list[tuple[str, httpx.AsyncClient]] = [(self._model_fast, self._http_fast)]
         if not fast:
             models.insert(0, (self._model_main, self._http_main))
+        else:
+            # 快模型欠费/限流（实测 402）时退回主模型：意图复核、判官、改写全靠它，
+            # 快档一挂整条链路就会把「焯水知识题」误判成超范围。
+            if self._http_fast is not self._http_main:
+                models.append((self._model_main, self._http_main))
         last_exc: Exception | None = None
         for model, http in models:
             # DECISION: 原来这里套了一层 for attempt in range(1)，attempt 恒为 0，

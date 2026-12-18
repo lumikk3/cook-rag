@@ -34,21 +34,74 @@ _PREFERENCE = re.compile(
     # 「我家孩子不吃辣」「家里人少吃油」——主语不是「我」，但同样是长期偏好
     r"(?:我家|家里|家人|孩子|老婆|老公|爸妈)[^，。；]{0,6}(?:不吃|不喜欢|吃不了|少|忌|过敏))")
 # 注意：不含「吃什么」，避免「今晚吃什么」被误判为配餐（三餐吃什么靠「三餐」命中）
-_MEALPLAN = re.compile(r"(一周|一日|三餐|三菜一汤|两菜一汤|几菜几汤|减脂餐|食谱|套餐|安排|菜单)")
-_KNOWLEDGE = re.compile(r"(为什么|怎么判断|油温|技巧|原理|如何挑|怎么选|区别|怎么让|怎样让|怎么才|更嫩|更脆|更香)")
+_MEALPLAN = re.compile(r"(一周|一日|三餐|三菜一汤|两菜一汤|几菜几汤|减脂餐|食谱|套餐|安排|菜单|"
+                       r"先做.{0,3}(哪|什么|啥)|顺序|怎么排|排得开|时间安排|"
+                       r"[一二两三四五六\d]\s*荤.{0,8}?[一二两三四五六\d]\s*素|"
+                       r"[一二两三四五六\d]\s*菜.{0,4}[一二两三四五六\d]\s*汤)")
+_KNOWLEDGE = re.compile(r"(为什么|怎么判断|油温|技巧|原理|如何挑|怎么选|区别|怎么让|怎样让|怎么才|更嫩|更脆|更香|"
+                        r"焯水|解冻|复热|冷藏|冷冻|保存|生熟|交叉污染|食品安全|案板|"
+                        r"保鲜|储存|存放|蔫|变质|坏掉|发霉|串味|纯素|蛋奶素|素食|"
+                        r"睡眠|失眠|咖啡因|提神|外出吃饭|下馆子|餐馆|误食|食物中毒|中毒|"
+                        r"放多少|要放多少|放几克|多少(盐|糖|油|克))")
 # 「怎么用微波炉 / 烤箱怎么使用」这类问厨具用法的句子，规则直接判知识题，
 # 不再让 FastText 的低置信 out_of_scope 和 LLM 复核来回改判。
 _USAGE = re.compile(r"(怎么用|怎样用|如何使用|怎么使用|用法|怎么操作|使用说明)")
 # 「想吃红烧肉」「来点下饭菜」这类明确的想吃/要菜意愿，即使菜名不在库里也是推荐需求
 _CRAVING = re.compile(r"(想吃|要吃|想来|来点|来个|想吃点|做点|整点)")
+# 「我对花生过敏，还能吃宫保鸡丁吗」：菜名 + 能不能吃是做法/成分问题，
+# 不是要我把过敏记进长期画像。
+_FOOD_ASK = re.compile(r"(还能吃|能吃|可以吃|能不能吃|适合我吃|适不适合我|能不能做|辣不辣|好吃吗)")
 # 「用我有的食材能做什么」：食材驱动找菜，命中就不该被判成库外问题
 _INGREDIENT_ASK = re.compile(
     r"((有|用|拿|剩|只剩|家里有|我有).{0,10}(能做什么|做点什么|做什么|能做啥|可以做|有啥做))")
-_TIME = re.compile(r"(\d+)\s*(分钟|小时)")
+_TIME = re.compile(r"(\d+|[一二两三四五六七八九十]{1,3})\s*(?:个)?\s*(分钟|小时|钟头)")
+_HALF_HOUR = re.compile(r"半\s*(?:个)?\s*(?:小时|钟头)")
+_CN_DIGIT = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
+             "六": 6, "七": 7, "八": 8, "九": 9}
+# 厨具约束：「只有烤箱没有炒锅」要落到检索过滤，否则会推荐需要炒锅的菜。
+_TOOL_WORDS = {
+    "烤箱": ("烤箱",),
+    "空气炸锅": ("空气炸锅",),
+    "微波炉": ("微波炉", "微波"),
+    "电饭煲": ("电饭煲", "电饭锅"),
+    "高压锅": ("高压锅", "压力锅"),
+    "炒锅": ("炒锅",),
+    "平底锅": ("平底锅",),
+    "蒸锅": ("蒸锅",),
+}
+
+
+def _cn_number(text: str) -> int | None:
+    """「四十五」「两」这类中文数量词转整数（用户说「一小时内」比「60 分钟」常见）。"""
+    if not text:
+        return None
+    if text.isdigit():
+        return int(text)
+    if "十" in text:
+        left, _, right = text.partition("十")
+        tens = _CN_DIGIT.get(left, 1) if left else 1
+        ones = _CN_DIGIT.get(right, 0) if right else 0
+        return tens * 10 + ones
+    return _CN_DIGIT.get(text)
 # 「X怎么做 / X的做法」——用来把被模糊匹配截断的菜名（「韩式」）补回完整名词短语
 _DISH_Q = re.compile(r"^(.{2,10}?)(?:怎么做|咋做|的做法|做法|怎么烧|怎么炒|怎么煮|怎么炖|怎么蒸)")
 _NAME_STOPS = {"怎么", "什么", "哪些", "做法", "步骤", "教程", "可以", "没有", "代替",
                "替代", "多少", "一人", "人份", "安排", "食谱", "套餐", "菜单"}
+
+# 复核时只要落在「做菜」这一侧，就不算没听懂。实测 recipe_detail 与
+# knowledge_query 会被 LLM 来回改判：「第一次做酸辣土豆丝，怎么操作安全一点」
+# 一遍判做法、一遍判技巧、一遍又改回做法，3 次不收敛后被追问拦截，
+# 可这句话的意思极其清楚。同类互改要就地收敛，只有「不是做菜问题」才是实质分歧。
+_COOKING_LABELS = {
+    IntentType.RECIPE_RECOMMEND, IntentType.RECIPE_DETAIL,
+    IntentType.INGREDIENT_SUBSTITUTE, IntentType.PORTION_CALC,
+    IntentType.MEAL_PLAN, IntentType.KNOWLEDGE_QUERY, IntentType.PREFERENCE_UPDATE,
+}
+# 真正的「任务」意图：偏好更新只是附带动作，不能顶掉这些。
+_TASK_LABELS = _COOKING_LABELS - {IntentType.PREFERENCE_UPDATE}
+_TASK_ASK = re.compile(
+    r"(怎么配|配一?下|推荐|做点|做一?道|来一?道|安排|菜单|三餐|几菜几汤|"
+    r"[一二两三四五六\d]\s*荤|[一二两三四五六\d]\s*菜)")
 
 _NAMES: set[str] | None = None
 
@@ -203,10 +256,20 @@ def _extract_entities(query: str, dish_names: set[str]) -> Entities:
             if g and g.isdigit():
                 ent.servings = int(g)
                 break
-    m = _TIME.search(query)
-    if m:
-        n = int(m.group(1))
-        ent.time_limit = n * 60 if m.group(2) == "小时" else n
+    if ent.servings is None:
+        # 「做两人份」：中文数字此前不进 servings，份量题直接报「需要菜名和人数」
+        m2 = re.search(r"([一二两三四五六七八九十])\s*个?\s*(?:人份|人吃|人|口人)", query) \
+            or re.search(r"一家\s*([一二两三四五六七八九十])\s*口", query)
+        if m2:
+            ent.servings = {"一": 1, "两": 2, "二": 2, "三": 3, "四": 4, "五": 5,
+                            "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}[m2.group(1)]
+    if _HALF_HOUR.search(query):
+        ent.time_limit = 30
+    else:
+        m = _TIME.search(query)
+        n = _cn_number(m.group(1)) if m else None
+        if m and n:
+            ent.time_limit = n * 60 if m.group(2) in ("小时", "钟头") else n
     for m in re.finditer(r"(?:不要|不放|不吃|忌)([一-龥]{1,6})", query):
         word = _clean_exclusion(m.group(1))
         if word:
@@ -221,6 +284,21 @@ def _extract_entities(query: str, dish_names: set[str]) -> Entities:
             if re.search(r"(不|别|忌|少|免)", part):
                 continue
             ent.ingredients.append(part)
+    for tool, words in _TOOL_WORDS.items():
+        for w in words:
+            i = query.find(w)
+            if i < 0:
+                continue
+            if re.search(r"(没有|没|无|不用|别用)$", query[max(0, i - 3):i]):
+                continue
+            # 只有表达「只能/仅有」时才当硬过滤；「前一晚做好，微波炉热」只是做法，
+            # 不能把候选锁死到带微波炉标签的菜。
+            if not re.search(r"(只有|只用|仅用|光用|家里有|手头有|厨房有).{0,4}$",
+                             query[max(0, i - 8):i]):
+                continue
+            if tool not in ent.tools:
+                ent.tools.append(tool)
+            break
     flavors = infer_flavors(query)
     ent.flavor = flavors or None
     return ent
@@ -229,7 +307,12 @@ def _extract_entities(query: str, dish_names: set[str]) -> Entities:
 def classify_rule(query: str, dish_names: set[str] | None = None) -> IntentResult:
     names = dish_names if dish_names is not None else _load_dish_names()
     ent = _extract_entities(query, names)
-    if _PREFERENCE.search(query):
+    # 「孩子不吃辣」这类句子既像偏好又像配餐约束：同时出现席面/替换/份量这类
+    # 明确任务时，偏好只是附带约束，不能把整句判成 preference_update 丢掉任务。
+    task_signal = (_MEALPLAN.search(query) or _SUBSTITUTE.search(query)
+                   or _PORTION.search(query) or _TASK_ASK.search(query))
+    food_q = bool(ent.dish_name and _FOOD_ASK.search(query))
+    if _PREFERENCE.search(query) and not task_signal and not food_q:
         return IntentResult(type=IntentType.PREFERENCE_UPDATE, confidence=0.8, entities=ent)
     if _SUBSTITUTE.search(query):
         return IntentResult(type=IntentType.INGREDIENT_SUBSTITUTE, confidence=0.8, entities=ent)
@@ -245,6 +328,9 @@ def classify_rule(query: str, dish_names: set[str] | None = None) -> IntentResul
         return IntentResult(type=IntentType.KNOWLEDGE_QUERY, confidence=0.86, entities=ent)
     if ent.dish_name and _DETAIL.search(query):
         return IntentResult(type=IntentType.RECIPE_DETAIL, confidence=0.85, entities=ent)
+    if ent.dish_name and _FOOD_ASK.search(query):
+        # 「我对花生过敏，还能吃宫保鸡丁吗」要按这道菜的实际用料回答（含花生 150g）
+        return IntentResult(type=IntentType.RECIPE_DETAIL, confidence=0.8, entities=ent)
     if _KNOWLEDGE.search(query):
         return IntentResult(type=IntentType.KNOWLEDGE_QUERY, confidence=0.7, entities=ent)
     if _CRAVING.search(query):
@@ -327,9 +413,15 @@ class IntentRouter:
         craving = base.type == IntentType.RECIPE_RECOMMEND and bool(
             _CRAVING.search(query) or _INGREDIENT_ASK.search(query))
         if it is not None and not structural and not craving:
-            base.type = it
-            base.confidence = conf
-            base.source = "fasttext"
+            # FastText 只在有把握时覆盖规则。实测「菜谱老写焯水…」被 FastText 以
+            # 0.226 判成 out_of_scope，规则则认得出是知识题；一旦 LLM 复核不可用
+            # （限流/欠费），低置信覆盖会把整句拒成「超出菜谱范围」。
+            if conf >= 0.4 or base.type in (IntentType.OUT_OF_SCOPE, IntentType.CHITCHAT):
+                base.type = it
+                base.confidence = conf
+                base.source = "fasttext"
+            else:
+                base.source = "rule"
         else:
             base.source = "rule"
 
@@ -381,14 +473,84 @@ class IntentRouter:
                     result.source = "llm" if result.source != "rule" else "rule"
                     result.attempts = attempt - 1
                     break
-                if target is not None and target != result.type:
-                    self.last_trace.append({"span": "intent_retry", "data": {
+                if (result.type == IntentType.RECIPE_DETAIL and result.entities.dish_name
+                        and target in (IntentType.INGREDIENT_SUBSTITUTE,
+                                       IntentType.KNOWLEDGE_QUERY)
+                        and _FOOD_ASK.search(query)):
+                    # 「我对花生过敏，还能吃宫保鸡丁吗」：LLM 看「过敏」判成替代/知识，
+                    # 但必须按这道菜的原文用料回答含不含花生——保持做法类，别去查替代边。
+                    self.last_trace.append({"span": "intent_settle", "data": {
                         "attempt": attempt, "before": result.type.value,
+                        "after": target.value, "reason": "keep_dish_question"}})
+                    result.attempts = attempt
+                    break
+                if (result.type == IntentType.MEAL_PLAN
+                        and target in (IntentType.KNOWLEDGE_QUERY,
+                                       IntentType.RECIPE_RECOMMEND,
+                                       IntentType.RECIPE_DETAIL)
+                        and _MEALPLAN.search(query)):
+                    # 「我到家先做哪个比较省时间」：LLM 判成流程技巧，但规则已识别
+                    # 配餐/排程信号；改判后丢了套餐上下文，答案会说不认识上一轮的两道菜。
+                    self.last_trace.append({"span": "intent_settle", "data": {
+                        "attempt": attempt, "before": result.type.value,
+                        "after": target.value, "reason": "keep_mealplan"}})
+                    result.attempts = attempt
+                    break
+                if (target == IntentType.OUT_OF_SCOPE and result.type in _TASK_LABELS
+                        and _KNOWLEDGE.search(query)):
+                    # 「晚上喝一杯会不会影响睡眠」：规则已按饮食知识命中，LLM 看
+                    # 「健康生活」判库外；本地没有资料时应如实说明，而不是拒答。
+                    self.last_trace.append({"span": "intent_settle", "data": {
+                        "attempt": attempt, "before": result.type.value,
+                        "after": target.value, "reason": "keep_knowledge"}})
+                    result.attempts = attempt
+                    break
+                if (target == IntentType.MEAL_PLAN
+                        and result.type in (IntentType.RECIPE_RECOMMEND,
+                                            IntentType.RECIPE_DETAIL,
+                                            IntentType.KNOWLEDGE_QUERY)
+                        and not _MEALPLAN.search(query)):
+                    # 「周末在家吃火锅，底料和配菜怎么准备」「凉菜先上哪几道」：
+                    # LLM 看到「一套/几道」就判成套安排，但规则没有配餐信号。
+                    # meal_plan 会给出一日三餐（蛋炒饭/牛奶燕麦），答非所问。
+                    self.last_trace.append({"span": "intent_settle", "data": {
+                        "attempt": attempt, "before": result.type.value,
+                        "after": target.value, "reason": "keep_non_mealplan"}})
+                    result.attempts = attempt
+                    break
+                if (target == IntentType.PREFERENCE_UPDATE and result.type in _TASK_LABELS
+                        and (_TASK_ASK.search(query) or result.entities.dish_name
+                             or (re.search(r"(吗|？|\?|该不该|要不要|需不需要)", query)
+                                 and not re.search(r"(记住|记一下|帮我记|记下)", query)))):
+                    # 「孩子不吃辣，怎么配两荤一素一汤」：LLM 看到忌口就判偏好更新，
+                    # 但用户要的是配餐。偏好会在回答后自动落库，任务不能被顶掉。
+                    self.last_trace.append({"span": "intent_settle", "data": {
+                        "attempt": attempt, "before": result.type.value,
+                        "after": target.value, "reason": "keep_task"}})
+                    result.attempts = attempt
+                    break
+                if target is not None and target != result.type:
+                    prev = result.type
+                    self.last_trace.append({"span": "intent_retry", "data": {
+                        "attempt": attempt, "before": prev.value,
                         "after": target.value,
                         "strategy": ["recheck", "recheck_strict", "pick_nearest"][min(attempt, 3) - 1]}})
                     result.type = target
                     result.confidence = float(v.get("confidence") or 0.5)
                     result.source = "llm"
+                    # 两边都在「做菜」一侧就是同类互改（做法↔技巧↔推荐），取 LLM 的判定
+                    # 就地收敛。继续按原样循环只会 A→B→A 来回摆，最后被误判成没听懂。
+                    if target in _COOKING_LABELS:
+                        self.last_trace.append({"span": "intent_settle", "data": {
+                            "attempt": attempt, "before": prev.value, "after": target.value,
+                            "reason": "both_cooking" if prev in _COOKING_LABELS else "llm_cooking"}})
+                        result.attempts = attempt
+                        break
+                    # 「不是做菜问题」只认一次可能是 LLM 走眼，留给下一轮复核；
+                    # 上一轮本来就判成非做菜，说明两边一致，直接采纳。
+                    if prev not in _COOKING_LABELS or attempt == max_retries:
+                        result.attempts = attempt
+                        break
                 result.attempts = attempt
                 if attempt == max_retries:
                     result.unclear = True
