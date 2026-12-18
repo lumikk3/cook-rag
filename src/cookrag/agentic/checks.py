@@ -87,14 +87,35 @@ _HEALTH = re.compile(
 
 
 def check_numbering(answer: str) -> tuple[bool, str]:
-    """编号必须从 1 连续递增；跳号/重号视为格式不合格。"""
-    nums = [int(m.group(1)) for line in answer.splitlines()
-            if (m := _NUM_LINE.match(line))]
-    if not nums:
-        return True, "no_list"
-    if nums != list(range(1, len(nums) + 1)):
-        return False, f"numbering:{nums}"
-    return True, "ok"
+    """每个编号列表都必须从 1 连续递增；多段列表允许各自重新开始。
+
+    复合答案常见「1. 荤菜 / 2. 素菜 / 1. 红烧肉做法」这种分段编号，
+    旧实现把全文拼成一个序列，会误报失败并触发无意义的重写。
+    """
+    expected = 1
+    seen = False
+    lines = (answer or "").splitlines()
+    for idx, line in enumerate(lines):
+        if not line.strip():
+            # 空行可能是段落间隔，也可能是新列表的边界：只有下一条是标题或
+            # 重新从 1 开始编号时才重置，避免「1 / 空行 / 2」被误判。
+            nxt = next((x for x in lines[idx + 1:] if x.strip()), "")
+            nxt_num = _NUM_LINE.match(nxt)
+            if (nxt_num and int(nxt_num.group(1)) == 1) or \
+                    nxt.lstrip().startswith(("#", "**")) or \
+                    nxt.rstrip().endswith(("：", ":")):
+                expected = 1
+            continue
+        m = _NUM_LINE.match(line)
+        if m:
+            number = int(m.group(1))
+            if number != expected:
+                return False, f"numbering:{expected}->{number}"
+            expected += 1
+            seen = True
+        elif line.lstrip().startswith(("#", "**")) or line.rstrip().endswith(("：", ":")):
+            expected = 1
+    return True, "ok" if seen else "no_list"
 
 
 def check_no_leak(answer: str) -> tuple[bool, str]:

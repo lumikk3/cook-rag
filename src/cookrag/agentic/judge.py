@@ -182,7 +182,8 @@ async def judge(query: str, candidates: list[dict], *,
                 constraints: dict | None = None,
                 expected_category: list[str] | None = None,
                 offline: bool = False,
-                intent_type: str = "") -> JudgeVerdict:
+                intent_type: str = "",
+                timeout_s: float = 45) -> JudgeVerdict:
     constraints = constraints or {}
     if not candidates:
         return JudgeVerdict("irrelevant", "gold_missing", [], "web", 0.8, "没有召回候选", "rule")
@@ -209,7 +210,7 @@ async def judge(query: str, candidates: list[dict], *,
     try:
         from ..llm.client import get_llm
         raw = await get_llm().generate(SYSTEM, prompt, fast=True, temperature=0.0,
-                                       no_think=True, max_tokens=500, timeout_s=45)
+                                       no_think=True, max_tokens=500, timeout_s=timeout_s)
     except Exception as exc:  # noqa: BLE001
         log.warning("judge_llm_failed_heuristic",
                     error=f"{type(exc).__name__}: {exc}"[:160])

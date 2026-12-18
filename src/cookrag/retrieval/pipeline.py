@@ -62,7 +62,8 @@ class RetrievalPipeline:
                        rerank_query: str | None = None,
                        graph_mode: str = "local",
                        extra_terms: list[str] | None = None,
-                       fast: bool = False) -> RetrievalResult:
+                       fast: bool = False,
+                       preference_terms: list[str] | None = None) -> RetrievalResult:
         f = filters or Filters()
         cfg_channels = self.cfg.get("channels", [])
         enabled = {c["name"]: c for c in cfg_channels if c.get("enabled", True)}
@@ -194,16 +195,10 @@ class RetrievalPipeline:
         # ---- 结构化过滤后置：Milvus 集合里没有 category/time 字段，统一按语料元数据过滤 ----
         filtered, dropped = await asyncio.to_thread(
             self._post_filter, merged, f, include_knowledge, vegetarian)
+        # 不在检索层自动放宽硬约束：时间/厨具/主食材/类目被丢掉后，答案会把
+        # 150 分钟的肘子端给「30 分钟」的用户。没有满足条件的菜就返回空，
+        # 由 judge/答案层如实说「凑不齐」；需要放宽时走显式的 relax_filters 并留 trace。
         relaxed = False
-        if len(filtered) < 5 and f.include_ingredients:
-            # 食材条件太死（抽取到的词不在语料里）时只保留类别/忌口条件再放一遍
-            soft = Filters(category=f.category, exclude_ingredients=f.exclude_ingredients,
-                           max_time_minutes=f.max_time_minutes,
-                           max_difficulty=f.max_difficulty, tenant_id=f.tenant_id)
-            filtered, dropped2 = await asyncio.to_thread(
-                self._post_filter, merged, soft, include_knowledge, vegetarian)
-            dropped = dropped2
-            relaxed = True
 
         # 取候选文本供重排。pinned（图约束解出来的菜）必须进重排池，
         # 否则它们排在 merged 尾部、被 [:15] 截掉，pinned 保底就成了空话。
@@ -216,7 +211,7 @@ class RetrievalPipeline:
         # 食材族命中与「主料前 2 位」把真正的牛肉菜排到前面；图 pinned 继续保底。
         rerank_cfg = self.cfg.get("rerank", {})
         target_n = int(rerank_cfg.get("top_n", 8))
-        cheap = self._cheap_rank(pool, f, pinned)
+        cheap = self._cheap_rank(pool, f, pinned, preference_terms)
         cross_n = int(rerank_cfg.get("candidates", 6))
         if include_knowledge:
             cross_n = max(cross_n, 8)
@@ -289,24 +284,9 @@ class RetrievalPipeline:
                             break
                 have.add(did)
 
-        # 空结果兜底：放宽过滤重试一次（规格 9.4）
-        if not final:
-            log.info("empty_result_retry", query=query[:30])
-            # DECISION: 只放宽「偏好型」条件（时间/难度/食材），类目与忌口/过敏必须保留：
-            # 原来这里 new 了空 Filters，既会把素菜问句答成荤菜，也可能端上用户过敏的东西。
-            retry_f = Filters(category=f.category, exclude_ingredients=f.exclude_ingredients,
-                              tenant_id=f.tenant_id)
-            retry_names = [n for n in enabled if n in ("vector", "keyword")]
-            retry_results = await asyncio.gather(*[
-                _run(n, int(enabled[n]["top_k"]), retry_f) for n in retry_names
-            ])
-            retry_merged = rrf_merge({n: h for n, h, _ in retry_results}, weights, k)
-            # 兜底结果同样要走后置过滤：知识开关、素食、忌口不能在兜底路径丢
-            retry_filtered, _ = await asyncio.to_thread(
-                self._post_filter, retry_merged, retry_f, include_knowledge, vegetarian)
-            final = retry_filtered[: int(rerank_cfg.get("top_n", 5))]
-            degraded_rerank = True
-            relaxed = True
+        # 空结果不再自动放宽过滤重查：放宽路径会丢掉时间/厨具/主食材，
+        # 把不满足条件的菜当成召回结果。保持空结果，交给上层如实回答。
+        # 需要放宽时由 judge 的 relax_filters 动作显式执行，并在 trace 记 dropped。
 
         # 知识实体锚定（仅知识通道）：query 明确点了设备/技法名却被菜谱语义压过时保底
         if include_knowledge:
@@ -588,15 +568,13 @@ class RetrievalPipeline:
         return out
 
     def _cheap_rank(self, hits: list[Hit], f: Filters,
-                    pinned: list[str]) -> list[Hit]:
-        """确定性预排：融合分 + 食材命中 + 主料命中 + 图约束保底。
-
-        cross-encoder 在 CPU 上只能排 6-8 条；预排保证真正的牛肉菜进入这 6 条，
-        超时降级时也按这个顺序返回，而不是退回无约束的融合顺序。
-        """
+                    pinned: list[str],
+                    preference_terms: list[str] | None = None) -> list[Hit]:
+        """确定性预排：融合分 + 食材命中 + 主料命中 + 图约束保底 + 画像偏好。"""
         meta = self._meta()
         pin = set(pinned or [])
         terms = [str(t) for t in (f.include_ingredients or [])]
+        prefs = [str(t).strip() for t in (preference_terms or []) if str(t).strip()]
         scored: list[tuple[float, int, Hit]] = []
         for idx, h in enumerate(hits):
             m = meta.get(h.dish_id) or {}
@@ -613,6 +591,13 @@ class RetrievalPipeline:
                         score += 0.3
                     # 多个食材时优先覆盖更全的菜（牛肉+土豆 > 只有土豆）
                     score += 0.2 * len(matched_terms) / len(terms)
+            if prefs:
+                # 画像只做小幅加权：主食材/时间/厨具仍是硬约束，偏好不能把它们顶掉。
+                hay = " ".join(str(m.get(k) or "") for k in
+                               ("name", "intro", "ingredients", "steps", "knowledge"))
+                matched = [t for t in prefs if t in hay]
+                if matched:
+                    score += min(0.45, 0.15 * len(matched))
             scored.append((score, -idx, h))
         scored.sort(key=lambda x: (-x[0], x[1]))
         return [h for _, _, h in scored]

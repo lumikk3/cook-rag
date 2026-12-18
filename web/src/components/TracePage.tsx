@@ -47,7 +47,10 @@ const SPAN_LABEL: Record<string, string> = {
   query_plan: '查询理解',
   decompose_fallback: '分解回退',
   decompose_merge: '子问题合并',
+  decompose_sub_rejected: '子问题未准入',
+  expand_filters: '补引用放宽',
   reflex: '答案反思',
+  reflex_exhausted: '反思兜底',
   context: '上下文',
   judge_guard: '判定兜底',
   explain: '解释决策',
@@ -177,6 +180,10 @@ function describeSpan(d: Record<string, unknown>): string {
         Array.isArray(d.exclusions) && d.exclusions.length > 0
           ? `，硬性忌口 ${(d.exclusions as string[]).join('、')}`
           : ''
+      }${
+        Array.isArray(d.preference_terms) && d.preference_terms.length > 0
+          ? `，排序偏好 ${(d.preference_terms as string[]).join('、')}`
+          : ''
       }`
     case 'profile_write':
       return `把本轮偏好写进长期记忆（${d.items} 条）`
@@ -199,7 +206,8 @@ function describeSpan(d: Record<string, unknown>): string {
     case 'judge': {
       const n = Array.isArray(d.usable_ids) ? (d.usable_ids as string[]).length : 0
       const verdict = VERDICT_LABEL[d.verdict as string] ?? (d.verdict as string)
-      return `相关性判定：${verdict}（${CAUSE_LABEL[d.cause as string] ?? d.cause}）→ ${
+      const scope = d.scope === 'sub' ? `子问题「${d.sub ?? '—'}」` : ''
+      return `${scope}相关性判定：${verdict}（${CAUSE_LABEL[d.cause as string] ?? d.cause}）→ ${
         ACTION_LABEL[d.action as string] ?? d.action
       }${n ? `，可用 ${n} 篇` : ''}`
     }
@@ -211,7 +219,13 @@ function describeSpan(d: Record<string, unknown>): string {
     case 'dish_absent':
       return `库里没有「${d.dish || '—'}」这道菜（候选 ${d.candidates ?? 0} 条都对不上）→ 不拿同类菜顶替，转联网`
     case 'relax_filters':
-      return `放宽过滤条件（丢弃「${d.dropped ?? '—'}」），否则一条都召回不到`
+      return `放宽难度偏好（丢弃「${d.dropped ?? '—'}」）；时间/厨具/类目/主食材/忌口保留`
+    case 'expand_filters':
+      return `补引用重检索：保留时间/厨具/难度/主食材/忌口，只放宽「${
+        Array.isArray(d.dropped) && (d.dropped as string[]).length
+          ? (d.dropped as string[]).join('、')
+          : '无'
+      }」`
     case 'answer_check': {
       const bad = Array.isArray(d.failed) ? (d.failed as string[]) : []
       return `答案校验：${d.passed ? '全部通过' : `未通过 ${bad.join('、')}`}`
@@ -245,7 +259,17 @@ function describeSpan(d: Record<string, unknown>): string {
       }${text.length ? `：${text.join('；')}` : ''}`
     }
     case 'decompose_merge':
-      return `子问题合并：${d.sub_questions ?? 0} 个子问题，得到 ${d.results ?? 0} 条结果 / ${d.citations ?? 0} 条引用`
+      return `子问题合并：${d.sub_questions ?? 0} 个子问题，接受 ${d.accepted_subs ?? '—'} / 拒绝 ${
+        d.rejected_subs ?? '—'
+      }，得到 ${d.results ?? 0} 条结果 / ${d.citations ?? 0} 条引用`
+    case 'decompose_sub_rejected':
+      return `子问题「${d.sub ?? '—'}」未通过准入：${VERDICT_LABEL[d.verdict as string] ?? d.verdict}${
+        d.note ? `——“${d.note}”` : ''
+      }`
+    case 'reflex_exhausted': {
+      const failed = Array.isArray(d.failed) ? (d.failed as string[]) : []
+      return `反思达到上限仍有未通过项${failed.length ? `（${failed.join('、')}）` : ''}，不交付改版答案，转为兜底说明`
+    }
     case 'decompose_fallback':
       return `分解回退：${d.reason ?? '子问题检索失败'}`
     case 'reflex': {
@@ -309,7 +333,21 @@ function describeSpan(d: Record<string, unknown>): string {
       return `复杂度 ${d.complexity ?? 0}/5（${why}）→ ${chanList(d.channels)}`
     }
     case 'retrieve': {
+      const f = (d.filters ?? {}) as Record<string, unknown>
+      const constraints = [
+        f.max_time_minutes ? `≤${f.max_time_minutes}分钟` : '',
+        Array.isArray(f.tools) && (f.tools as string[]).length
+          ? `厨具 ${(f.tools as string[]).join('/')}`
+          : '',
+        Array.isArray(f.include_ingredients) && (f.include_ingredients as string[]).length
+          ? `食材 ${(f.include_ingredients as string[]).join('/')}`
+          : '',
+        Array.isArray(f.exclude_ingredients) && (f.exclude_ingredients as string[]).length
+          ? `排除 ${(f.exclude_ingredients as string[]).join('/')}`
+          : '',
+      ].filter(Boolean).join('、')
       const extra = [
+        constraints ? `约束 ${constraints}` : '',
         d.filtered_out ? `过滤掉 ${d.filtered_out} 条` : '',
         d.filters_relaxed ? '过滤条件已自动放宽' : '',
         Array.isArray(d.notes) && (d.notes as string[]).length ? (d.notes as string[]).join(' · ') : '',

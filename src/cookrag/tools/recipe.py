@@ -67,7 +67,8 @@ class SearchRecipesTool(Tool):
                   rerank_query: str | None = None,
                   graph_mode: str = "local",
                   extra_terms: list[str] | None = None,
-                  fast: bool = False) -> ToolResult:
+                  fast: bool = False,
+                  preference_terms: list[str] | None = None) -> ToolResult:
         from ..retrieval.pipeline import get_pipeline
         if isinstance(filters, dict):
             filters = Filters.model_validate(filters)
@@ -78,7 +79,8 @@ class SearchRecipesTool(Tool):
                                      rerank_query=rerank_query,
                                      graph_mode=graph_mode,
                                      extra_terms=extra_terms,
-                                     fast=fast)
+                                     fast=fast,
+                                     preference_terms=preference_terms)
         recipes = _load_recipes()
         data = []
         citations: list[Citation] = []
@@ -115,6 +117,8 @@ class SearchRecipesTool(Tool):
             ],
             "degraded": result.degraded,
             "notes": getattr(result, "notes", []),
+            "filters": filters.model_dump() if filters else {},
+            "preference_terms": list(preference_terms or []),
             "graph_mode": result.graph_mode,
             "graph_stats": result.graph_stats,
             "graph_evidence": result.graph_evidence,
