@@ -30,12 +30,13 @@
   function calling 自己选 `search_recipes` / `get_recipe_by_id` / `web_search` 等工具，
   服务端强制步数、工具次数、超时预算。
 - **评测先行**：9 个维度、安全硬门槛、回归基线、失败样本聚类、bootstrap 95% CI；
-  另有 60 条人工撰写的「真实问法」和 10 条多步任务轨迹评测。
+  另有 60 条人工撰写的「真实问法」、10 条多步任务，以及 200 情景 × 6 轮的多轮情景集
+  （已抽样跑 20 情景 / 120 轮）。
 - **负结果照实写**：图通道局部消融没有正向增量（recall/top1 各低 0.05，违规率不变，
   延迟更高），因此权重降到 6%；但修复社区摘要落库后，全局概览问句的品类覆盖达到
   0.9（9/10），这块价值单独保留，不吹成排序提升。拍照找菜 top1 0.41 / 端到端 0.60，
   不吹成「已解决」。
-- **工程完整度**：128 条后端单测 + 29 条前端测试、CI、Dockerfile、MCP server、多租户、
+- **工程完整度**：167 条后端单测 + 29 条前端测试、CI、Dockerfile、MCP server、多租户、
   审计、限流、PII/注入防护、结构化日志、SSE 流式。
 
 ## 架构
@@ -83,6 +84,8 @@ flowchart LR
 | 真实问法 | 引用精确率 / 忠实性 | 0.4286 / 0.6176 | n=14 / 11 |
 | Agent A/B | workflow / agent 成功率 | 0.938 / 0.875 | n=16（单轮问法） |
 | 多步任务 | workflow / agent 成功率 | 0.700 / 0.800 | n=10 |
+| 多轮情景 | 20 情景 × 6 轮通过率 | 0.9500 | n=120；其中 53 轮为库外边界通过（44.2%） |
+| 多轮情景 | 判官答案相关性 / 忠实性 / 上下文相关性 | 0.9067 / 0.9452 / 0.8250 | n=67 / 60 / 60（不含边界轮） |
 | 多模态 | 纯 CLIP top1 / VLM e2e top1 | 0.4138 / 0.60 | n=58 / 20 |
 | 安全 | 注入召回 / PII 泄漏 | 1.0000 / 0.0000 | n=60 |
 
@@ -160,6 +163,7 @@ python -m uvicorn cookrag.main:app --port 8000
 | `python scripts/run_real_eval.py` | 人工问法集 + 置信区间 |
 | `python scripts/ab_agent.py` | workflow vs agent A/B |
 | `python scripts/run_agent_tasks.py` | 多步约束任务轨迹 |
+| `python scripts/run_scenario_eval.py --limit 5 --max-turns 6 --judge` | 多轮情景评测（完整 20 情景命令见 [报告](reports/scenario_eval_20x6.md)） |
 | `python scripts/mcp_client_smoke.py` | MCP stdio 客户端冒烟 |
 | `make lint` | ruff + mypy |
 
@@ -178,7 +182,7 @@ src/cookrag/
   api/          FastAPI 路由（chat / library / auth / vision / audit）
 web/            React 19 + Vite 前端
 scripts/        数据管道、评测、A/B、MCP 冒烟
-data/eval/      评测集（含人工问法与多步任务）
+data/eval/      评测集（人工问法、多步任务、多轮情景）
 reports/        评测报告、口径、实施记录
 deploy/         公网部署（Caddy + compose）
 ```

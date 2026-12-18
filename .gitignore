@@ -28,6 +28,7 @@ data/tenants/
 # Reports：只留可读的方案与评测结论，跑批明细不入库
 reports/eval/runs/
 reports/eval/legacy/
+reports/scenario_eval/
 reports/graph_build_*.json
 reports/vision_build_*.json
 reports/**/*.png
@@ -47,6 +48,7 @@ logs/
 # IDE
 .vscode/
 .idea/
+.claude/
 
 # Frontend
 web/node_modules/
