@@ -15,7 +15,7 @@ from ..llm.embed import EmbeddingProvider, get_embedder
 from ..settings import Settings, get_settings
 from .channels import KeywordRetriever, VectorRetriever
 from .fusion import rrf_merge
-from .ingredient_family import has_ingredient
+from .ingredient_family import has_ingredient, is_seasoning
 from .rerank import Reranker, get_reranker, rerank
 
 log = get_logger("pipeline")
@@ -461,6 +461,8 @@ class RetrievalPipeline:
                     out[r["dish_id"]] = {
                         "name": r.get("display_name") or r.get("name") or "",
                         "category": cats,
+                        "cuisine": list(r.get("cuisine") or []),
+                        "flavor": list(r.get("flavor") or []),
                         "time": r.get("time_minutes"),
                         "difficulty": r.get("difficulty"),
                         "ingredients": " ".join(
@@ -539,7 +541,9 @@ class RetrievalPipeline:
                     dropped += 1
                     continue
             if f.include_ingredients and not any(
-                    ing and has_ingredient(m["ingredient_names"], str(ing))
+                    ing and has_ingredient(
+                        m["ingredient_names"], str(ing),
+                        include_seasoning=is_seasoning(str(ing)))
                     for ing in f.include_ingredients):
                 dropped += 1
                 continue
@@ -586,18 +590,22 @@ class RetrievalPipeline:
             # 同时被抬高、把语义排序整体挤掉。
             score = 0.0 if h.channel == "graph" else float(h.score or 0.0)
             if terms:
-                matched_terms = [t for t in terms if has_ingredient(names, t)]
+                matched_terms = [t for t in terms
+                                 if has_ingredient(names, t, include_seasoning=is_seasoning(t))]
                 if matched_terms:
                     score += 0.5
-                    # 牛肉在用料前 2 位才算主料；火锅牛肉卷、肥牛配角靠后排
-                    if any(has_ingredient(names[:2], t) for t in matched_terms):
+                    # 牛肉在用料前 2 位才算主料；火锅牛肉卷、肥牛配角靠后排。
+                    # 调味料（五香粉等）本来就不可能占主料位，不做主料加成。
+                    main_terms = [t for t in matched_terms if not is_seasoning(t)]
+                    if any(has_ingredient(names[:2], t) for t in main_terms):
                         score += 0.3
                     # 多个食材时优先覆盖更全的菜（牛肉+土豆 > 只有土豆）
                     score += 0.2 * len(matched_terms) / len(terms)
             if prefs:
                 # 画像只做小幅加权：主食材/时间/厨具仍是硬约束，偏好不能把它们顶掉。
                 hay = " ".join(str(m.get(k) or "") for k in
-                               ("name", "intro", "ingredients", "steps", "knowledge"))
+                               ("name", "intro", "ingredients", "steps", "knowledge",
+                                "cuisine", "flavor"))
                 matched = [t for t in prefs if t in hay]
                 if matched:
                     score += min(0.45, 0.15 * len(matched))
@@ -697,24 +705,31 @@ class RetrievalPipeline:
             return final
 
         pinned_set = set(pinned or [])
-        final_ids = {h.dish_id for h in final}
         for h in hit_hits:
-            if h.dish_id in final_ids:
-                # 已在候选里：保持 rerank 原始分数与顺序，judge/答案层本就能看到
-                continue
-            if len(final) >= 5:
-                replace_idx = None
-                for i in range(len(final) - 1, -1, -1):
-                    if final[i].dish_id not in pinned_set:
-                        replace_idx = i
-                        break
-                if replace_idx is None:
+            # 已在 final 但排在第 5 之后：也要前移。cross-encoder 常把知识文档
+            # 压到菜谱后面（「微波炉」的概述不如菜谱步骤像答案），只补缺会漏掉它。
+            if h.dish_id in {x.dish_id for x in final}:
+                pos = next(i for i, x in enumerate(final) if x.dish_id == h.dish_id)
+                if pos < 5:
                     break
-                final[replace_idx] = h
+                target = next((i for i in range(4, -1, -1)
+                               if final[i].dish_id not in pinned_set), None)
+                if target is None:
+                    break
+                final[target], final[pos] = final[pos], final[target]
+                pos = target
             else:
-                final.append(h)
-            # 新补的锚定文档放到第 2 位（第 1 位保留 rerank 最高分），便于 judge 优先采用
-            pos = final.index(h)
+                if len(final) >= 5:
+                    target = next((i for i in range(4, -1, -1)
+                                   if final[i].dish_id not in pinned_set), None)
+                    if target is None:
+                        break
+                    final[target] = h
+                    pos = target
+                else:
+                    final.append(h)
+                    pos = len(final) - 1
+            # 锚定文档放到第 2 位（第 1 位保留 rerank 最高分），便于 judge 优先采用
             if pos > 1:
                 final.insert(1, final.pop(pos))
             break  # 最多补 1 条，避免知识文档挤掉过多菜谱

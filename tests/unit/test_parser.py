@@ -124,3 +124,49 @@ def test_total_time_prefers_sum_when_preamble_splits_stages():
     assert _parse_time("预计备菜 7 分钟，烹饪 10 分钟，总共约 17 分钟就能出锅。") == 17
     assert _parse_time("从备料到出锅大约需要 1.5 小时") == 90
     assert _parse_time("焯水 2 分钟即可") == 2
+
+
+def test_total_time_supports_chinese_numerals_and_units():
+    from cookrag.ingest.enrich import parse_total_time
+    assert parse_total_time("从切配到出锅大约一小时即可完成。") == 60
+    assert parse_total_time("从准备到熬好大约需要两个小时。") == 120
+    assert parse_total_time("仅需大约半 小时就能喝上。") == 30
+    assert parse_total_time("前后仅需大约一 刻钟。") == 15
+    # 「十分友好」不是十分钟
+    assert parse_total_time("这道菜对新手十分友好，全程旺火快炒。") is None
+
+
+def test_derived_labels_only_use_explicit_text():
+    from cookrag.ingest.enrich import derive_cuisine, derive_flavor, derive_servings, derive_tools
+    cuisine, ev = derive_cuisine(
+        "小炒黄牛肉", "这道湘味小炒以大火爆炒，极具湖南风味。")
+    assert cuisine == ["湘菜"] and "湘味" in ev["湘菜"]
+    assert derive_cuisine("蒜香黄油虾", "这是一道经典的西式海鲜菜。")[0] == ["西式"]
+
+    flavor, _ = derive_flavor("烤鱼", "这道川味烤鱼麻辣鲜香。")
+    assert "辣" in flavor and "鲜" in flavor
+    # 贴士里「可选加辣」不算菜本身口味
+    assert derive_flavor("番茄汤", "酸甜开胃。", ["喜欢辣味可加辣椒"])[0] == ["酸甜"]
+
+    tools, _ = derive_tools("无需烤箱，放入微波炉加热。", [])
+    assert "微波炉" in tools and "烤箱" not in tools
+    assert derive_servings("每 2 份：盐 3g") == 2
+    assert derive_servings("每次制作前确定份数，每份：盐 3g") == 1
+
+
+def test_parse_recipe_fills_derived_metadata():
+    md = (
+        "# 湘味测试菜的做法\n\n"
+        "这是一道湘味家常菜，麻辣鲜香，从切配到出锅大约二十分钟。\n\n"
+        "预估烹饪难度：★★\n\n"
+        "## 必备原料和工具\n\n"
+        "工具：微波炉\n\n"
+        "## 计算\n\n每 2 份：\n- 牛肉 200g\n\n"
+        "## 操作\n\n1. 放入微波炉加热 5 分钟。\n"
+    )
+    r = parse_recipe("dishes/meat_dish/湘味测试菜.md", md)
+    assert r.time_minutes == 20
+    assert r.servings == 2
+    assert r.cuisine == ["湘菜"]
+    assert "辣" in r.flavor
+    assert "微波炉" in r.tools

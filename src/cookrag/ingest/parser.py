@@ -10,6 +10,7 @@ from pathlib import Path
 from ..common.ids import to_dish_id, to_tip_id
 from ..common.logging import get_logger
 from ..common.models import Ingredient, Recipe, Step
+from .enrich import derive_all, parse_total_time
 
 log = get_logger("parser")
 
@@ -207,7 +208,7 @@ def parse_recipe(rel_path: str, text: str, sha256: str = "") -> Recipe:
     warnings: list[str] = []
 
     difficulty = _parse_difficulty(preamble)
-    time_minutes = _parse_time(preamble)
+    time_minutes = parse_total_time(preamble) or _parse_time(preamble)
     servings = _parse_servings(preamble)
     if time_minutes is None:
         warnings.append("time_minutes 未抽取到（前言无耗时描述）")
@@ -230,6 +231,12 @@ def parse_recipe(rel_path: str, text: str, sha256: str = "") -> Recipe:
     steps = _parse_steps(_find_section(sections, "操作"))
     tips = _parse_tips(_find_section(sections, "附加"), rest)
     tools = _extract_tools(_find_section(sections, "必备原料和工具"))
+    derived = derive_all(name, preamble, text, tools, tips)
+    time_minutes = time_minutes or derived["time_minutes"]
+    servings = servings or derived["servings"]
+    tools = derived["tools"]
+    cuisine = derived["cuisine"]
+    flavor = derived["flavor"]
 
     if not steps:
         warnings.append("steps 为空：## 操作 区未解析到编号步骤")
@@ -237,14 +244,13 @@ def parse_recipe(rel_path: str, text: str, sha256: str = "") -> Recipe:
     if not ingredients and not steps:
         raise ParseError("无用料且无步骤")
 
-    # flavor/cuisine 由 LLM 批量打标（3.1），离线留空并告警
-    if not warnings:
-        warnings.append("flavor/cuisine 待 LLM 打标")
+    # 规则派生只采用原文显式表述；未命中的字段留空，不臆造。
 
     return Recipe(
         dish_id=dish_id, name=name, display_name=display_name, category=category,
         servings=servings, time_minutes=time_minutes, difficulty=difficulty,
-        tools=tools, ingredients=ingredients, steps=steps, tips=tips,
+        cuisine=cuisine, flavor=flavor, tools=tools,
+        ingredients=ingredients, steps=steps, tips=tips,
         intro=preamble.strip(), source_path=rel_path,
         parse_warnings=warnings, sha256=sha256,
     )

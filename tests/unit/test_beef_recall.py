@@ -144,3 +144,22 @@ def test_metadata_recall_respects_ingredient_and_exclusion():
         names = meta[h.dish_id]["ingredient_names"]
         assert has_ingredient(names, "西红柿")
         assert not has_ingredient(names, "鸡蛋", include_seasoning=True)
+
+
+def test_cheap_rank_uses_derived_cuisine_for_profile_preference():
+    # 画像里写「偏好湘菜」，菜谱元数据里没有菜系字段时永远加不上分；
+    # 派生 cuisine 后小炒黄牛肉应排到同样含牛肉但无湘菜标签的菜前面。
+    pipe = object.__new__(RetrievalPipeline)
+    pipe._meta_cache = {
+        "meat_dish/小炒黄牛肉": {"ingredient_names": ["牛里脊", "芹菜"],
+                              "cuisine": ["湘菜"], "name": "小炒黄牛肉"},
+        "meat_dish/黑椒牛柳": {"ingredient_names": ["牛肉", "洋葱"],
+                            "cuisine": [], "name": "黑椒牛柳"},
+    }
+    hits = [
+        Hit(dish_id="meat_dish/黑椒牛柳", channel="keyword", score=0.03),
+        Hit(dish_id="meat_dish/小炒黄牛肉", channel="keyword", score=0.02),
+    ]
+    ranked = pipe._cheap_rank(hits, Filters(include_ingredients=["牛肉"]),
+                              pinned=[], preference_terms=["湘菜"])
+    assert ranked[0].dish_id == "meat_dish/小炒黄牛肉"

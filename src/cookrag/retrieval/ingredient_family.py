@@ -119,7 +119,8 @@ def dish_satisfies(recipe: dict, filters: Filters) -> bool:
         ):
             return False
     if filters.include_ingredients and not any(
-            has_ingredient(names, str(ing)) for ing in filters.include_ingredients):
+            has_ingredient(names, str(ing), include_seasoning=is_seasoning(str(ing)))
+            for ing in filters.include_ingredients):
         return False
     cats = set(recipe.get("category") or [])
     if filters.category and not (set(filters.category) & cats):

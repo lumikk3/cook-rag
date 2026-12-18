@@ -276,6 +276,12 @@ def build_user_prompt(*, query: str, intent: IntentResult, results: list,
         blocks.append(f"最近对话（供理解追问和指代）：\n{history_text}")
     if profile_text:
         blocks.append(f"用户长期偏好（必须尊重）：{profile_text}")
+    relaxed_labels = _relaxed_filters_from(results)
+    if relaxed_labels:
+        blocks.append(
+            "这轮没有完全满足原始条件，已放宽：" + "、".join(relaxed_labels)
+            + "。回答开头必须明确说明「没有完全符合，以下是放宽后的建议」，"
+              "每条建议标注放宽了哪一项；不要把建议说成完全满足条件。")
 
     head = f"用户这轮说：{query}\n任务：{intent_label}。"
     if sub_questions:
@@ -332,6 +338,29 @@ def sanitize(text: str) -> str:
 
 
 _WEB_MARK = re.compile(r"(网络|网上|联网|网页|来自网)")
+_RELAX_LABEL = {"max_time_minutes": "时间", "tools": "厨具",
+                "max_difficulty": "难度", "category": "菜谱类目"}
+
+
+def _relaxed_filters_from(results: list) -> list[str]:
+    labels: list[str] = []
+    for r in results:
+        if not isinstance(r, ToolResult) or not r.trace:
+            continue
+        for key in r.trace.get("relaxed_filters") or []:
+            label = _RELAX_LABEL.get(str(key), str(key))
+            if label not in labels:
+                labels.append(label)
+    return labels
+
+
+def ensure_relax_label(text: str, labels: list[str]) -> str:
+    """放宽检索的结果必须在答案开头说清楚，不能把建议说成完全满足条件。"""
+    if not text or not labels:
+        return text
+    if re.search(r"(没有完全|不完全|放宽)", text[:160]):
+        return text
+    return f"没有完全符合你的条件（放宽了{'、'.join(labels)}），以下是建议：\n\n{text}"
 
 
 def ensure_web_label(text: str) -> str:
@@ -361,8 +390,10 @@ async def compose(*, query: str, intent: IntentResult, results: list, citations:
     这是「不联网、不冒充原文」前提下唯一能帮到用户的做法。
     """
     s = get_settings()
+    relaxed_labels = _relaxed_filters_from(results)
     if s.offline_mode:
         text = render_answer(intent, results, query)
+        text = ensure_relax_label(text, relaxed_labels)
         return (ensure_web_label(text) if web else text), "template"
     try:
         from ..llm.client import get_llm
@@ -390,10 +421,12 @@ async def compose(*, query: str, intent: IntentResult, results: list, citations:
             text = (await get_llm().generate(system, prompt, temperature=temp)).strip()
         if text:
             clean = sanitize(text)
+            clean = ensure_relax_label(clean, relaxed_labels)
             return (ensure_web_label(clean) if web else clean), "llm"
     except Exception as exc:  # noqa: BLE001
         log.warning("answer_llm_failed_fallback_template", error=str(exc))
     text = render_answer(intent, results, query)
+    text = ensure_relax_label(text, relaxed_labels)
     return (ensure_web_label(text) if web else text), "template"
 
 

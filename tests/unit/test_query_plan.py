@@ -3,11 +3,14 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from cookrag.agentic import critic_answer
 from cookrag.agentic.critic_answer import evaluate, evaluate_async
 from cookrag.agentic.query_plan import parse_plan, rule_plan
 from cookrag.common.models import Citation
 from cookrag.orchestrator.answer import _interleave_ids
+from cookrag.settings import get_settings
 
 
 def test_parse_clear_query_never_rewrites():
@@ -100,3 +103,25 @@ def test_interleave_keeps_every_sub_question_represented():
     groups = [["a1", "a2", "a3"], ["b1", "b2"], ["c1"]]
     ids = _interleave_ids(groups, per_group=2, limit=5)
     assert ids == ["a1", "b1", "c1", "a2", "b2"]
+
+
+@pytest.mark.skipif(not (get_settings().processed_dir / "recipes.jsonl").exists(),
+                    reason="需要本地语料验证实体快路径")
+async def test_clear_query_uses_rule_fast_path(monkeypatch):
+    import cookrag.agentic.query_plan as qp
+    import cookrag.llm.client as lc
+
+    monkeypatch.setattr(qp, "_cfg", lambda: {"enabled": True, "fast_path": True})
+    called: list[str] = []
+
+    class FakeLLM:
+        async def generate(self, *args, **kwargs):
+            called.append("llm")
+            return "{}"
+
+    monkeypatch.setattr(lc, "get_llm", lambda: FakeLLM())
+    plan = await qp.plan_query("黄油鸡怎么做")
+    assert plan.source == "rule"
+    assert plan.reason.startswith("规则快路径")
+    assert called == []
+    assert qp._rule_fast_path("这个怎么做") is None

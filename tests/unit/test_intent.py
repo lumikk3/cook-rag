@@ -81,3 +81,42 @@ def test_only_tool_becomes_filter_constraint():
     # 「厨房只有烤箱」应限定厨具；「微波炉热一下」只是做法，不能锁死候选
     assert classify_rule("厨房只有烤箱没有炒锅能做哪些菜").entities.tools == ["烤箱"]
     assert classify_rule("前一晚做好第二天微波炉热，推荐两个菜").entities.tools == []
+
+
+def test_technique_questions_with_dish_are_detail_not_meal_plan():
+    # 「先炸还是先炖、还有收汁火候」里的「顺序」曾把菜名题误判成配餐；
+    # 菜名 + 具体技法追问应走 recipe_detail，并只加词级晚交互、不拉图谱。
+    from cookrag.agentic.router import complexity, plan_channels
+    from cookrag.intent.classifier import classify_rule
+
+    cases = (
+        ("糖醋排骨怎么调汁才挂得住，先炸还是先炖哪个顺序更对，还有收汁火候怎么把握",
+         "糖醋排骨"),
+        ("水煮肉片的肉片怎么处理才嫩，和直接下锅比差在哪，另外最后泼的油要多热",
+         "水煮肉片"),
+    )
+    for q, dish in cases:
+        r = classify_rule(q)
+        assert r.type.value == "recipe_detail", q
+        assert r.entities.dish_name == dish
+        score, _ = complexity(q, conf=r.confidence, constraints=0)
+        plan = plan_channels(
+            r.type.value, uncertain=False, has_dish=True,
+            has_ingredients=bool(r.entities.ingredients), has_entities=False,
+            complexity_score=score, query=q)
+        assert plan.channels == ["vector", "keyword", "colbert"], (q, plan.channels)
+        assert plan.graph_mode == "off"
+
+
+def test_tool_word_is_not_promoted_to_dish_name():
+    # 「微波炉蛋糕」是菜名，「微波炉热一下」里的微波炉只是工具；
+    # 模糊匹配曾把「微波炉」本身当菜名，导致带饭题召回一堆微波炉甜点。
+    assert classify_rule("微波炉蛋糕怎么做").entities.dish_name == "微波炉蛋糕"
+    for q in ("微波炉怎么用", "带饭上班，第二天微波炉热，不要汤汤水水"):
+        assert classify_rule(q).entities.dish_name is None, q
+
+
+def test_tool_safety_question_is_knowledge_not_dish():
+    r = classify_rule("微波炉怎么加热食物比较安全")
+    assert r.type.value == "knowledge_query"
+    assert r.entities.dish_name is None

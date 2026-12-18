@@ -228,3 +228,109 @@ async def test_sub_retrieve_keeps_only_judged_candidates(monkeypatch):
     assert [r.data[0]["dish_id"] for r in results] == ["d1"]
     assert results[0].trace["sub_question"] == "配一道汤"
     assert [c.dish_id for c in citations] == ["d1"]
+
+
+def test_amount_check_accepts_duplicate_ingredient_amounts():
+    from cookrag.agentic.checks import check_amount_consistency
+
+    recipe = {"ingredients": [
+        {"name": "盐", "amount": 3.0},
+        {"name": "盐", "amount": 5.0},
+        {"name": "鸡腿肉", "amount": 500.0},
+    ]}
+    assert check_amount_consistency("盐 3g，鸡腿肉 500g", recipe) == (True, "ok")
+    assert check_amount_consistency("盐 9g，鸡腿肉 500g", recipe) == (
+        False, "amount_mismatch:盐")
+
+
+def test_amount_check_ignores_next_ingredient_and_accepts_raw_approx():
+    from cookrag.agentic.checks import check_amount_consistency
+
+    recipe = {"ingredients": [
+        {"name": "生姜", "amount": 10.0, "raw": "- 生姜 10g"},
+        {"name": "洋葱", "amount": 1.0, "raw": "- 洋葱 1 个（约 100g）"},
+        {"name": "水", "amount": 100.0, "raw": "- 水 100ml"},
+    ]}
+    # 「生姜、大蒜和水100ml」里的 100ml 不是生姜用量
+    assert check_amount_consistency("放生姜、大蒜和水100ml", recipe) == (True, "ok")
+    # 洋葱的近似重量 100g 也是合法用量
+    assert check_amount_consistency("放洋葱块约100g", recipe) == (True, "ok")
+    assert check_amount_consistency("放生姜 99g", recipe) == (False, "amount_mismatch:生姜")
+
+
+async def test_sub_retrieve_executes_reroute(monkeypatch):
+    import cookrag.orchestrator.orchestrator as om
+
+    orch = object.__new__(om.Orchestrator)
+    orch._offline = False
+    dispatch_calls: list[str] = []
+    judge_calls: list[int] = []
+
+    async def fake_dispatch(intent, query, out, uid, **kwargs):
+        dispatch_calls.append(query)
+        did = "d1" if len(dispatch_calls) == 1 else "d2"
+        cit = Citation(dish_id=did, display_name=did, source_path=f"{did}.md")
+        return [ToolResult(ok=True, data=[{"dish_id": did}], citations=[cit])], [cit], None
+
+    async def fake_judge_sub(*args, **kwargs):
+        judge_calls.append(1)
+        if len(judge_calls) == 1:
+            return JudgeVerdict("partial", "route_wrong", ["d1"], "reroute",
+                                0.6, "换一路试试", "llm")
+        return JudgeVerdict("relevant", "route_match", ["d2"], "accept",
+                            0.9, "换路后命中", "llm")
+
+    monkeypatch.setattr(orch, "_dispatch", fake_dispatch)
+    monkeypatch.setattr(orch, "_judge_sub", fake_judge_sub)
+    intent = IntentResult(type=IntentType.RECIPE_RECOMMEND, confidence=0.8,
+                          entities=Entities())
+    out: list[dict] = []
+    results, citations, verdict = await orch._sub_retrieve(
+        intent, "配一道汤", Filters(), ChannelPlan(["vector"], "test"), out, "u1", None)
+    assert len(dispatch_calls) == 2
+    assert [r.data[0]["dish_id"] for r in results] == ["d2"]
+    assert [c.dish_id for c in citations] == ["d2"]
+    assert verdict.usable is True
+    assert any(t["data"]["span"] == "reroute" and t["data"].get("scope") == "sub"
+               for t in out)
+
+
+async def test_sub_retrieve_uses_web_action(monkeypatch):
+    import cookrag.orchestrator.orchestrator as om
+
+    orch = object.__new__(om.Orchestrator)
+    orch._offline = False
+
+    async def fake_dispatch(*args, **kwargs):
+        cit = Citation(dish_id="d1", display_name="甲", source_path="d1.md")
+        return [ToolResult(ok=True, data=[{"dish_id": "d1"}], citations=[cit])], [cit], None
+
+    async def fake_judge_sub(*args, **kwargs):
+        return JudgeVerdict("irrelevant", "gold_missing", [], "web",
+                            0.6, "本地没有", "llm")
+
+    async def fake_call(name, out, **kwargs):
+        cit = Citation(dish_id="web", display_name="网页", source_path="https://x",
+                       source="web", url="https://x")
+        return ToolResult(ok=True, data=[{"title": "微波炉安全", "url": "https://x",
+                                          "snippet": "不要加热带壳鸡蛋"}],
+                          citations=[cit], trace={"provider": "tavily"})
+
+    class S:
+        web_search_enabled = True
+
+    monkeypatch.setattr(orch, "_dispatch", fake_dispatch)
+    monkeypatch.setattr(orch, "_judge_sub", fake_judge_sub)
+    monkeypatch.setattr(orch, "_call", fake_call)
+    monkeypatch.setattr(om, "get_settings", lambda: S())
+    intent = IntentResult(type=IntentType.KNOWLEDGE_QUERY, confidence=0.8,
+                          entities=Entities())
+    out: list[dict] = []
+    results, citations, verdict = await orch._sub_retrieve(
+        intent, "微波炉怎么安全加热", Filters(), ChannelPlan(["vector"], "test"),
+        out, "u1", None)
+    assert results and results[0].trace["provider"] == "tavily"
+    assert citations[0].source == "web"
+    assert verdict.usable is True
+    assert any(t["data"]["span"] == "web_search" and t["data"].get("scope") == "sub"
+               for t in out)

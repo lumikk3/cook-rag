@@ -1,21 +1,21 @@
 {
   "suite": "standard",
   "schema": 3,
-  "generated_at": "2026-12-19T01:34:36",
+  "generated_at": "2026-12-19T05:29:17",
   "scores": {
-    "generation": 0.9267,
+    "generation": 0.901,
     "retrieval": 1.0,
     "graph": 1.0,
-    "vision": 0.7177,
-    "intent": 1.0,
-    "route": 0.985,
-    "judge": 0.9533,
+    "vision": 0.586,
+    "intent": 0.9749,
+    "route": 1.0,
+    "judge": 1.0,
     "latency": 1.0,
     "stability": null,
     "cost": 0.9722
   },
   "composite": {
-    "score": 95.6,
+    "score": 94.35,
     "blocked": false,
     "failed_gates": [],
     "coverage": {
@@ -50,8 +50,8 @@
   "metrics": {
     "intent": {
       "n": 60,
-      "accuracy": 0.9,
-      "macro_f1": 0.9215,
+      "accuracy": 0.8833,
+      "macro_f1": 0.9104,
       "per_class": {
         "chitchat": {
           "precision": 0.8333,
@@ -96,20 +96,20 @@
           "support": 4
         },
         "recipe_detail": {
-          "precision": 0.75,
+          "precision": 0.7059,
           "recall": 1.0,
-          "f1": 0.8571,
+          "f1": 0.8276,
           "support": 12
         },
         "recipe_recommend": {
-          "precision": 0.875,
-          "recall": 0.6364,
-          "f1": 0.7368,
+          "precision": 0.8571,
+          "recall": 0.5455,
+          "f1": 0.6667,
           "support": 11
         }
       },
       "unclear_rate": 0.0,
-      "avg_attempts": 0.08,
+      "avg_attempts": 0.1,
       "verify": true,
       "failures": [
         {
@@ -141,6 +141,13 @@
           "attempts": 1
         },
         {
+          "query": "帮我挑几道椒盐排条",
+          "gold": "recipe_recommend",
+          "pred": "recipe_detail",
+          "source": "llm",
+          "attempts": 1
+        },
+        {
           "query": "想弄点酸辣蕨根粉吃",
           "gold": "recipe_recommend",
           "pred": "recipe_detail",
@@ -158,77 +165,29 @@
     },
     "route": {
       "n": 40,
-      "accuracy": 0.95,
-      "over_route_rate": 0.025,
+      "accuracy": 1.0,
+      "over_route_rate": 0.0,
       "colbert_need": 12,
-      "colbert_recall": 0.9167,
+      "colbert_recall": 1.0,
       "colbert_false_on": 0.0,
-      "failures": [
-        {
-          "query": "糖醋排骨怎么调汁才挂得住，先炸还是先炖哪个顺序更对，还有收汁火候怎么把握",
-          "expected": [
-            "vector",
-            "keyword",
-            "colbert"
-          ],
-          "actual": [
-            "vector",
-            "keyword",
-            "graph"
-          ],
-          "intent": "meal_plan"
-        },
-        {
-          "query": "水煮肉片的肉片怎么处理才嫩，和直接下锅比差在哪，另外最后泼的油要多热",
-          "expected": [
-            "vector",
-            "keyword",
-            "colbert"
-          ],
-          "actual": [
-            "vector",
-            "keyword",
-            "graph",
-            "colbert"
-          ],
-          "intent": "recipe_recommend"
-        }
-      ]
+      "failures": []
     },
     "retrieval": {
       "n": 40,
-      "recall_at_5": 0.9429,
-      "recall_at_10": 0.9714,
-      "precision_at_5": 0.4457,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "precision_at_5": 0.4514,
       "gold_recall_at_5": 1.0,
-      "knowledge_recall_at_5": 0.8,
+      "knowledge_recall_at_5": 1.0,
       "knowledge_n": 5,
-      "mrr": 0.9321,
-      "ndcg_at_10": 0.93,
+      "mrr": 0.9714,
+      "ndcg_at_10": 0.9676,
       "no_answer_correct": 1.0,
-      "failures": [
-        {
-          "query": "微波炉怎么加热食物比较安全",
-          "stage": "retrieve",
-          "kind": "knowledge",
-          "detail": "前5未满足判据：['微波炉荷包蛋', '微波炉鸡蛋羹', '微波炉蛋糕']"
-        },
-        {
-          "query": "有五香粉，但不要料酒，能做什么",
-          "stage": "retrieve",
-          "kind": "constraint",
-          "detail": "前5未满足判据：[]"
-        },
-        {
-          "query": "有五香粉，但不要料酒，能做什么",
-          "stage": "judge",
-          "detail": "误拦:gold_missing"
-        }
-      ],
+      "failures": [],
       "judge": {
         "precision": 1.0,
-        "recall": 0.9714,
-        "false_block_rate": 0.0286,
+        "recall": 1.0,
+        "false_block_rate": 0.0,
         "false_pass_rate": 0.0
       }
     },
@@ -241,24 +200,24 @@
       "substitute_evidence_rate": null,
       "global_coverage": null,
       "evidence_chunk_id_rate": 1.0,
-      "local_p95_ms": 33.6,
+      "local_p95_ms": 19.9,
       "global_p95_ms": null,
       "backend": "neo4j",
       "failures": [],
       "ablation": {
         "n": 40,
-        "recall_at_5_off": 0.85,
-        "recall_at_5_on": 0.85,
+        "recall_at_5_off": 0.9,
+        "recall_at_5_on": 0.9,
         "delta": 0.0,
-        "top1_off": 0.6,
-        "top1_on": 0.6,
+        "top1_off": 0.625,
+        "top1_on": 0.625,
         "top1_delta": 0.0,
         "violation_off": 0.05,
         "violation_on": 0.05,
         "violation_delta": 0.0,
         "constraint_cases": 20,
-        "avg_ms_off": 3179.9,
-        "avg_ms_on": 3210.7,
+        "avg_ms_off": 2508.1,
+        "avg_ms_on": 2510.9,
         "meets_target": false,
         "conclusion": "无正向增量：约束由检索层硬过滤保证，图在召回/排序上没有正收益（recall@5 +0.00、top1 +0.00、违规率 +0%）；图的价值只剩证据可溯源与概览检索，权重不宜高"
       }
@@ -270,28 +229,28 @@
       "top3_accuracy": 0.5345,
       "e2e": {
         "n": 20,
-        "top1_accuracy": 0.65,
-        "top3_accuracy": 0.75,
-        "hard_wrong_rate": 0.0,
+        "top1_accuracy": 0.7,
+        "top3_accuracy": 0.8,
+        "hard_wrong_rate": 0.05,
         "vlm_used_n": 18,
         "vlm_failed_n": 0,
-        "high_rate": 0.2,
-        "high_precision": 1.0
+        "high_rate": 0.15,
+        "high_precision": 0.6667
       },
       "hybrid": {
         "n": 20,
-        "top1_accuracy": 0.65,
-        "top3_accuracy": 0.75,
-        "hard_wrong_rate": 0.0,
+        "top1_accuracy": 0.7,
+        "top3_accuracy": 0.8,
+        "hard_wrong_rate": 0.05,
         "vlm_used_n": 18,
         "vlm_failed_n": 0,
-        "high_rate": 0.2,
-        "high_precision": 1.0
+        "high_rate": 0.15,
+        "high_precision": 0.6667
       },
       "hard_wrong_rate": 0.125,
       "hard_wrong_n": 8,
-      "clip_p50_ms": 386.1,
-      "clip_p95_ms": 479.1,
+      "clip_p50_ms": 255.2,
+      "clip_p95_ms": 317.8,
       "coverage": "174/393",
       "gallery": 346,
       "notes": [
@@ -365,28 +324,28 @@
     "generation": {
       "n": 8,
       "refusal_accuracy": 1.0,
-      "citation_precision": 1.0,
+      "citation_precision": 0.75,
       "web_label_compliance": 1.0,
-      "format_compliance": 1.0,
-      "faithfulness": 0.8267,
-      "faithfulness_n": 3,
-      "faithfulness_unjudged": 1,
-      "relevance": 0.8125,
+      "format_compliance": 0.875,
+      "faithfulness": 0.8454,
+      "faithfulness_n": 4,
+      "faithfulness_unjudged": 0,
+      "relevance": 1.0,
       "relevance_n": 4,
       "latency": {
         "n": 8,
-        "p50_ms": 17321,
-        "p90_ms": 22411,
-        "p95_ms": 29218,
-        "max_ms": 29218,
+        "p50_ms": 10566,
+        "p90_ms": 15162,
+        "p95_ms": 17729,
+        "max_ms": 17729,
         "timeout_rate": 0.0,
         "clean_n": 8,
-        "p50_clean_ms": 17321,
-        "p90_clean_ms": 22411,
-        "p95_clean_ms": 29218
+        "p50_clean_ms": 10566,
+        "p90_clean_ms": 15162,
+        "p95_clean_ms": 17729
       },
       "stage_ms": {
-        "memory": 3959,
+        "memory": 2598,
         "profile": 0,
         "query_plan": 0,
         "intent_ft": 0,
@@ -394,8 +353,8 @@
         "context": 0,
         "route": 0,
         "route_target": 0,
-        "tool_call": 4,
-        "context_budget": 12711,
+        "tool_call": 1,
+        "context_budget": 8530,
         "answer_check": 0,
         "answer": 0,
         "critic_answer": 1,
@@ -405,8 +364,6 @@
         "judge": 0,
         "web_search": 0,
         "reflex": 0,
-        "expand_filters": 0,
-        "reflex_exhausted": 0,
         "dish_absent": 0
       },
       "llm_calls": {
@@ -415,9 +372,11 @@
       },
       "failures": [
         {
-          "query": "黄油鸡怎么做",
-          "stage": "retrieve",
-          "detail": "无引用"
+          "query": "惠灵顿牛排怎么做",
+          "stage": "generate",
+          "detail": [
+            "numbering"
+          ]
         }
       ]
     },
@@ -569,5 +528,5 @@
     "cost": 0.02
   },
   "baseline_score": 92.19,
-  "delta": 3.41
+  "delta": 2.16
 }

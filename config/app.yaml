@@ -24,6 +24,7 @@ app:
     max_actions: 3                # rewrite1 + expand1 + web1
   query_plan:
     enabled: true                 # LLM 判断清晰度/复杂度；离线自动退回规则
+    fast_path: true               # 明确菜名/食材/短知识问句直接走规则，省 3-6s
     timeout_s: 4.0                # 单次判定预算；超时直接走规则兜底，不拖慢检索
     max_sub_questions: 4
     max_tokens: 500

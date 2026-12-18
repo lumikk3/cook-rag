@@ -218,7 +218,7 @@ def main() -> None:
         f"- 约束抽取准确率：{overall['extract_accuracy']:.4f}",
         f"- 全量召回均值：{overall['mean_recall']:.4f}（{overall['eligible_cases']} 条有可召回菜）",
         f"- 需放宽约束：{len(needs_relax)} 条（时间/厨具在语料里无解；"
-        f"生产链路不自动放宽，显式 relax_filters 只放宽难度）；"
+        f"生产链路无解兜底会保留主食材/忌口，仅放宽时间/厨具/难度/类目并在答案标注）；"
         f"完全无解：{len(unsatisfiable)} 条",
         f"- 精确率均值：{overall['mean_precision']:.4f}；多食材覆盖均值：{overall['mean_coverage']:.4f}"
         f"（top5 指标只统计有可召回菜的用例）",

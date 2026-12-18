@@ -738,11 +738,16 @@ class Orchestrator:
                 return
 
             # ---- 长期画像注入检索过滤 ----
-            merged = list(intent.entities.exclusions)
+            query_exclusions, group_flex = _adjust_group_exclusions(
+                query, list(intent.entities.exclusions))
+            merged = list(query_exclusions)
             for e in hard_exclusions(profile_items):
                 if e not in merged:
                     merged.append(e)
             intent.entities.exclusions = merged
+            if group_flex and out is not None:
+                out.append(self._trace("exclusion_adjust", dropped=group_flex,
+                                       reason="混合口味聚餐，不当成全桌忌口"))
 
             # ---- P1 引导式追问：完全没条件时先问方向 ----
             need, question, options = clarify_check(
@@ -1016,6 +1021,16 @@ class Orchestrator:
 
             if sql_res is not None:
                 results = list(results) + [sql_res]
+            # 严格条件无解时，给「放宽建议」而不是一句“查不到”。主食材/忌口/租户
+            # 不参与放宽；时间/厨具/难度/类目只是软条件，放宽后在答案里明确标注。
+            if give_up or not results or (intent.type == IntentType.MEAL_PLAN
+                                            and _meal_plan_empty(results)):
+                relaxed = await self._relaxed_fallback(
+                    intent, resolved, filters, plan, out, uid, pref_terms)
+                if relaxed:
+                    results, citations = relaxed
+                    give_up = False
+                    source = "kb"
             if out:
                 for ev in out:
                     yield ev
@@ -1852,18 +1867,98 @@ class Orchestrator:
     async def _sub_retrieve(self, intent: IntentResult, sub: str, filters: Filters,
                             plan: ChannelPlan, out: list[dict] | None, uid: str,
                             preference_terms: list[str] | None):
-        """单个子问题：检索 → 子 judge → 只保留 judge 认可的候选。"""
+        """单个子问题：检索 → 子 judge → 执行 judge 动作 → 只留认可候选。"""
         results, citations, _ = await self._dispatch(
             intent, sub, out, uid, filters=filters, plan=plan,
             rerank_query=sub, preference_terms=preference_terms)
         if not results:
             return [], [], None
         verdict = await self._judge_sub(intent, sub, filters, results, out)
+        if verdict.action == "reroute":
+            results, citations, verdict = await self._sub_reroute(
+                intent, sub, filters, plan, verdict, out, uid, preference_terms)
+        elif verdict.action == "web":
+            results, citations, verdict = await self._sub_web(
+                sub, filters, results, citations, verdict, out)
+        elif verdict.action == "relax_filters" and filters.max_difficulty is not None:
+            soft = filters.model_copy(update={"max_difficulty": None})
+            if out is not None:
+                out.append(self._trace("relax_filters", scope="sub", sub=sub[:80],
+                                       dropped=["max_difficulty"]))
+            results, citations, _ = await self._dispatch(
+                intent, sub, out, uid, filters=soft, plan=plan,
+                rerank_query=sub, preference_terms=preference_terms)
+            if results:
+                verdict = await self._judge_sub(intent, sub, soft, results, out)
         if not verdict.usable:
             return [], [], verdict
         kept_results, kept_citations = self._keep(
             results, citations, set(verdict.usable_ids))
         return self._tag_sub_results(kept_results, sub), kept_citations, verdict
+
+    async def _sub_reroute(self, intent: IntentResult, sub: str, filters: Filters,
+                           plan: ChannelPlan, verdict: JudgeVerdict,
+                           out: list[dict] | None, uid: str,
+                           preference_terms: list[str] | None):
+        new_plan = fallback_plan(plan.channels, verdict.cause,
+                                 graph_mode=getattr(plan, "graph_mode", "off"))
+        if out is not None:
+            out.append(self._trace("reroute", scope="sub", sub=sub[:80],
+                                   **new_plan.to_trace()))
+        results, citations, _ = await self._dispatch(
+            intent, sub, out, uid, filters=filters, plan=new_plan,
+            rerank_query=sub, preference_terms=preference_terms)
+        if not results:
+            return [], [], verdict
+        verdict = await self._judge_sub(intent, sub, filters, results, out)
+        return results, citations, verdict
+
+    async def _sub_web(self, sub: str, filters: Filters, results: list, citations: list,
+                       verdict: JudgeVerdict, out: list[dict] | None):
+        if not get_settings().web_search_enabled or self._offline:
+            if out is not None:
+                out.append(self._trace("web_unavailable", scope="sub", sub=sub[:80],
+                                       reason="联网未开启或离线模式"))
+            return results, citations, verdict
+        web_q = web_safe_query(sub)
+        web = await self._call("web_search", out, query=web_q)
+        if out is not None and web.trace:
+            out.append(self._trace("web_search", scope="sub", sub=sub[:80], **{
+                **web.trace, "adopted": bool(web.ok and web.data),
+                "query_filtered": web_q != sub,
+                "error": None if web.ok else (web.error_type or "empty"),
+                "reason": f"judge:{verdict.cause}/{verdict.action}",
+            }))
+        if web.ok and web.data:
+            return [web], list(web.citations), JudgeVerdict(
+                "relevant", "web_fallback", ["web"], "accept", 0.8,
+                "子问题本地候选不足，已联网补充", "web")
+        return results, citations, verdict
+
+    async def _relaxed_fallback(self, intent: IntentResult, query: str, filters: Filters,
+                                plan: ChannelPlan, out: list[dict] | None, uid: str,
+                                preference_terms: list[str] | None):
+        """严格过滤为空时的显式放宽：保留主食材/忌口，只放宽软条件并打标。"""
+        soft, dropped = _relax_filters(filters)
+        if not dropped:
+            return None
+        results, citations, _ = await self._dispatch(
+            intent, query, out, uid, filters=soft, plan=plan,
+            rerank_query=query, preference_terms=preference_terms)
+        if not results:
+            return None
+        tagged = []
+        for r in results:
+            if not isinstance(r, ToolResult):
+                continue
+            tr = dict(r.trace or {})
+            tr.update({"relaxed": True, "relaxed_filters": dropped,
+                       "relaxed_note": "没有完全满足原始条件，仅放宽这些软条件"})
+            tagged.append(r.model_copy(update={"trace": tr}))
+        if out is not None:
+            out.append(self._trace("relaxed_fallback", dropped=dropped,
+                                   candidates=len(tagged)))
+        return tagged, list(citations)
 
     async def _judge_sub(self, intent: IntentResult, sub: str, filters: Filters,
                          results: list, out: list[dict] | None) -> JudgeVerdict:
@@ -2134,6 +2229,46 @@ class Orchestrator:
         cal = await self._call("calc_portion", out, dish_id=dish_id,
                                servings=intent.entities.servings)
         return [det, cal], det.citations, None
+
+
+def _relax_filters(filters: Filters) -> tuple[Filters, list[str]]:
+    """无解兜底只放宽软条件；主食材、忌口和租户隔离必须保留。"""
+    update: dict = {}
+    dropped: list[str] = []
+    if filters.max_time_minutes is not None:
+        update["max_time_minutes"] = None
+        dropped.append("max_time_minutes")
+    if filters.tools:
+        update["tools"] = []
+        dropped.append("tools")
+    if filters.max_difficulty is not None:
+        update["max_difficulty"] = None
+        dropped.append("max_difficulty")
+    if filters.category:
+        update["category"] = []
+        dropped.append("category")
+    return filters.model_copy(update=update), dropped
+
+
+def _meal_plan_empty(results: list) -> bool:
+    """配餐工具返回了结构但一个槽位都没填上。"""
+    if not results:
+        return True
+    for r in results:
+        if isinstance(r, ToolResult) and isinstance(r.data, dict) and "filled" in r.data:
+            return int(r.data.get("filled") or 0) == 0
+    return False
+
+
+def _adjust_group_exclusions(query: str, exclusions: list[str]) -> tuple[list[str], list[str]]:
+    """混合口味聚餐：「有人不吃辣、有人无辣不欢」不能把辣当成全桌忌口。"""
+    mixed_spicy = (re.search(r"有人.{0,8}不吃(?:辣|麻辣)", query or "")
+                   and re.search(r"(?:无辣不欢|爱吃辣|喜欢吃辣|要辣)", query or ""))
+    if not mixed_spicy:
+        return list(exclusions), []
+    kept = [e for e in exclusions if e not in ("辣", "麻辣")]
+    dropped = [e for e in exclusions if e in ("辣", "麻辣")]
+    return kept, dropped
 
 
 def _is_negated_ingredient(text: str, ingredient: str) -> bool:

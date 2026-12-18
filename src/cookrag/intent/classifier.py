@@ -19,7 +19,9 @@ from .lexicon import infer_flavors
 
 log = get_logger("intent")
 
-_DETAIL = re.compile(r"(怎么做|做法|步骤|教程|怎么炒|怎么煮|教我做|如何做|怎么做菜|的做法)")
+_DETAIL = re.compile(
+    r"(怎么做|做法|步骤|教程|怎么炒|怎么煮|教我做|如何做|怎么做菜|的做法|"
+    r"怎么(?:调|炸|炖|煎|蒸|切|处理|把握))")
 _PORTION = re.compile(
     r"(\d+)\s*个?\s*(?:人份|人吃|人)|做给\s*(\d+)\s*个?\s*(?:人份|人)|"
     r"够\s*(\d+)\s*个?\s*(?:人份|人)|分量|翻倍|减半")
@@ -45,7 +47,8 @@ _KNOWLEDGE = re.compile(r"(为什么|怎么判断|油温|技巧|原理|如何挑
                         r"放多少|要放多少|放几克|多少(盐|糖|油|克))")
 # 「怎么用微波炉 / 烤箱怎么使用」这类问厨具用法的句子，规则直接判知识题，
 # 不再让 FastText 的低置信 out_of_scope 和 LLM 复核来回改判。
-_USAGE = re.compile(r"(怎么用|怎样用|如何使用|怎么使用|用法|怎么操作|使用说明)")
+_USAGE = re.compile(r"(怎么用|怎样用|如何使用|怎么使用|用法|怎么操作|使用说明|"
+                    r"怎么加热|怎么清洁|怎么清洗|怎么预热)")
 # 「想吃红烧肉」「来点下饭菜」这类明确的想吃/要菜意愿，即使菜名不在库里也是推荐需求
 _CRAVING = re.compile(r"(想吃|要吃|想来|来点|来个|想吃点|做点|整点)")
 # 「想吃牛肉」里的牛肉是食材，不是菜名。原来只认「有/用/加」，这类渴望句
@@ -72,6 +75,7 @@ _TOOL_WORDS = {
     "平底锅": ("平底锅",),
     "蒸锅": ("蒸锅",),
 }
+_TOOL_NAME_SET = {w for words in _TOOL_WORDS.values() for w in words}
 
 
 def _cn_number(text: str) -> int | None:
@@ -173,7 +177,8 @@ def _match_dish_name(query: str, names: set[str]) -> str | None:
     m = _DISH_Q.match(query)
     term = (m.group(1).strip() if m else "")
     if len(term) >= 2 and not term.startswith(("这", "那", "它")):
-        return term
+        if term not in _TOOL_NAME_SET:
+            return term
     # 1) 精确：已知菜名是 query 的子串（取最长）
     for name in sorted(names, key=len, reverse=True):
         if name and name in query:
@@ -186,7 +191,7 @@ def _match_dish_name(query: str, names: set[str]) -> str | None:
             sub = query[i:j]
             if len(sub) < 3 or sub in _NAME_STOPS or sub in _GENERIC_FOOD:
                 continue
-            if _is_ingredient_name(sub):
+            if sub in _TOOL_NAME_SET or _is_ingredient_name(sub):
                 continue
             if any(sub in n for n in names):
                 if len(sub) > len(best):
@@ -389,6 +394,10 @@ def classify_rule(query: str, dish_names: set[str] | None = None) -> IntentResul
         return IntentResult(type=IntentType.PREFERENCE_UPDATE, confidence=0.8, entities=ent)
     if _SUBSTITUTE.search(query):
         return IntentResult(type=IntentType.INGREDIENT_SUBSTITUTE, confidence=0.8, entities=ent)
+    # 菜名 + 具体技法追问（怎么调汁/怎么处理）优先按单菜做法回答；
+    # 「顺序」「火候」这些词也会命中配餐规则，不能反客为主。
+    if ent.dish_name and _DETAIL.search(query):
+        return IntentResult(type=IntentType.RECIPE_DETAIL, confidence=0.85, entities=ent)
     if _MEALPLAN.search(query):
         return IntentResult(type=IntentType.MEAL_PLAN, confidence=0.75, entities=ent)
     if _PORTION.search(query):
@@ -399,8 +408,6 @@ def classify_rule(query: str, dish_names: set[str] | None = None) -> IntentResul
     # 「怎么用微波炉」：问的是知识文档里的厨具用法，不是推荐菜，也不是库外闲聊
     if _USAGE.search(query) and any(n in query for n in _load_knowledge_names()):
         return IntentResult(type=IntentType.KNOWLEDGE_QUERY, confidence=0.86, entities=ent)
-    if ent.dish_name and _DETAIL.search(query):
-        return IntentResult(type=IntentType.RECIPE_DETAIL, confidence=0.85, entities=ent)
     if ent.dish_name and _FOOD_ASK.search(query):
         # 「我对花生过敏，还能吃宫保鸡丁吗」要按这道菜的实际用料回答（含花生 150g）
         return IntentResult(type=IntentType.RECIPE_DETAIL, confidence=0.8, entities=ent)

@@ -9,23 +9,42 @@ import re
 from ..common.models import Citation
 
 _AMOUNT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(克|g|千克|kg|毫升|ml|个|颗|根|片|块|勺)")
+_AMOUNT_SPLIT = re.compile(r"[、，,。；;\n（）()]")
+
+
+def _valid_amounts(ing: dict) -> set[float]:
+    """菜谱里同一食材的合法用量：主用量 + 原文括注里的近似值。"""
+    out: set[float] = set()
+    amt = ing.get("amount")
+    if amt is not None:
+        out.add(float(amt))
+    for m in _AMOUNT_RE.finditer(str(ing.get("raw") or "")):
+        out.add(float(m.group(1)))
+    return out
 
 
 def check_amount_consistency(answer: str, cited_recipe: dict | None) -> tuple[bool, str]:
     """答案里出现的食材用量应与引用菜谱一致（不凭空捏造数字）。"""
     if not cited_recipe:
         return True, "no_cited_recipe"
-    ings = {i["name"]: i.get("amount") for i in cited_recipe.get("ingredients", [])}
-    for name, amt in ings.items():
-        if amt is None:
-            continue
+    # 同一食材可能在用料表出现多次（例如腌料 3g 盐、酱汁 5g 盐）。
+    # 用 dict 只保留最后一个会误判答案里的第一个用量，这里收集全部合法值。
+    amounts: dict[str, set[float]] = {}
+    for i in cited_recipe.get("ingredients", []):
+        name = str(i.get("name") or "")
+        valid = _valid_amounts(i)
+        if name and valid:
+            amounts.setdefault(name, set()).update(valid)
+    for name, valid in amounts.items():
         # 在答案中找该食材后的数字，若与菜谱不符则不一致
         idx = answer.find(name)
         if idx < 0:
             continue
-        window = answer[idx: idx + len(name) + 12]
+        # 只看到下一个标点为止：「生姜、大蒜和水100ml」不能把 100ml 算到生姜头上
+        window = answer[idx + len(name): idx + len(name) + 20]
+        window = _AMOUNT_SPLIT.split(window, maxsplit=1)[0]
         m = _AMOUNT_RE.search(window)
-        if m and abs(float(m.group(1)) - float(amt)) > 0.01:
+        if m and not any(abs(float(m.group(1)) - amt) <= 0.01 for amt in valid):
             return False, f"amount_mismatch:{name}"
     return True, "ok"
 

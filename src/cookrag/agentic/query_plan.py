@@ -22,6 +22,9 @@ log = get_logger("query_plan")
 
 _MAX_REWRITE_CHARS = 120
 _JSON = re.compile(r"\{.*\}", re.S)
+# 指代/多目标连接词：出现时必须让 LLM 结合记忆判断，不能走规则快路径
+_ANAPHORA = re.compile(r"(这|那|它|上面|刚才|之前|哪个|哪一个)")
+_COMPLEX = re.compile(r"(还是|或者|另外|顺便|再问)")
 
 SYSTEM = """你是菜谱助手的查询理解器，只做三件事，不要回答做菜问题本身。
 
@@ -138,6 +141,25 @@ def parse_plan(raw: str, *, query: str, resolved: str = "", max_sub: int = 4) ->
     )
 
 
+def _rule_fast_path(query: str) -> QueryPlan | None:
+    """实体/结构已经明确的短问句直接走规则，省掉 3-6s 的 QueryPlan LLM。"""
+    q = (query or "").strip()
+    if not q or len(q) > 40 or _ANAPHORA.search(q) or _COMPLEX.search(q):
+        return None
+    from ..intent.classifier import classify_rule
+
+    result = classify_rule(q)
+    ent = result.entities
+    if (ent.dish_name or ent.ingredients or ent.exclusions
+            or ent.time_limit is not None or ent.servings is not None):
+        return rule_plan(q, reason="规则快路径：实体明确")
+    if should_decompose(q):
+        return rule_plan(q, reason="规则快路径：结构可拆")
+    if len(q) <= 30 and result.type.value in ("knowledge_query", "recipe_detail"):
+        return rule_plan(q, reason="规则快路径：明确做法/知识问句")
+    return None
+
+
 async def plan_query(query: str, *, resolved: str = "", history_text: str = "",
                      summary: str = "", profile_text: str = "",
                      offline: bool = False) -> QueryPlan:
@@ -147,6 +169,10 @@ async def plan_query(query: str, *, resolved: str = "", history_text: str = "",
         return rule_plan(query)
     if len((query or "").strip()) < 2:
         return rule_plan(query, reason="问题过短，不需要判断")
+    if cfg.get("fast_path", True):
+        fast = _rule_fast_path(query)
+        if fast is not None:
+            return fast
 
     max_sub = int(cfg.get("max_sub_questions", 4))
     user = (
