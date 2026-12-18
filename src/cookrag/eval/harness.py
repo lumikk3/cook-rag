@@ -60,6 +60,25 @@ async def run_case(query: str, *, session_id: str | None = None,
     return rec
 
 
+async def run_turn(query: str, *, session_id: str, user_id: str = "eval",
+                   emit_trace: bool = True, mode: str | None = None) -> dict:
+    """多轮评测用：按 HTTP 入口的语义写会话历史，再跑一轮。
+
+    此前 run_case 只读不写 history——进程内评测里每一轮都是孤立单轮，
+    多轮指代/话题延续根本没被真正测过（线上则由 routes_chat 负责写）。
+    """
+    from ..memory.store import get_session_store
+
+    store = get_session_store()
+    await store.append(session_id, "user", query, uid=user_id)
+    rec = await run_case(query, session_id=session_id, user_id=user_id,
+                         emit_trace=emit_trace, mode=mode)
+    answer = (rec.get("answer") or "").strip()
+    if answer and not rec.get("error"):
+        await store.append(session_id, "assistant", answer, uid=user_id)
+    return rec
+
+
 def span(rec: dict, name: str) -> dict | None:
     for t in rec.get("traces", []):
         if t.get("span") == name:

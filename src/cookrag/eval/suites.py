@@ -408,11 +408,21 @@ def _evidence_of(citations: list[dict]) -> str:
         r = recipes.get(str(c.get("dish_id") or ""))
         if not r:
             continue
-        ings = "、".join(f"{i.get('name')}{i.get('amount') or ''}{i.get('unit') or ''}"
+        ings = "、".join((i.get("raw") or "").lstrip("- ").strip()
+                        or f"{i.get('name')}{i.get('amount') or ''}{i.get('unit') or ''}"
                         for i in (r.get("ingredients") or []))
         steps = "；".join(f"{s.get('index') or n + 1}.{s.get('action', '')}"
                          for n, s in enumerate(r.get("steps") or []))
-        parts.append(f"{r['display_name']}：用时 {r.get('time_minutes') or '未写'} 分钟，"
+        # 知识文档（tips/learn）没有用料和步骤，正文全在 intro/tips 里。
+        # 只拼「用时/难度/步骤」会让判官看到一份空文档，把真实引用判成越界。
+        intro = str(r.get("intro") or "").strip()
+        tips = "；".join(str(t).strip() for t in (r.get("tips") or []) if str(t).strip())
+        body = ""
+        if intro:
+            body += f"概述：{intro[:1800]}。"
+        if tips:
+            body += f"要点：{tips[:800]}。"
+        parts.append(f"{r['display_name']}：{body}用时 {r.get('time_minutes') or '未写'} 分钟，"
                      f"难度 {r.get('difficulty') or '未写'}/5，份量 {r.get('servings') or '未写'}。"
                      f"用料：{ings}。步骤：{steps}")
     return "\n".join(parts)
