@@ -108,6 +108,25 @@ def test_cheap_rank_prefers_more_ingredient_coverage():
     assert ranked[0].dish_id == "soup/牛肉土豆汤"
 
 
+def test_cheap_rank_ignores_graph_score_scale():
+    # 图命中带的是图相关度（约 1.0），语义命中是 RRF 分（约 0.03）。
+    # 两者直接混排会让图候选占满 cross-encoder 候选，知识/明确菜名的 gold 被截掉。
+    pipe = object.__new__(RetrievalPipeline)
+    pipe._meta_cache = {
+        "tips/advanced/油温判断技巧": {"ingredient_names": []},
+        "meat_dish/山西过油肉": {"ingredient_names": ["猪肉"]},
+        "aquatic/黄油煎虾": {"ingredient_names": ["虾"]},
+    }
+    hits = [
+        Hit(dish_id="aquatic/黄油煎虾", channel="graph", score=1.035),
+        Hit(dish_id="tips/advanced/油温判断技巧", channel="keyword", score=0.053),
+        Hit(dish_id="meat_dish/山西过油肉", channel="keyword", score=0.046),
+    ]
+    ranked = pipe._cheap_rank(hits, Filters(), ["aquatic/黄油煎虾"])
+    assert ranked[0].dish_id == "tips/advanced/油温判断技巧"
+    assert ranked[-1].dish_id == "aquatic/黄油煎虾"
+
+
 @NEED_CORPUS
 def test_metadata_recall_respects_ingredient_and_exclusion():
     from cookrag.retrieval.pipeline import RetrievalPipeline as RP

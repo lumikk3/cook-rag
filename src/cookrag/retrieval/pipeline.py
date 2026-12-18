@@ -277,8 +277,9 @@ class RetrievalPipeline:
                 if len(final) < 5:
                     final.append(hit)
                 else:
-                    # 换掉最后一条非 pinned 的候选，保住约束菜的位次
-                    for idx in range(len(final) - 1, -1, -1):
+                    # 只在前 5 名内替换非 pinned 候选。target_n 从 5 提到 8 后，
+                    # 从末尾替换会把保底菜放到第 7-8 位，等于没有保底。
+                    for idx in range(4, -1, -1):
                         if final[idx].dish_id not in set(pinned):
                             final[idx] = hit
                             break
@@ -570,18 +571,20 @@ class RetrievalPipeline:
     def _cheap_rank(self, hits: list[Hit], f: Filters,
                     pinned: list[str],
                     preference_terms: list[str] | None = None) -> list[Hit]:
-        """确定性预排：融合分 + 食材命中 + 主料命中 + 图约束保底 + 画像偏好。"""
+        """确定性预排：融合分 + 食材命中 + 主料命中 + 画像偏好。"""
         meta = self._meta()
-        pin = set(pinned or [])
         terms = [str(t) for t in (f.include_ingredients or [])]
         prefs = [str(t).strip() for t in (preference_terms or []) if str(t).strip()]
         scored: list[tuple[float, int, Hit]] = []
         for idx, h in enumerate(hits):
             m = meta.get(h.dish_id) or {}
             names = list(m.get("ingredient_names") or [])
-            score = float(h.score or 0.0)
-            if h.dish_id in pin:
-                score += 2.0
+            # 图通道不参与 RRF（见 retrieve 内的 DECISION），它的 Hit.score 是图相关度，
+            # 与 RRF 分不在同一量纲。直接相加会让图候选（约 1.0）压过所有语义命中
+            # （约 0.03），知识题和明确菜名的 gold 连 cross-encoder 都进不去。
+            # 图保底不在这里加分：pinned 在重排后单独插进前 5，避免几十条图候选
+            # 同时被抬高、把语义排序整体挤掉。
+            score = 0.0 if h.channel == "graph" else float(h.score or 0.0)
             if terms:
                 matched_terms = [t for t in terms if has_ingredient(names, t)]
                 if matched_terms:

@@ -36,7 +36,7 @@
   延迟更高），因此权重降到 6%；但修复社区摘要落库后，全局概览问句的品类覆盖达到
   0.9（9/10），这块价值单独保留，不吹成排序提升。拍照找菜 top1 0.41 / 端到端 0.60，
   不吹成「已解决」。
-- **工程完整度**：197 条后端单测 + 29 条前端测试、CI、Dockerfile、MCP server、多租户、
+- **工程完整度**：198 条后端单测 + 29 条前端测试、CI、Dockerfile、MCP server、多租户、
   审计、限流、PII/注入防护、结构化日志、SSE 流式。
 
 ## 架构
@@ -156,7 +156,7 @@ python -m uvicorn cookrag.main:app --port 8000
 
 | 命令 | 作用 |
 |---|---|
-| `make test` | 197 条后端单测（含查询理解/反思/召回/P0 正确性） |
+| `make test` | 198 条后端单测（含查询理解/反思/召回/P0 正确性） |
 | `cd web && npm test` | 29 条前端测试 |
 | `make eval-fast` | 意图/路由/检索/安全快集 |
 | `python scripts/run_eval.py --suite standard --stable-fast` | 加 judge + 生成 |

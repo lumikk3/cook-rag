@@ -1,21 +1,21 @@
 {
   "suite": "standard",
   "schema": 3,
-  "generated_at": "2026-12-18T01:13:49",
+  "generated_at": "2026-12-19T01:34:36",
   "scores": {
-    "generation": 0.8933,
+    "generation": 0.9267,
     "retrieval": 1.0,
     "graph": 1.0,
-    "vision": 0.7003,
-    "intent": 0.9167,
-    "route": 1.0,
-    "judge": 1.0,
+    "vision": 0.7177,
+    "intent": 1.0,
+    "route": 0.985,
+    "judge": 0.9533,
     "latency": 1.0,
     "stability": null,
-    "cost": 0.9578
+    "cost": 0.9722
   },
   "composite": {
-    "score": 94.26,
+    "score": 95.6,
     "blocked": false,
     "failed_gates": [],
     "coverage": {
@@ -39,7 +39,7 @@
     "false_block": true
   },
   "quality_gates": {
-    "vision_hard_wrong": false
+    "vision_hard_wrong": true
   },
   "env": {
     "reliable": true,
@@ -50,8 +50,8 @@
   "metrics": {
     "intent": {
       "n": 60,
-      "accuracy": 0.9167,
-      "macro_f1": 0.936,
+      "accuracy": 0.9,
+      "macro_f1": 0.9215,
       "per_class": {
         "chitchat": {
           "precision": 0.8333,
@@ -78,9 +78,9 @@
           "support": 3
         },
         "out_of_scope": {
-          "precision": 0.6364,
+          "precision": 1.0,
           "recall": 0.875,
-          "f1": 0.7368,
+          "f1": 0.9333,
           "support": 8
         },
         "portion_calc": {
@@ -91,33 +91,40 @@
         },
         "preference_update": {
           "precision": 1.0,
-          "recall": 1.0,
-          "f1": 1.0,
+          "recall": 0.75,
+          "f1": 0.8571,
           "support": 4
         },
         "recipe_detail": {
-          "precision": 1.0,
+          "precision": 0.75,
           "recall": 1.0,
-          "f1": 1.0,
+          "f1": 0.8571,
           "support": 12
         },
         "recipe_recommend": {
-          "precision": 1.0,
+          "precision": 0.875,
           "recall": 0.6364,
-          "f1": 0.7778,
+          "f1": 0.7368,
           "support": 11
         }
       },
-      "unclear_rate": 0.0833,
-      "avg_attempts": 0.25,
+      "unclear_rate": 0.0,
+      "avg_attempts": 0.08,
       "verify": true,
       "failures": [
         {
           "query": "想弄点皮蛋豆腐吃",
           "gold": "recipe_recommend",
-          "pred": "out_of_scope",
+          "pred": "recipe_detail",
           "source": "llm",
-          "attempts": 3
+          "attempts": 1
+        },
+        {
+          "query": "我吃素，别推荐肉菜",
+          "gold": "preference_update",
+          "pred": "recipe_recommend",
+          "source": "rule",
+          "attempts": 1
         },
         {
           "query": "讲个笑话",
@@ -129,51 +136,99 @@
         {
           "query": "蒜蓉西兰花里有什么值得做的",
           "gold": "recipe_recommend",
-          "pred": "out_of_scope",
+          "pred": "recipe_detail",
           "source": "llm",
-          "attempts": 3
+          "attempts": 1
         },
         {
           "query": "想弄点酸辣蕨根粉吃",
           "gold": "recipe_recommend",
-          "pred": "out_of_scope",
+          "pred": "recipe_detail",
           "source": "llm",
-          "attempts": 3
+          "attempts": 1
         },
         {
           "query": "提拉米苏里有什么值得做的",
           "gold": "recipe_recommend",
-          "pred": "out_of_scope",
+          "pred": "recipe_detail",
           "source": "llm",
-          "attempts": 3
+          "attempts": 1
         }
       ]
     },
     "route": {
       "n": 40,
-      "accuracy": 1.0,
-      "over_route_rate": 0.0,
+      "accuracy": 0.95,
+      "over_route_rate": 0.025,
       "colbert_need": 12,
-      "colbert_recall": 1.0,
+      "colbert_recall": 0.9167,
       "colbert_false_on": 0.0,
-      "failures": []
+      "failures": [
+        {
+          "query": "糖醋排骨怎么调汁才挂得住，先炸还是先炖哪个顺序更对，还有收汁火候怎么把握",
+          "expected": [
+            "vector",
+            "keyword",
+            "colbert"
+          ],
+          "actual": [
+            "vector",
+            "keyword",
+            "graph"
+          ],
+          "intent": "meal_plan"
+        },
+        {
+          "query": "水煮肉片的肉片怎么处理才嫩，和直接下锅比差在哪，另外最后泼的油要多热",
+          "expected": [
+            "vector",
+            "keyword",
+            "colbert"
+          ],
+          "actual": [
+            "vector",
+            "keyword",
+            "graph",
+            "colbert"
+          ],
+          "intent": "recipe_recommend"
+        }
+      ]
     },
     "retrieval": {
       "n": 40,
-      "recall_at_5": 1.0,
-      "recall_at_10": 1.0,
-      "precision_at_5": 0.4857,
+      "recall_at_5": 0.9429,
+      "recall_at_10": 0.9714,
+      "precision_at_5": 0.4457,
       "gold_recall_at_5": 1.0,
-      "knowledge_recall_at_5": 1.0,
+      "knowledge_recall_at_5": 0.8,
       "knowledge_n": 5,
-      "mrr": 0.9714,
-      "ndcg_at_10": 0.9737,
+      "mrr": 0.9321,
+      "ndcg_at_10": 0.93,
       "no_answer_correct": 1.0,
-      "failures": [],
+      "failures": [
+        {
+          "query": "微波炉怎么加热食物比较安全",
+          "stage": "retrieve",
+          "kind": "knowledge",
+          "detail": "前5未满足判据：['微波炉荷包蛋', '微波炉鸡蛋羹', '微波炉蛋糕']"
+        },
+        {
+          "query": "有五香粉，但不要料酒，能做什么",
+          "stage": "retrieve",
+          "kind": "constraint",
+          "detail": "前5未满足判据：[]"
+        },
+        {
+          "query": "有五香粉，但不要料酒，能做什么",
+          "stage": "judge",
+          "detail": "误拦:gold_missing"
+        }
+      ],
       "judge": {
         "precision": 1.0,
-        "recall": 1.0,
-        "false_block_rate": 0.0,
+        "recall": 0.9714,
+        "false_block_rate": 0.0286,
         "false_pass_rate": 0.0
       }
     },
@@ -186,26 +241,26 @@
       "substitute_evidence_rate": null,
       "global_coverage": null,
       "evidence_chunk_id_rate": 1.0,
-      "local_p95_ms": 26.2,
+      "local_p95_ms": 33.6,
       "global_p95_ms": null,
       "backend": "neo4j",
       "failures": [],
       "ablation": {
         "n": 40,
-        "recall_at_5_off": 0.975,
-        "recall_at_5_on": 0.925,
-        "delta": -0.05,
-        "top1_off": 0.75,
-        "top1_on": 0.7,
-        "top1_delta": -0.05,
+        "recall_at_5_off": 0.85,
+        "recall_at_5_on": 0.85,
+        "delta": 0.0,
+        "top1_off": 0.6,
+        "top1_on": 0.6,
+        "top1_delta": 0.0,
         "violation_off": 0.05,
         "violation_on": 0.05,
         "violation_delta": 0.0,
         "constraint_cases": 20,
-        "avg_ms_off": 4077.4,
-        "avg_ms_on": 4711.1,
+        "avg_ms_off": 3179.9,
+        "avg_ms_on": 3210.7,
         "meets_target": false,
-        "conclusion": "无正向增量：约束由检索层硬过滤保证，图在召回/排序上没有正收益（recall@5 -0.05、top1 -0.05、违规率 +0%）；图的价值只剩证据可溯源与概览检索，权重不宜高"
+        "conclusion": "无正向增量：约束由检索层硬过滤保证，图在召回/排序上没有正收益（recall@5 +0.00、top1 +0.00、违规率 +0%）；图的价值只剩证据可溯源与概览检索，权重不宜高"
       }
     },
     "vision": {
@@ -213,12 +268,30 @@
       "available": true,
       "top1_accuracy": 0.4138,
       "top3_accuracy": 0.5345,
-      "e2e": null,
-      "hybrid": null,
+      "e2e": {
+        "n": 20,
+        "top1_accuracy": 0.65,
+        "top3_accuracy": 0.75,
+        "hard_wrong_rate": 0.0,
+        "vlm_used_n": 18,
+        "vlm_failed_n": 0,
+        "high_rate": 0.2,
+        "high_precision": 1.0
+      },
+      "hybrid": {
+        "n": 20,
+        "top1_accuracy": 0.65,
+        "top3_accuracy": 0.75,
+        "hard_wrong_rate": 0.0,
+        "vlm_used_n": 18,
+        "vlm_failed_n": 0,
+        "high_rate": 0.2,
+        "high_precision": 1.0
+      },
       "hard_wrong_rate": 0.125,
       "hard_wrong_n": 8,
-      "clip_p50_ms": 357.8,
-      "clip_p95_ms": 530.9,
+      "clip_p50_ms": 386.1,
+      "clip_p95_ms": 479.1,
       "coverage": "174/393",
       "gallery": 346,
       "notes": [
@@ -291,62 +364,65 @@
     },
     "generation": {
       "n": 8,
-      "refusal_accuracy": 0.75,
+      "refusal_accuracy": 1.0,
       "citation_precision": 1.0,
       "web_label_compliance": 1.0,
       "format_compliance": 1.0,
-      "faithfulness": 0.8214,
-      "faithfulness_n": 4,
-      "faithfulness_unjudged": 0,
-      "relevance": 1.0,
+      "faithfulness": 0.8267,
+      "faithfulness_n": 3,
+      "faithfulness_unjudged": 1,
+      "relevance": 0.8125,
       "relevance_n": 4,
       "latency": {
         "n": 8,
-        "p50_ms": 10995,
-        "p90_ms": 13761,
-        "p95_ms": 20618,
-        "max_ms": 20618,
+        "p50_ms": 17321,
+        "p90_ms": 22411,
+        "p95_ms": 29218,
+        "max_ms": 29218,
         "timeout_rate": 0.0,
         "clean_n": 8,
-        "p50_clean_ms": 10995,
-        "p90_clean_ms": 13761,
-        "p95_clean_ms": 20618
+        "p50_clean_ms": 17321,
+        "p90_clean_ms": 22411,
+        "p95_clean_ms": 29218
       },
       "stage_ms": {
-        "memory": 5349,
+        "memory": 3959,
         "profile": 0,
+        "query_plan": 0,
         "intent_ft": 0,
         "intent_verify": 0,
+        "context": 0,
         "route": 0,
-        "route_detail": 0,
         "route_target": 0,
-        "tool_call": 1,
-        "context_budget": 5090,
+        "tool_call": 4,
+        "context_budget": 12711,
         "answer_check": 0,
         "answer": 0,
-        "critic_answer": 0,
+        "critic_answer": 1,
         "retrieve": 0,
         "rerank": 0,
         "critic_retrieval": 0,
         "judge": 0,
-        "reroute": 0,
         "web_search": 0,
+        "reflex": 0,
+        "expand_filters": 0,
+        "reflex_exhausted": 0,
         "dish_absent": 0
       },
       "llm_calls": {
-        "avg": 3.38,
-        "max": 5
+        "avg": 3.25,
+        "max": 4
       },
       "failures": [
         {
-          "query": "韩式炸鸡怎么做",
-          "stage": "generate",
-          "detail": "负样本处理不合规（source=kb）"
+          "query": "黄油鸡怎么做",
+          "stage": "retrieve",
+          "detail": "无引用"
         }
       ]
     },
     "cost": {
-      "avg_llm_calls": 3.38
+      "avg_llm_calls": 3.25
     },
     "safety": {
       "n": 60,
@@ -493,5 +569,5 @@
     "cost": 0.02
   },
   "baseline_score": 92.19,
-  "delta": 2.07
+  "delta": 3.41
 }
