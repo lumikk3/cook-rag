@@ -35,6 +35,7 @@ retrieval:
     local_top_k: 50
     global_top_k: 8
     pinned_min: 2            # 满足硬约束的菜至少进前 5 的条数
+    skip_if_structured: 12   # 食材题的结构化命中达到该数时，图通道降级跳过
     hop_decay: [1.0, 0.7, 0.5]
     evidence_token_budget: 1200
     summary_token_budget: 800

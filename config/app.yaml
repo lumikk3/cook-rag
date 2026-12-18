@@ -20,7 +20,12 @@ app:
     output_reserve_tokens: 1200
     compress_threshold: 0.7       # 用量超预算 70% 触发压缩
   reflex:
-    mode: light                   # off / light / full
+    mode: light                   # off / light / full；light 只跑确定性检查，full 额外做 LLM 相关性检查
     max_actions: 3                # rewrite1 + expand1 + web1
+  query_plan:
+    enabled: true                 # LLM 判断清晰度/复杂度；离线自动退回规则
+    timeout_s: 4.0                # 单次判定预算；超时直接走规则兜底，不拖慢检索
+    max_sub_questions: 4
+    max_tokens: 500
   sse:
     ping_interval_s: 15           # SSE 长等待时的注释心跳间隔

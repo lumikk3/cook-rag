@@ -130,7 +130,7 @@ export function useChat(sessionId: string) {
           handlers: {
             onEvent: (raw) => {
               if (raw.event === 'error') return // error 事件统一由 onError 记录，避免重复
-              obs.recordEvent(traceId, raw.event, raw.data, raw.trace_id)
+              obs.recordEvent(traceId, raw.event, raw.data, raw.trace_id, raw.ts_ms)
               if (raw.event === 'intent') {
                 const d = raw.data as { type?: string; confidence?: number }
                 if (d?.type) {
@@ -320,7 +320,7 @@ export function useChat(sessionId: string) {
           handlers: {
             onEvent: (raw) => {
               if (raw.event === 'error') return
-              obs.recordEvent(traceId, raw.event, raw.data, raw.trace_id)
+              obs.recordEvent(traceId, raw.event, raw.data, raw.trace_id, raw.ts_ms)
             },
             onImage: (payload) => {
               // 服务端已回可持久化的缩略图地址，先释放本地 blob，避免内存泄漏和

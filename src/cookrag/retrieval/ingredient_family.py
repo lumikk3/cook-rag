@@ -107,10 +107,17 @@ def has_ingredient(names: list[str], term: str, *, include_seasoning: bool = Fal
 def dish_satisfies(recipe: dict, filters: Filters) -> bool:
     """确定性校验一道菜是否满足硬约束（judge 放行后再兜一层）。"""
     names = [str(i.get("name") or "") for i in (recipe.get("ingredients") or [])]
-    if filters.exclude_ingredients and any(
-            has_ingredient(names, str(ex), include_seasoning=True)
-            for ex in filters.exclude_ingredients):
-        return False
+    if filters.exclude_ingredients:
+        # 忌口不能只看用料表：香煎五花肉用料里没写蒜，步骤却要「两瓣拍扁的大蒜」。
+        # 按用料/步骤/贴士逐段查，宁可错杀也不把用户明确不吃的东西端上去。
+        segments = list(names)
+        segments += [str(s.get("action") or "") for s in (recipe.get("steps") or [])]
+        segments += [str(t) for t in (recipe.get("tips") or [])]
+        if any(
+            has_ingredient([seg], str(ex), include_seasoning=True)
+            for ex in filters.exclude_ingredients for seg in segments if seg
+        ):
+            return False
     if filters.include_ingredients and not any(
             has_ingredient(names, str(ing)) for ing in filters.include_ingredients):
         return False

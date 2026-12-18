@@ -156,7 +156,7 @@ python -m uvicorn cookrag.main:app --port 8000
 
 | 命令 | 作用 |
 |---|---|
-| `make test` | 128 条后端单测 |
+| `make test` | 186 条后端单测（含查询理解/反思/召回） |
 | `cd web && npm test` | 29 条前端测试 |
 | `make eval-fast` | 意图/路由/检索/安全快集 |
 | `python scripts/run_eval.py --suite standard --stable-fast` | 加 judge + 生成 |

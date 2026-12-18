@@ -79,6 +79,25 @@ def _knowledge_facts(recipes: dict, dish_ids: list[str]) -> list[dict]:
     return out
 
 
+def _interleave_ids(groups: list[list[str]], *, per_group: int = 4,
+                    limit: int = 16) -> list[str]:
+    """复合问题的事实配额：每个子问题先取同样条数，避免第一组把预算吃光。"""
+    out: list[str] = []
+    seen: set[str] = set()
+    for rank in range(per_group):
+        for group in groups:
+            if rank >= len(group):
+                continue
+            did = group[rank]
+            if did in seen:
+                continue
+            seen.add(did)
+            out.append(did)
+            if len(out) >= limit:
+                return out
+    return out
+
+
 def _dish_facts(recipes: dict, dish_ids: list[str], *, detail: bool = False) -> list[dict]:
     out: list[dict] = []
     for did in dish_ids:
@@ -160,7 +179,8 @@ def build_user_prompt(*, query: str, intent: IntentResult, results: list,
                       web: bool, note: str = "",
                       graph_evidence: list[dict] | None = None,
                       communities: list[dict] | None = None,
-                      retrieval_budget: int | None = None) -> str:
+                      retrieval_budget: int | None = None,
+                      sub_questions: list[str] | None = None) -> str:
     from ..tools.recipe import _load_recipes
 
     recipes = _load_recipes()
@@ -177,6 +197,7 @@ def build_user_prompt(*, query: str, intent: IntentResult, results: list,
 
     facts: list[dict] = []
     is_knowledge = intent.type == IntentType.KNOWLEDGE_QUERY
+    dish_groups: list[list[str]] = []
     for r in results:
         if not isinstance(r, ToolResult):
             continue
@@ -198,19 +219,28 @@ def build_user_prompt(*, query: str, intent: IntentResult, results: list,
                     facts.append({"相关菜谱（仅作参考，不能替代用法说明）":
                                   _dish_facts(recipes, dish_ids, detail=False)})
             else:
-                detail = intent.type == IntentType.RECIPE_DETAIL
-                facts.extend(_dish_facts(recipes, ids, detail=detail))
+                dish_groups.append(ids)
         elif isinstance(r.data, dict) and r.data.get("dish_id"):
             did = r.data["dish_id"]
             if is_knowledge and _is_knowledge(recipes.get(did, {})):
                 facts.extend(_knowledge_facts(recipes, [did]))
             else:
-                one = _dish_facts(recipes, [did], detail=True)
-                facts.append(one[0] if one else {"菜名": r.data.get("display_name", "")})
+                dish_groups.append([did])
         elif isinstance(r.data, dict):
             facts.append({k: v for k, v in r.data.items() if k not in ("dish_id", "score")})
         elif isinstance(r.data, list):
             facts.append({"条目": [x for x in r.data if isinstance(x, (str, int, float))][:8]})
+
+    if dish_groups:
+        if sub_questions and len(dish_groups) > 1:
+            # 复合问题按子问题轮流取事实；否则第一组 8 条菜谱会把 2400 token
+            # 预算吃光，后面的素菜/汤/做法根本没进提示词，模型只能误称「原文没写」。
+            ids = _interleave_ids([g for g in dish_groups], per_group=4, limit=16)
+            facts.extend(_dish_facts(recipes, ids, detail=False))
+        else:
+            detail = intent.type == IntentType.RECIPE_DETAIL
+            for ids in dish_groups:
+                facts.extend(_dish_facts(recipes, ids, detail=detail))
 
     # 事实预算走统一的 ContextBudget（app.yaml budget.retrieval_tokens），不再写死字符数
     if retrieval_budget is None:
@@ -248,6 +278,10 @@ def build_user_prompt(*, query: str, intent: IntentResult, results: list,
         blocks.append(f"用户长期偏好（必须尊重）：{profile_text}")
 
     head = f"用户这轮说：{query}\n任务：{intent_label}。"
+    if sub_questions:
+        head += ("\n这是一个复合问题，检索时已拆成以下子问题并分别取证：\n"
+                 + "\n".join(f"{i}. {q}" for i, q in enumerate(sub_questions, 1))
+                 + "\n请逐个回应，最后用统一编号或分段给出汇总答案；不要只答第一个子问题。")
     if note:
         head += f"\n重写要求：{note}"
     if re.search(r"(版本|该看哪|选哪个)", query or ""):
@@ -318,7 +352,8 @@ async def compose(*, query: str, intent: IntentResult, results: list, citations:
                   graph_evidence: list[dict] | None = None,
                   communities: list[dict] | None = None,
                   retrieval_budget: int | None = None,
-                  no_kb: bool = False) -> tuple[str, str]:
+                  no_kb: bool = False,
+                  sub_questions: list[str] | None = None) -> tuple[str, str]:
     """返回 (答案文本, 生成方式)。生成方式写进链路，便于判断是否走了兜底。
 
     no_kb=True：本地资料库确认没有这题的资料，但用户问的是通用烹饪问题。
@@ -339,7 +374,8 @@ async def compose(*, query: str, intent: IntentResult, results: list, citations:
                                    profile_text=profile_text, web=web, note=note,
                                    graph_evidence=graph_evidence,
                                    communities=communities,
-                                   retrieval_budget=retrieval_budget)
+                                   retrieval_budget=retrieval_budget,
+                                   sub_questions=sub_questions)
         system = SYSTEM
         if no_kb:
             system = SYSTEM + (

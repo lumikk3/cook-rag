@@ -340,7 +340,7 @@ export interface StreamHandlers {
   onImage?: (payload: { image_id: string; thumb_url: string; hint?: string; vision?: unknown }) => void
   onDone?: (degraded: boolean, payload?: { clarify?: boolean; source?: 'kb' | 'web' }) => void
   onError?: (err: import('./types').ErrorBody) => void
-  onEvent?: (ev: { event: string; data: unknown; trace_id?: string }) => void
+  onEvent?: (ev: { event: string; data: unknown; trace_id?: string; ts_ms?: number }) => void
 }
 
 export async function streamChat(opts: {
@@ -426,6 +426,7 @@ async function readSSE(res: Response, handlers: StreamHandlers): Promise<void> {
           event: ev.event,
           data: ev.data,
           trace_id: (ev as ChatEvent & { trace_id?: string }).trace_id,
+          ts_ms: (ev as ChatEvent & { ts_ms?: number }).ts_ms,
         })
         if (ev.event === 'intent') {
           handlers.onIntent?.(ev.data.type, ev.data.phase)

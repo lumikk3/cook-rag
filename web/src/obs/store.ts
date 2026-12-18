@@ -9,6 +9,8 @@ export type AuditLevel = 'info' | 'warn' | 'error'
 export interface ObsEvent {
   seq: number
   ts: number
+  /** 后端生成的相对本轮开始的毫秒数；缺失时退回前端收包时间 */
+  srvTs?: number
   event: string
   data: unknown
 }
@@ -148,7 +150,7 @@ export const obs = {
     return id
   },
 
-  recordEvent(traceId: string, event: string, data: unknown, backendTraceId?: string): void {
+  recordEvent(traceId: string, event: string, data: unknown, backendTraceId?: string, srvTs?: number): void {
     const now = Date.now()
     const traces = state.traces.map((t) => {
       if (t.id !== traceId) return t
@@ -160,12 +162,17 @@ export const obs = {
         if (idx >= 0) {
           const prev = events[idx]
           const prevText = ((prev.data as { text?: string })?.text ?? '') as string
-          events[idx] = { ...prev, ts: now, data: { text: prevText + chunk } }
+          events[idx] = {
+            ...prev,
+            ts: now,
+            srvTs: prev.srvTs ?? srvTs,
+            data: { text: prevText + chunk },
+          }
         } else {
-          events.push({ seq: ++seq, ts: now, event, data: { text: chunk } })
+          events.push({ seq: ++seq, ts: now, srvTs, event, data: { text: chunk } })
         }
       } else {
-        events.push({ seq: ++seq, ts: now, event, data })
+        events.push({ seq: ++seq, ts: now, srvTs, event, data })
       }
       const tid = backendTraceId && t.traceId === t.id ? backendTraceId : t.traceId
       return { ...t, traceId: tid, events }

@@ -61,7 +61,8 @@ class RetrievalPipeline:
                        vegetarian: bool = False,
                        rerank_query: str | None = None,
                        graph_mode: str = "local",
-                       extra_terms: list[str] | None = None) -> RetrievalResult:
+                       extra_terms: list[str] | None = None,
+                       fast: bool = False) -> RetrievalResult:
         f = filters or Filters()
         cfg_channels = self.cfg.get("channels", [])
         enabled = {c["name"]: c for c in cfg_channels if c.get("enabled", True)}
@@ -107,17 +108,31 @@ class RetrievalPipeline:
         k = int(self.cfg.get("fusion", {}).get("k", 60))
         merged = rrf_merge(channel_hits, weights, k)
 
+        # ---- 结构化全量召回：硬条件命中的菜不交给语义通道碰运气 ----
+        # 374 道菜全扫一遍是毫秒级；先算出来，既决定是否还值得跑图，也作为
+        # 「牛肉/海鲜/一小时内」这类约束题的召回保底。
+        notes: list[str] = []
+        structured_hits = await asyncio.to_thread(
+            self._metadata_recall, f, include_knowledge, vegetarian)
+        structured_ids = list(dict.fromkeys(h.dish_id for h in structured_hits))
+
         # ---- 图通道（GraphRAG）：实体链接 → 局部/全局，产出候选并集 + 证据 ----
         # DECISION: 图不参与 RRF 打分（避免「图命中既进候选又抬分」的双重计权），
         # 而是走 pinned 保底：满足硬约束的菜必须出现在前 5。
-        notes: list[str] = []
+        graph_cfg = self.cfg.get("graph", {})
         graph_evidence: list[dict] = []
         graph_stats: dict = {}
         pinned: list[str] = []
         used_graph_mode = "off"
         graph_pool: list[Hit] = []
-        if "graph" in enabled and graph_mode != "off" \
-                and self.cfg.get("graph", {}).get("enabled", True):
+        # 食材题已经有足够结构化命中时，图只是在重复回答「哪些菜含牛肉」；
+        # 跳过它能省掉一次 5s 超时风险和实体链接调用，排序仍由预排+重排负责。
+        skip_graph = (bool(f.include_ingredients)
+                      and len(structured_hits) >= int(graph_cfg.get("skip_if_structured", 12)))
+        if skip_graph and graph_mode != "off":
+            notes.append(f"结构化召回已命中 {len(structured_hits)} 道，图通道降级跳过")
+        elif "graph" in enabled and graph_mode != "off" \
+                and graph_cfg.get("enabled", True):
             # 图通道里有一次快速模型的实体链接调用（link_llm）。它跑在
             # search_recipes 工具内部，而工具外壳只有 12s 超时——上游模型一慢，
             # 整个检索就变成 E_TOOL_TIMEOUT 甩给用户。图只是加权项，宁可降级跳过。
@@ -167,14 +182,9 @@ class RetrievalPipeline:
                             seen.add((h.dish_id, h.chunk_id))
                 notes.append(f"colbert 在 {pre} 条粗筛候选上做 MaxSim，入融合 {len(cb_hits)} 条")
 
-        # ---- 结构化全量召回：硬条件命中的菜不交给语义通道碰运气 ----
-        # 374 道菜全扫一遍是毫秒级；语义通道只负责排序与补充，
-        # 这样「牛肉/海鲜/一小时内/只有烤箱」这类召回上限不再由 top_k 决定。
-        structured_ids: list[str] = []
-        structured_hits = await asyncio.to_thread(
-            self._metadata_recall, f, include_knowledge, vegetarian)
+        # 结构化命中统一补在语义/图/colbert 之后：不参与 RRF 抬分，只保证
+        # 硬条件命中的菜都在候选池里，排序交给 _cheap_rank。
         if structured_hits:
-            structured_ids = list(dict.fromkeys(h.dish_id for h in structured_hits))
             seen_ids = {h.dish_id for h in merged}
             added = [h for h in structured_hits if h.dish_id not in seen_ids]
             if added:
@@ -210,34 +220,41 @@ class RetrievalPipeline:
         cross_n = int(rerank_cfg.get("candidates", 6))
         if include_knowledge:
             cross_n = max(cross_n, 8)
-        cross_pool = cheap[:cross_n]
-        texts = await self._fetch_texts([h.dish_id for h in cross_pool])
-        # DECISION: 交叉编码器打分是同步 CPU 重活（自述 3s/次），直接在协程里跑会卡死
-        # 整个事件循环；与同文件 _post_filter/_fetch_texts 一致放进线程池。
-        # reranker 是只读推理（CrossEncoder.predict 不改权重、无共享可变态），
-        # 并发调用安全；代价是多请求时 CPU 争抢，属可接受的吞吐换延迟。
-        # 重排是「排序优化」而不是「能不能用」：给固定预算，超时就按廉价序返回。
-        rerank_budget = float(rerank_cfg.get("timeout_s", 5.0))
-        try:
-            final, degraded_rerank = await asyncio.wait_for(
-                asyncio.to_thread(
-                    rerank,
-                    rerank_query or query, cross_pool, texts, self.reranker,
-                    enabled=bool(rerank_cfg.get("enabled", True)),
-                    top_n=min(target_n, len(cross_pool)),
-                    min_score=float(self.cfg.get("guard", {}).get("min_rerank_score", 0.25)),
-                    mmr_lambda=float(self.cfg.get("mmr", {}).get("lambda", 0.7)),
-                    candidate_mult=1,
-                    text_chars=int(rerank_cfg.get("text_chars", 400)),
-                ),
-                timeout=rerank_budget,
-            )
-        except TimeoutError:
-            log.warning("rerank_timeout_degraded", timeout_s=rerank_budget,
-                        pool=len(cross_pool))
+        if fast:
+            # 分解/配餐的槽位检索只要求「每个槽位有足够候选」，不需要再为
+            # 4-6 个子查询各跑一次 CPU cross-encoder；确定性预排已按食材/类目排序。
             final = cheap[:target_n]
             degraded_rerank = True
-            notes.append(f"重排超过 {rerank_budget:.1f}s，按食材/主料预排顺序返回")
+            notes.append("快速模式：未跑 cross-encoder，按确定性预排返回")
+        else:
+            cross_pool = cheap[:cross_n]
+            texts = await self._fetch_texts([h.dish_id for h in cross_pool])
+            # DECISION: 交叉编码器打分是同步 CPU 重活（自述 3s/次），直接在协程里跑会卡死
+            # 整个事件循环；与同文件 _post_filter/_fetch_texts 一致放进线程池。
+            # reranker 是只读推理（CrossEncoder.predict 不改权重、无共享可变态），
+            # 并发调用安全；代价是多请求时 CPU 争抢，属可接受的吞吐换延迟。
+            # 重排是「排序优化」而不是「能不能用」：给固定预算，超时就按廉价序返回。
+            rerank_budget = float(rerank_cfg.get("timeout_s", 5.0))
+            try:
+                final, degraded_rerank = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        rerank,
+                        rerank_query or query, cross_pool, texts, self.reranker,
+                        enabled=bool(rerank_cfg.get("enabled", True)),
+                        top_n=min(target_n, len(cross_pool)),
+                        min_score=float(self.cfg.get("guard", {}).get("min_rerank_score", 0.25)),
+                        mmr_lambda=float(self.cfg.get("mmr", {}).get("lambda", 0.7)),
+                        candidate_mult=1,
+                        text_chars=int(rerank_cfg.get("text_chars", 400)),
+                    ),
+                    timeout=rerank_budget,
+                )
+            except TimeoutError:
+                log.warning("rerank_timeout_degraded", timeout_s=rerank_budget,
+                            pool=len(cross_pool))
+                final = cheap[:target_n]
+                degraded_rerank = True
+                notes.append(f"重排超过 {rerank_budget:.1f}s，按食材/主料预排顺序返回")
         # cross-encoder 只排了前 N 条；剩余名额按廉价序补齐，交给 judge 判定，
         # 不在检索层直接判死。
         if len(final) < target_n:
@@ -468,6 +485,9 @@ class RetrievalPipeline:
                         "ingredients": " ".join(
                             str(i.get("name", "")) + " " + str(i.get("raw", "")) for i in ings),
                         "steps": " ".join(str(s.get("action", "")) for s in r.get("steps") or []),
+                        # 忌口要查步骤/贴士：用料表常漏掉「拍两瓣大蒜」这类操作级食材
+                        "step_texts": [str(s.get("action", "")) for s in r.get("steps") or []],
+                        "tip_texts": [str(t) for t in (r.get("tips") or [])],
                         # 知识文档（tips/learn、tips/advanced）没有用料步骤，
                         # 重排文本必须用概述+要点，否则 cross-encoder 看到空文本会把它压到菜谱后面
                         "intro": str(r.get("intro") or ""),
@@ -524,12 +544,19 @@ class RetrievalPipeline:
             if f.max_difficulty and m["difficulty"] and m["difficulty"] > f.max_difficulty:
                 dropped += 1
                 continue
-            if f.exclude_ingredients and any(
-                    ex and has_ingredient(m["ingredient_names"], str(ex),
-                                          include_seasoning=True)
-                    for ex in f.exclude_ingredients):
-                dropped += 1
-                continue
+            if f.exclude_ingredients:
+                segments = (
+                    [str(n) for n in (m.get("ingredient_names") or [])]
+                    + list(m.get("step_texts") or [])
+                    + list(m.get("tip_texts") or [])
+                )
+                if any(
+                    ex and any(has_ingredient([seg], str(ex), include_seasoning=True)
+                               for seg in segments if seg)
+                    for ex in f.exclude_ingredients
+                ):
+                    dropped += 1
+                    continue
             if f.include_ingredients and not any(
                     ing and has_ingredient(m["ingredient_names"], str(ing))
                     for ing in f.include_ingredients):

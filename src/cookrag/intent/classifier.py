@@ -342,7 +342,8 @@ def _extract_entities(query: str, dish_names: set[str]) -> Entities:
         part = _clean_ingredient(m.group(1))
         if part and _is_ingredient_name(part) and part not in ent.ingredients:
             ent.ingredients.append(part)
-    m = re.search(r"(?:有(?!没有|没)|用|加)([一-龥、，,和与跟及]{1,20})", query)
+    m = re.search(r"(?:有(?!没有|没)|用|加|要(?!不要|不想|要不|要是))"
+                  r"([一-龥、，,和与跟及]{1,20})", query)
     if m:
         for part in re.split(r"[、，,和与跟及]", m.group(1)):
             part = _clean_ingredient(part)
@@ -350,6 +351,10 @@ def _extract_entities(query: str, dish_names: set[str]) -> Entities:
             if not part or part in ent.exclusions:
                 continue
             if re.search(r"(不|别|忌|少|免)", part):
+                continue
+            # 「三菜一汤，其中一道要牛肉」：要字后面只收语料里真实存在的食材，
+            # 避免把「一份」「那个」也塞进 include_ingredients。
+            if not _is_ingredient_name(part):
                 continue
             ent.ingredients.append(part)
     for tool, words in _TOOL_WORDS.items():

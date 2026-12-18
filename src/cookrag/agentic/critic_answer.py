@@ -1,7 +1,10 @@
 """生成评估 critic（规格 11.5 / T20）：确定性检查 + 动作上限，give_up 话术含三要素。
 
+三种模式：
+- off：跳过评估，直接 accept；
+- light：只跑确定性检查（用量/引用/忌口/安全）；
+- full：确定性检查 + 快模型相关性检查（超时/不可用按不阻断处理）。
 动作上限：rewrite≤1 / expand≤1 / web≤1，累计 ≤3；评估超时按 accept 继续。
-REFLEX_MODE 三档：off（跳过）/ light（仅确定性检查）/ full（含 LLM 自洽，离线回退 light）。
 """
 from __future__ import annotations
 
@@ -23,6 +26,7 @@ class AnswerVerdict:
     action: str  # accept | rewrite | expand | web | give_up
     failed_checks: list[str] = field(default_factory=list)
     give_up_text: str = ""
+    llm_checked: bool = False
 
 
 def _give_up_text(recent_dishes: list[str]) -> str:
@@ -31,26 +35,60 @@ def _give_up_text(recent_dishes: list[str]) -> str:
             f"可试试这些最近的菜：{dishes}。")
 
 
-def evaluate(answer: str, citations: list[Citation],
-             cited_recipe: dict | None = None,
-             exclusions: list[str] | None = None,
-             recent_dishes: list[str] | None = None) -> AnswerVerdict:
-    mode = get_settings().reflex_mode
-    if mode == "off":
-        return AnswerVerdict(True, "accept")
-    results = run_all(answer, citations, cited_recipe, exclusions)
-    failed = [r["name"] for r in results if not r["passed"]]
+def _verdict(answer: str, citations: list[Citation], failed: list[str],
+             cited_recipe: dict | None, exclusions: list[str] | None,
+             recent_dishes: list[str] | None, *, llm_checked: bool = False) -> AnswerVerdict:
     if not failed:
-        return AnswerVerdict(True, "accept")
-    # 按代价从低到高：约束/安全问题回改写，用量/引用问题回检索
-    if any(f in ("constraints", "safety") for f in failed):
+        return AnswerVerdict(True, "accept", llm_checked=llm_checked)
+    # 按代价从低到高：约束/安全问题回改写，用量/引用问题回检索；
+    # LLM 相关性检查失败也回改写——检索没错，是答案没回应用户。
+    if any(f in ("constraints", "safety", "answer_relevance") for f in failed):
         action = "rewrite"
     elif any(f in ("amount_consistency", "citations_complete") for f in failed):
         action = "expand"
     else:
         action = "give_up"
     return AnswerVerdict(False, action, failed,
-                         _give_up_text(recent_dishes or []))
+                         _give_up_text(recent_dishes or []),
+                         llm_checked=llm_checked)
+
+
+def evaluate(answer: str, citations: list[Citation],
+             cited_recipe: dict | None = None,
+             exclusions: list[str] | None = None,
+             recent_dishes: list[str] | None = None) -> AnswerVerdict:
+    """确定性检查版（light/off）；full 档由 evaluate_async 追加 LLM 检查。"""
+    mode = get_settings().reflex_mode
+    if mode == "off":
+        return AnswerVerdict(True, "accept")
+    results = run_all(answer, citations, cited_recipe, exclusions)
+    failed = [r["name"] for r in results if not r["passed"]]
+    return _verdict(answer, citations, failed, cited_recipe, exclusions,
+                    recent_dishes)
+
+
+async def evaluate_async(answer: str, citations: list[Citation],
+                         cited_recipe: dict | None = None,
+                         exclusions: list[str] | None = None,
+                         recent_dishes: list[str] | None = None,
+                         *, query: str = "", intent_type: str = "") -> AnswerVerdict:
+    """按 reflex.mode 执行：off 跳过；light 只跑确定性检查；full 再加 LLM 相关性。"""
+    mode = get_settings().reflex_mode
+    if mode == "off":
+        return AnswerVerdict(True, "accept")
+    results = run_all(answer, citations, cited_recipe, exclusions)
+    failed = [r["name"] for r in results if not r["passed"]]
+    llm_checked = False
+    # full 档：确定性检查之外，再让快模型判断「答案有没有直接回应问题」。
+    # 模型超时/不可用时 rel=None，按「不阻断」处理，不把基础设施故障算成答案错误。
+    if mode == "full" and query:
+        rel = await answer_relevance(query, answer, intent_type)
+        if rel is not None:
+            llm_checked = True
+            if not rel[0] and "answer_relevance" not in failed:
+                failed.append("answer_relevance")
+    return _verdict(answer, citations, failed, cited_recipe, exclusions,
+                    recent_dishes, llm_checked=llm_checked)
 
 
 def within_limits(counters: dict[str, int], *, max_total: int | None = None) -> bool:

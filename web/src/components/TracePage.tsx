@@ -26,6 +26,8 @@ const STATUS_LABEL: Record<string, string> = {
 const REWRITE_TRIGGER_LABEL: Record<string, string> = {
   short_query: '问题过短',
   vague: '表述模糊',
+  llm_clarify: 'LLM 判定表述模糊',
+  judge_query_misparsed: 'judge 判定问题理解偏了',
   already_specific: '已足够具体',
   no_trigger: '未触发',
 }
@@ -41,7 +43,26 @@ const SPAN_LABEL: Record<string, string> = {
   rewrite: '查询改写',
   decompose: '问题分解',
   route: '通道路由',
-  route_detail: '复杂度评估',
+  route_detail: '复杂度评估（旧）',
+  query_plan: '查询理解',
+  decompose_fallback: '分解回退',
+  decompose_merge: '子问题合并',
+  reflex: '答案反思',
+  context: '上下文',
+  judge_guard: '判定兜底',
+  explain: '解释决策',
+  explain_hint: '解释提示',
+  snapshot: '决策快照',
+  preference_write: '写入偏好',
+  order_refuse: '拒单',
+  sql_query: '结构化查询',
+  graph_link: '图谱链接',
+  graph_local: '图谱局部',
+  graph_global: '图谱全局',
+  graph_budget: '图谱预算',
+  route_target: '目标分流',
+  agent_fallback: 'Agent 回退',
+  meal_plan_reuse: '复用配餐',
   hyde: '语义扩写',
   retrieve: '多路检索',
   rerank: '重排序',
@@ -117,7 +138,18 @@ function fmtDuration(start: number, end: number | null): string {
 
 function fmtOffset(start: number, ts: number): string {
   const ms = Math.max(0, ts - start)
-  return ms < 1000 ? `+${ms}ms` : `+${(ms / 1000).toFixed(2)}s`
+  return ms < 1000 ? `+${ms.toFixed(0)}ms` : `+${(ms / 1000).toFixed(2)}s`
+}
+
+/** 服务端相对时间优先；旧记录没有 srvTs 时退回前端收包时间。 */
+function eventOffset(t: Trace, ev: ObsEvent): number {
+  return typeof ev.srvTs === 'number' ? ev.srvTs : Math.max(0, ev.ts - t.startedAt)
+}
+
+function orderedEvents(t: Trace): ObsEvent[] {
+  return [...t.events].sort(
+    (a, b) => eventOffset(t, a) - eventOffset(t, b) || a.seq - b.seq,
+  )
 }
 
 function fmtCounts(c: unknown): string {
@@ -187,13 +219,90 @@ function describeSpan(d: Record<string, unknown>): string {
     case 'rewrite': {
       const n = Array.isArray(d.candidates) ? d.candidates.length : 0
       const trigger = REWRITE_TRIGGER_LABEL[d.trigger as string] ?? (d.trigger as string)
-      return `查询改写（${trigger}）· 生成 ${n} 条候选`
+      const adopted = d.adopted === true ? '已采用' : '未采用'
+      return `查询改写（${trigger}）· 生成 ${n} 条候选 · ${adopted}${
+        d.adopted && n ? `：${(d.candidates as string[])[0]}` : ''
+      }`
     }
-    case 'decompose':
-      return `问题分解为 ${d.count} 个子问题`
+    case 'query_plan': {
+      const bits = [d.clear ? '表述明确，不改写' : '表述模糊']
+      if (d.rewritten) bits.push(`改写为「${d.rewritten}」`)
+      if (d.complex) {
+        const n = Array.isArray(d.sub_questions) ? (d.sub_questions as string[]).length : 0
+        bits.push(`复杂问题，拆 ${n} 个子问题`)
+      }
+      return `查询理解：${bits.join('；')}（${d.source ?? 'rule'}）${
+        d.reason ? `——“${d.reason}”` : ''
+      }`
+    }
+    case 'decompose': {
+      const subs = Array.isArray(d.sub_questions) ? (d.sub_questions as string[]) : []
+      const text = subs
+        .map((x) => (typeof x === 'string' ? x : (x as { sub?: string }).sub ?? ''))
+        .filter(Boolean)
+      return `问题分解为 ${d.count ?? text.length} 个子问题${
+        d.adopted ? '（已并行检索）' : ''
+      }${text.length ? `：${text.join('；')}` : ''}`
+    }
+    case 'decompose_merge':
+      return `子问题合并：${d.sub_questions ?? 0} 个子问题，得到 ${d.results ?? 0} 条结果 / ${d.citations ?? 0} 条引用`
+    case 'decompose_fallback':
+      return `分解回退：${d.reason ?? '子问题检索失败'}`
+    case 'reflex': {
+      const failed = Array.isArray(d.failed) ? (d.failed as string[]) : []
+      return `答案反思 → ${ACTION_LABEL[d.action as string] ?? d.action}${
+        failed.length ? `（失败项：${failed.join('、')}）` : ''
+      }${d.llm_checked ? '，含 LLM 相关性检查' : ''}`
+    }
+    case 'context':
+      return `上下文：在聊「${d.active_dish ?? '—'}」${
+        d.ctx_dish ? `，本轮话题「${d.ctx_dish}」` : ''
+      }，意图 ${d.intent ?? '—'}${d.dish_name ? `，菜名「${d.dish_name}」` : ''}`
+    case 'judge_guard': {
+      const dropped = Array.isArray(d.dropped) ? (d.dropped as string[]) : []
+      return `判定兜底：剔除 ${dropped.length} 道不满足硬约束的菜${
+        d.fallback ? '，并用确定性候选保底' : ''
+      }`
+    }
+    case 'explain':
+      return `解释上一轮决策：${d.hit ? '命中快照' : '没有可用快照'}（候选 ${d.candidates ?? 0} 道）`
+    case 'explain_hint':
+      return `解释提示：可追问「${d.dish ?? '—'}」为什么排在前面`
+    case 'snapshot':
+      return `保存决策快照：候选 ${d.candidates ?? 0} 道，推荐「${d.recommended ?? '—'}」`
+    case 'preference_write':
+      return `写入长期偏好 ${Array.isArray(d.items) ? (d.items as unknown[]).length : 0} 条`
+    case 'order_refuse':
+      return `拒绝下单类请求：${d.text ?? '—'}`
+    case 'sql_query':
+      return `结构化查询：模板 ${d.template ?? '—'}，表 ${d.table ?? '—'}，返回 ${d.rows ?? 0} 行`
+    case 'graph_link':
+      return `图谱实体链接：食材 ${Array.isArray(d.ingredients) ? (d.ingredients as string[]).join('、') : '—'}${
+        d.latency_ms != null ? ` · ${d.latency_ms}ms` : ''
+      }`
+    case 'graph_local':
+      return `图谱局部查询：命中 ${d.hits ?? d.pinned ?? 0} 条${
+        d.latency_ms != null ? ` · ${d.latency_ms}ms` : ''
+      }`
+    case 'graph_global':
+      return `图谱全局查询：社区 ${Array.isArray(d.communities) ? (d.communities as unknown[]).length : 0} 个${
+        d.latency_ms != null ? ` · ${d.latency_ms}ms` : ''
+      }`
+    case 'graph_budget':
+      return `图谱证据预算：${d.evidence_chars ?? 0} 字符，三元组 ${d.triples ?? 0} 条，保底 ${d.pinned ?? 0} 道`
+    case 'route_target':
+      return `目标分流 → ${d.target ?? '—'}（${d.reason ?? '—'}）`
+    case 'agent_fallback':
+      return `Agent 工具循环失败，回退 workflow（${d.reason ?? '—'}）`
+    case 'meal_plan_reuse':
+      return `复用上一轮配餐：${d.dishes ?? 0} 道菜`
     case 'route': {
       const cats = Array.isArray(d.categories) && d.categories.length ? ` · 类目 ${(d.categories as string[]).join('/')}` : ''
-      return `通道路由 → ${chanList(d.channels) || d.target}${cats}（${d.reason ?? ''}）`
+      const why = Array.isArray(d.why) ? (d.why as string[]).join('、') : ''
+      const complexity = typeof d.complexity === 'number'
+        ? ` · 复杂度 ${d.complexity}/5${why ? `（${why}）` : ''}`
+        : ''
+      return `通道路由 → ${chanList(d.channels) || d.target}${cats}${complexity}（${d.reason ?? ''}）`
     }
     case 'route_detail': {
       const why = Array.isArray(d.why) ? (d.why as string[]).join('、') : '—'
@@ -215,8 +324,12 @@ function describeSpan(d: Record<string, unknown>): string {
     }
     case 'critic_retrieval':
       return `检索评估：${d.sufficient ? '充分' : '不充分'} → ${d.action}`
-    case 'critic_answer':
-      return `答案评估：${d.accepted ? '通过' : '未通过'} → ${d.action}`
+    case 'critic_answer': {
+      const failed = Array.isArray(d.failed_checks) ? (d.failed_checks as string[]) : []
+      return `答案评估：${d.accepted ? '通过' : '未通过'} → ${ACTION_LABEL[d.action as string] ?? d.action}${
+        failed.length ? `（失败项：${failed.join('、')}）` : ''
+      }${d.llm_checked ? '，含 LLM 相关性检查' : ''}`
+    }
     case 'tool_call':
       return `调用工具 ${d.tool}${d.ok ? '' : '（失败）'}`
     case 'retry':
@@ -537,7 +650,9 @@ function SourceView({
   traces: Trace[]
   audits: Audit[]
 }) {
-  const payload = tab === 'audit' ? audits : traces
+  const payload = tab === 'audit'
+    ? audits
+    : traces.map((t) => ({ ...t, events: orderedEvents(t) }))
   const heading = tab === 'audit' ? '审计日志（原始 JSON）' : '链路 Trace（原始 JSON）'
   return (
     <section className="obs-source">
@@ -620,10 +735,10 @@ function TraceCard({
       {open && (
         <>
           <ol className="obs-timeline">
-            {t.events.map((ev) => (
+            {orderedEvents(t).map((ev) => (
               <li key={ev.seq} className={`obs-event ${eventClass(ev)}`}>
                 <span className="obs-dot" aria-hidden="true" />
-                <span className="obs-event-ts">{fmtOffset(t.startedAt, ev.ts)}</span>
+                <span className="obs-event-ts">{fmtOffset(0, eventOffset(t, ev))}</span>
                 <span className="obs-event-desc">
                   {ev.event === 'trace' ? <span className="obs-span-label">{spanLabel(ev)}</span> : null}
                   {describeEvent(ev)}
@@ -648,7 +763,7 @@ function spanLabel(ev: ObsEvent): string {
 function buildFlow(trace: Trace): Array<{ k: string; v: string; tone?: string }> {
   const last: Record<string, Record<string, unknown>> = {}
   let intent: Record<string, unknown> | null = null
-  for (const ev of trace.events) {
+  for (const ev of orderedEvents(trace)) {
     const d = (ev.data ?? {}) as Record<string, unknown>
     if (ev.event === 'trace' && typeof d.span === 'string') last[d.span] = d
     if (ev.event === 'intent' && d.type) intent = d
@@ -668,13 +783,20 @@ function buildFlow(trace: Trace): Array<{ k: string; v: string; tone?: string }>
       tone: last.intent_verify.agreed ? '' : 'warn',
     })
   }
+  if (last.query_plan) {
+    const q = last.query_plan
+    const bits = [q.clear ? '清晰' : '模糊']
+    if (q.rewritten) bits.push('已改写')
+    if (q.complex) bits.push(`拆 ${((q.sub_questions as unknown[]) ?? []).length} 问`)
+    steps.push({ k: '理解', v: bits.join(' · '), tone: q.clear ? '' : 'warn' })
+  }
   if (last.route) {
     const chans = ((last.route.channels as string[]) ?? []).map(chanLabel).join(' + ')
     steps.push({ k: '通道', v: chans || '无需检索' })
   }
-  if (last.route_detail) {
-    const c = (last.route_detail.complexity as number) ?? 0
-    steps.push({ k: '复杂度', v: `${c}/5`, tone: c >= 2 ? 'warn' : '' })
+  const complexity = last.route?.complexity ?? last.route_detail?.complexity
+  if (typeof complexity === 'number') {
+    steps.push({ k: '复杂度', v: `${complexity}/5`, tone: complexity >= 2 ? 'warn' : '' })
   }
   if (last.retrieve) steps.push({ k: '检索', v: fmtCounts(last.retrieve.channel_counts) })
   if (last.pool) steps.push({ k: '类目池', v: `${last.pool.count ?? 0} 道` })

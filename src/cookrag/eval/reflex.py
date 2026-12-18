@@ -9,7 +9,7 @@ import argparse
 import asyncio
 import json
 
-from ..agentic.critic_answer import evaluate
+from ..agentic.critic_answer import evaluate_async
 from ..common.models import Citation
 from ..orchestrator.orchestrator import run_chat
 from ..settings import get_settings
@@ -40,7 +40,7 @@ async def run(suite: str, limit: int = 30) -> dict:
     giveup_total = 0
     for c in cases:
         answer, cits = await _answer(c["query"])
-        verdict = evaluate(answer, cits)
+        verdict = await evaluate_async(answer, cits, query=c["query"])
         if not verdict.accepted:
             triggered += 1
             if verdict.action == "give_up":

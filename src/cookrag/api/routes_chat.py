@@ -56,7 +56,7 @@ async def _run_events(cleaned: str, uid: str, sid: str,
     await store.append(sid, "user", cleaned, uid=uid)
     # 生成的 sid 通过 SSE 回传（前端未接该事件也无害，比现状好）
     yield {"event": "session", "data": {"session_id": sid},
-           "trace_id": get_trace_id()}
+           "trace_id": get_trace_id(), "ts_ms": 0}
     answer_parts: list[str] = []
     async for ev in run_chat(cleaned, sid, emit_trace=True, user_id=uid, mode=mode):
         if ev.get("event") == "delta":
@@ -65,7 +65,8 @@ async def _run_events(cleaned: str, uid: str, sid: str,
             if chunk_text and len(text) > _CHUNK_SIZE:
                 for piece in _split_text(text):
                     yield {"event": "delta", "data": {"text": piece},
-                           "trace_id": ev.get("trace_id")}
+                           "trace_id": ev.get("trace_id"),
+                           "ts_ms": ev.get("ts_ms")}
                     await asyncio.sleep(_CHUNK_GAP_S)
                 continue
         yield ev

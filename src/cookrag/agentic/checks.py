@@ -38,7 +38,7 @@ def check_citations_complete(citations: list[Citation]) -> tuple[bool, str]:
     return True, "ok"
 
 
-_NEGATION = re.compile(r"(不|没|无|免|少|别|忌|零|去|去掉|替代|代替)")
+_NEGATION = re.compile(r"(不|没|无|免|少|别|忌|零|去|去掉|替代|代替|过敏|避开|不含|未用|无需)")
 _NEG_WINDOW = 8
 
 
