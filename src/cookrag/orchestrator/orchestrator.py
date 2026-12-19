@@ -52,7 +52,7 @@ from ..security.tenant import apply_tenant, resolve_tenant
 from ..settings import get_settings
 from ..tools.recipe import _load_recipes, is_dish
 from ..tools.registry import get_registry, make_filters
-from .answer import clarify_answer, compose, give_up_answer
+from .answer import clarify_answer, compose, filter_used_citations, give_up_answer
 from .render import meta_answer, render_answer
 
 log = get_logger("orchestrator")
@@ -166,7 +166,9 @@ def parse_course_slots(query: str) -> list[dict]:
 
     slots: list[dict] = []
     for i in range(n_meat):
-        slots.append({"goal": f"第{i + 1}道荤菜", "categories": ["meat_dish"]})
+        # 「荤菜」包括鱼虾蟹；只锁 meat_dish 会让「三菜一汤」把清蒸鲈鱼漏在槽位外。
+        slots.append({"goal": f"第{i + 1}道荤菜",
+                      "categories": ["meat_dish", "aquatic"]})
     for i in range(n_veg):
         slots.append({"goal": f"第{i + 1}道素菜", "categories": ["vegetable_dish"]})
     for i in range(n_soup):
@@ -1291,8 +1293,9 @@ class Orchestrator:
                 picked = _first_mentioned(text, self._candidates(results))
                 if picked:
                     await set_active_dish(session_id, uid, picked)
+            used_citations = filter_used_citations(text, citations)
             yield {"event": "citation",
-                   "data": {"citations": [c.model_dump() for c in citations],
+                   "data": {"citations": [c.model_dump() for c in used_citations],
                             "source": source}}
             yield {"event": "delta", "data": {"text": text}}
 

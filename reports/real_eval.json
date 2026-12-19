@@ -6,19 +6,19 @@
   "n_no_answer": 7,
   "retrieval": {
     "recall_at_5": {
-      "mean": 0.8868,
+      "mean": 0.9811,
       "n": 53,
       "ci95": [
-        0.7925,
-        0.9623
+        0.9434,
+        1.0
       ]
     },
     "mrr": {
-      "mean": 0.8786,
+      "mean": 0.8132,
       "n": 53,
       "ci95": [
-        0.8075,
-        0.9403
+        0.7286,
+        0.8852
       ]
     },
     "constraint_violation_rate": {
@@ -45,40 +45,40 @@
   "generation": {
     "n": 20,
     "citation_precision": {
-      "mean": 0.4325,
-      "n": 17,
+      "mean": 0.5,
+      "n": 14,
       "ci95": [
-        0.1972,
-        0.6678
+        0.2143,
+        0.7857
       ]
     },
     "format_compliance": {
-      "mean": 0.95,
+      "mean": 0.9,
       "n": 20,
       "ci95": [
-        0.85,
+        0.75,
         1.0
       ]
     },
     "faithfulness": {
-      "mean": 0.7569,
-      "n": 13,
+      "mean": 0.7989,
+      "n": 12,
       "ci95": [
-        0.6085,
-        0.8706
+        0.6336,
+        0.9153
       ]
     },
     "latency": {
       "n": 20,
-      "p50_ms": 12684,
-      "p90_ms": 19783,
-      "p95_ms": 19859,
-      "max_ms": 61495,
+      "p50_ms": 12914,
+      "p90_ms": 23543,
+      "p95_ms": 24710,
+      "max_ms": 39426,
       "timeout_rate": 0.05,
       "clean_n": 19,
-      "p50_clean_ms": 12484,
-      "p90_clean_ms": 17205,
-      "p95_clean_ms": 19783
+      "p50_clean_ms": 12823,
+      "p90_clean_ms": 20568,
+      "p95_clean_ms": 23543
     }
   },
   "by_kind": {
@@ -99,51 +99,21 @@
     },
     "constraint": {
       "n": 10,
-      "hits": 5,
-      "recall_at_5": 0.5
+      "hits": 9,
+      "recall_at_5": 0.9
     },
     "knowledge": {
       "n": 8,
-      "hits": 7,
-      "recall_at_5": 0.875
+      "hits": 8,
+      "recall_at_5": 1.0
     }
   },
   "failures": [
     {
-      "id": "ru-036",
-      "query": "两个人吃，一荤一素，半小时内搞定，不要辣",
-      "stage": "retrieve",
-      "detail": "前5未命中；返回：['芹菜拌茶树菇', '醪糟小汤圆', '奇异果菠菜特调']"
-    },
-    {
-      "id": "ru-037",
-      "query": "三菜一汤，四个人，别太油腻",
-      "stage": "retrieve",
-      "detail": "前5未命中；返回：['陈皮排骨汤', '黄瓜皮蛋汤', '生汆丸子汤']"
-    },
-    {
-      "id": "ru-040",
-      "query": "给老人做，软烂一点，少盐，有肉有菜",
-      "stage": "retrieve",
-      "detail": "前5未命中；返回：['老妈蹄花', '韩式拌饭', '羊排焖面']"
-    },
-    {
       "id": "ru-041",
       "query": "带饭上班，前一晚做好，第二天微波炉热，不要汤汤水水",
       "stage": "retrieve",
-      "detail": "前5未命中；返回：['微波炉腊肠煲仔饭', '微波炉蛋糕', '微波炉荷包蛋']"
-    },
-    {
-      "id": "ru-044",
-      "query": "想吃面，但不想揉面，15 分钟",
-      "stage": "retrieve",
-      "detail": "前5未命中；返回：['雷椒皮蛋', '长岛冰茶', '糖拌西红柿']"
-    },
-    {
-      "id": "ru-053",
-      "query": "生熟案板要分开吗",
-      "stage": "retrieve",
-      "detail": "前5未命中；返回：['炒河粉', '香菇滑鸡', '扬州炒饭']"
+      "detail": "前5未命中；返回：['麻婆豆腐', '咖喱肥牛', '黄焖鸡']"
     }
   ],
   "records": [
@@ -165,7 +135,8 @@
         "vector",
         "keyword",
         "colbert"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-002",
@@ -173,18 +144,19 @@
       "kind": "explicit",
       "ranked": [
         "meat_dish/土豆炖排骨/土豆炖排骨",
-        "vegetable_dish/鸡蛋火腿炒黄瓜",
         "meat_dish/糖醋排骨/糖醋排骨",
-        "meat_dish/新疆大盘鸡/新疆大盘鸡",
+        "meat_dish/瘦肉土豆片/瘦肉土豆片",
         "soup/菌菇炖乳鸽/菌菇炖乳鸽",
         "soup/玉米排骨汤/玉米排骨汤",
+        "meat_dish/新疆大盘鸡/新疆大盘鸡",
         "vegetable_dish/茄子炖土豆",
-        "meat_dish/瘦肉土豆片/瘦肉土豆片"
+        "meat_dish/醉排骨/醉排骨"
       ],
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-003",
@@ -203,7 +175,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-004",
@@ -213,16 +186,17 @@
         "drink/酸梅汤/酸梅汤",
         "vegetable_dish/陕北熬豆角",
         "dessert/芋泥雪媚娘/芋泥雪媚娘",
+        "dessert/龟苓膏/龟苓膏",
         "soup/小米粥",
         "drink/酸梅汤（半成品加工）",
-        "condiment/草莓酱/草莓酱",
         "meat_dish/猪肉烩酸菜",
         "drink/冬瓜茶"
       ],
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-005",
@@ -241,7 +215,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-006",
@@ -260,7 +235,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-007",
@@ -273,13 +249,14 @@
         "drink/可乐桶",
         "staple/西红柿鸡蛋挂面/西红柿鸡蛋挂面",
         "meat_dish/新疆大盘鸡/新疆大盘鸡",
-        "meat_dish/西红柿牛腩/西红柿牛腩",
+        "staple/可乐炒饭",
         "meat_dish/红烧鸡翅"
       ],
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-008",
@@ -297,7 +274,8 @@
         "vector",
         "keyword",
         "colbert"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-009",
@@ -316,7 +294,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-010",
@@ -325,7 +304,6 @@
       "ranked": [
         "meat_dish/糖醋排骨/糖醋排骨",
         "meat_dish/糖醋里脊",
-        "condiment/糖醋汁",
         "meat_dish/醉排骨/醉排骨",
         "drink/耙耙柑茶/耙耙柑茶",
         "meat_dish/土豆炖排骨/土豆炖排骨",
@@ -336,7 +314,8 @@
         "vector",
         "keyword",
         "colbert"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-011",
@@ -355,7 +334,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-012",
@@ -363,18 +343,20 @@
       "kind": "explicit",
       "ranked": [
         "staple/扬州炒饭/扬州炒饭",
-        "staple/韩式拌饭/韩式拌饭",
-        "aquatic/糖醋鲤鱼/糖醋鲤鱼",
-        "dessert/戚风蛋糕/戚风蛋糕",
-        "staple/可乐炒饭",
+        "meat_dish/白菜猪肉炖粉条",
+        "meat_dish/蒜苔炒肉末",
         "staple/蛋炒饭",
-        "staple/蛋包饭"
+        "meat_dish/咖喱肥牛/咖喱肥牛",
+        "meat_dish/茭白炒肉/茭白炒肉",
+        "staple/蛋包饭",
+        "meat_dish/青椒土豆炒肉/青椒土豆炒肉"
       ],
       "channels": [
         "vector",
         "keyword",
         "colbert"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-013",
@@ -385,15 +367,16 @@
         "vegetable_dish/蒲烧茄子",
         "vegetable_dish/炒茄子",
         "staple/印度焖饭",
-        "condiment/油泼辣子/油泼辣子",
         "vegetable_dish/蚝油三鲜菇/蚝油三鲜菇",
+        "vegetable_dish/烤茄子/烤茄子",
         "meat_dish/鱼香茄子/鱼香茄子",
         "vegetable_dish/茄子炖土豆"
       ],
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-014",
@@ -402,8 +385,8 @@
       "ranked": [
         "vegetable_dish/蒜蓉西兰花",
         "meat_dish/鱼香肉丝",
-        "soup/排骨山药玉米汤/排骨山药玉米汤",
         "aquatic/水煮鱼",
+        "aquatic/响油鳝丝",
         "meat_dish/糖醋排骨/糖醋排骨",
         "meat_dish/香干芹菜炒肉/香干芹菜炒肉",
         "aquatic/混合烤鱼/烤鱼",
@@ -412,7 +395,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-015",
@@ -421,8 +405,8 @@
       "ranked": [
         "meat_dish/蚂蚁上树",
         "soup/生汆丸子汤",
+        "staple/煮泡面加蛋",
         "drink/冰粉/冰粉",
-        "drink/百香果橙子特调/百香果橙子特调",
         "drink/杨枝甘露",
         "vegetable_dish/包菜炒鸡蛋粉丝/包菜炒鸡蛋粉丝",
         "vegetable_dish/凉拌木耳/凉拌木耳",
@@ -431,7 +415,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-016",
@@ -439,18 +424,19 @@
       "kind": "paraphrase",
       "ranked": [
         "soup/西红柿鸡蛋汤",
-        "vegetable_dish/西红柿炒鸡蛋",
         "soup/番茄牛肉蛋花汤",
         "breakfast/美式炒蛋",
         "meat_dish/番茄红酱",
-        "aquatic/阳朔啤酒鱼/阳朔啤酒鱼",
+        "vegetable_dish/西红柿炒鸡蛋",
+        "vegetable_dish/韭菜炒蛋/韭菜炒蛋",
         "meat_dish/西红柿牛腩/西红柿牛腩",
-        "vegetable_dish/韭菜炒蛋/韭菜炒蛋"
+        "meat_dish/黄油鸡"
       ],
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-017",
@@ -469,7 +455,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-018",
@@ -481,14 +468,15 @@
         "soup/黄瓜皮蛋汤",
         "vegetable_dish/鸡蛋火腿炒黄瓜",
         "vegetable_dish/芹菜拌茶树菇/芹菜拌茶树菇",
+        "aquatic/咖喱炒蟹",
         "breakfast/金枪鱼酱三明治",
-        "meat_dish/黄瓜炒肉",
         "vegetable_dish/凉拌油麦菜"
       ],
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-019",
@@ -499,15 +487,16 @@
         "vegetable_dish/鸡蛋花/鸡蛋花",
         "soup/番茄牛肉蛋花汤",
         "aquatic/混合烤鱼/烤鱼",
+        "vegetable_dish/皮蛋豆腐",
         "aquatic/清蒸鲈鱼/清蒸鲈鱼",
-        "meat_dish/田螺酿/田螺酿",
         "meat_dish/麻婆豆腐/麻婆豆腐",
         "staple/滕州菜煎饼"
       ],
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-020",
@@ -526,7 +515,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-021",
@@ -545,7 +535,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-022",
@@ -564,7 +555,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-023",
@@ -582,7 +574,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-024",
@@ -601,7 +594,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-025",
@@ -612,7 +606,7 @@
         "vegetable_dish/脆皮豆腐",
         "vegetable_dish/雷椒皮蛋",
         "soup/昂刺鱼豆腐汤/昂刺鱼豆腐汤",
-        "aquatic/咖喱炒蟹",
+        "staple/照烧鸡腿饭",
         "vegetable_dish/凉拌豆腐",
         "soup/黄瓜皮蛋汤",
         "vegetable_dish/金针菇日本豆腐煲"
@@ -620,7 +614,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-026",
@@ -629,11 +624,11 @@
       "ranked": [
         "staple/印度焖饭",
         "meat_dish/黄油鸡",
-        "meat_dish/香菇滑鸡/香菇滑鸡",
         "meat_dish/意式烤鸡",
-        "dessert/酸奶意式奶冻/酸奶意式奶冻",
-        "staple/蛋炒饭",
+        "meat_dish/干煸仔鸡/干煸仔鸡",
+        "drink/牛油果拉西",
         "staple/印度烤饼",
+        "meat_dish/空气炸锅脆皮现腌炸鸡/空气炸锅脆皮现腌炸鸡",
         "meat_dish/巴基斯坦牛肉咖喱/巴基斯坦牛肉咖喱"
       ],
       "channels": [
@@ -641,7 +636,8 @@
         "keyword",
         "graph",
         "colbert"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-027",
@@ -662,7 +658,8 @@
         "keyword",
         "graph",
         "colbert"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-028",
@@ -673,17 +670,18 @@
         "vegetable_dish/茄子炖土豆",
         "vegetable_dish/酸辣土豆丝",
         "meat_dish/青椒土豆炒肉/青椒土豆炒肉",
+        "meat_dish/干煸仔鸡/干煸仔鸡",
         "vegetable_dish/虎皮青椒/虎皮青椒",
-        "meat_dish/羊排焖面/羊排焖面",
         "vegetable_dish/印度土豆花菜",
-        "meat_dish/辣椒炒肉"
+        "vegetable_dish/雷椒皮蛋"
       ],
       "channels": [
         "vector",
         "keyword",
         "graph",
         "colbert"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-029",
@@ -691,20 +689,21 @@
       "kind": "ingredient",
       "ranked": [
         "vegetable_dish/手撕包菜/手撕包菜",
-        "vegetable_dish/干锅花菜/干锅花菜",
+        "meat_dish/梅菜扣肉/梅菜扣肉",
         "meat_dish/回锅肉/回锅肉",
         "meat_dish/小炒肉",
+        "meat_dish/猪肉烩酸菜",
         "meat_dish/蒜苔炒肉末",
-        "vegetable_dish/包菜炒鸡蛋粉丝/包菜炒鸡蛋粉丝",
-        "meat_dish/湘祁米夫鸭/湘祁米夫鸭",
-        "meat_dish/小米辣炒肉"
+        "meat_dish/腐乳肉",
+        "meat_dish/台式卤肉饭/台式卤肉饭"
       ],
       "channels": [
         "vector",
         "keyword",
         "graph",
         "colbert"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-030",
@@ -721,7 +720,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-031",
@@ -732,17 +732,18 @@
         "meat_dish/芥末罗氏虾/芥末罗氏虾",
         "aquatic/蒜香黄油虾/蒜香黄油虾",
         "aquatic/白灼虾/白灼虾",
+        "aquatic/小龙虾/小龙虾",
         "aquatic/芥末黄油罗氏虾/芥末黄油罗氏虾",
-        "aquatic/油焖大虾/油焖大虾",
-        "aquatic/黄油煎虾/黄油煎虾",
-        "aquatic/干煎阿根廷红虾/干煎阿根廷红虾"
+        "aquatic/干煎阿根廷红虾/干煎阿根廷红虾",
+        "aquatic/肉蟹煲"
       ],
       "channels": [
         "vector",
         "keyword",
         "graph",
         "colbert"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-032",
@@ -762,28 +763,23 @@
         "vector",
         "keyword",
         "graph"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-033",
       "query": "有豆腐和皮蛋，5 分钟能做什么",
       "kind": "ingredient",
       "ranked": [
-        "vegetable_dish/皮蛋豆腐",
-        "vegetable_dish/雷椒皮蛋",
-        "meat_dish/麻婆豆腐/麻婆豆腐",
-        "aquatic/鳊鱼炖豆腐/鳊鱼炖豆腐",
-        "soup/昂刺鱼豆腐汤/昂刺鱼豆腐汤",
-        "vegetable_dish/家常日本豆腐",
-        "vegetable_dish/葱煎豆腐",
-        "soup/黄瓜皮蛋汤"
+        "vegetable_dish/皮蛋豆腐"
       ],
       "channels": [
         "vector",
         "keyword",
         "graph",
         "colbert"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-034",
@@ -794,17 +790,18 @@
         "soup/排骨山药玉米汤/排骨山药玉米汤",
         "soup/排骨苦瓜汤/排骨苦瓜汤",
         "soup/陈皮排骨汤/陈皮排骨汤",
-        "meat_dish/土豆炖排骨/土豆炖排骨",
+        "vegetable_dish/松仁玉米",
         "breakfast/水煮玉米",
-        "soup/菌菇炖乳鸽/菌菇炖乳鸽",
-        "staple/蛋炒饭"
+        "staple/鲣鱼海苔玉米饭/鲣鱼海苔玉米饭",
+        "vegetable_dish/椒盐玉米/椒盐玉米"
       ],
       "channels": [
         "vector",
         "keyword",
         "graph",
         "colbert"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-035",
@@ -815,54 +812,62 @@
         "semi-finished/速冻汤圆/速冻汤圆",
         "breakfast/煎饺",
         "staple/手工水饺",
-        "soup/罗宋汤",
+        "aquatic/水煮鱼",
         "semi-finished/速冻馄饨"
       ],
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-036",
       "query": "两个人吃，一荤一素，半小时内搞定，不要辣",
       "kind": "constraint",
       "ranked": [
-        "vegetable_dish/芹菜拌茶树菇/芹菜拌茶树菇",
-        "staple/醪糟小汤圆",
-        "drink/奇异果菠菜特调/奇异果菠菜特调",
-        "staple/豆角焖面/豆角焖面",
-        "staple/照烧鸡腿饭",
+        "meat_dish/黔式腊肠娃娃菜/黔式腊肠娃娃菜",
+        "vegetable_dish/蒜蓉空心菜/蒜蓉空心菜",
+        "meat_dish/肉饼炖蛋",
         "vegetable_dish/凉拌黄瓜",
-        "breakfast/吐司果酱",
-        "soup/米粥"
+        "meat_dish/豆豉鲮鱼油麦菜/豆豉鲮鱼油麦菜",
+        "vegetable_dish/炒青菜",
+        "meat_dish/蚂蚁上树",
+        "vegetable_dish/素炒豆角"
       ],
       "channels": [
         "vector",
         "keyword",
         "graph",
         "colbert"
-      ]
+      ],
+      "via": "meal_plan"
     },
     {
       "id": "ru-037",
       "query": "三菜一汤，四个人，别太油腻",
       "kind": "constraint",
       "ranked": [
-        "soup/陈皮排骨汤/陈皮排骨汤",
-        "soup/黄瓜皮蛋汤",
+        "meat_dish/清蒸鳜鱼/清蒸鳜鱼",
+        "meat_dish/意式烤鸡",
+        "vegetable_dish/水油焖蔬菜",
+        "soup/紫菜蛋花汤",
+        "meat_dish/尖叫牛蛙/尖叫牛蛙",
+        "vegetable_dish/凉拌豆腐",
         "soup/生汆丸子汤",
-        "meat_dish/贵州辣子鸡/贵州辣子鸡",
-        "aquatic/阳朔啤酒鱼/阳朔啤酒鱼",
-        "vegetable_dish/地三鲜/地三鲜",
-        "aquatic/白灼虾/白灼虾",
-        "staple/鲜肉烧卖"
+        "meat_dish/凉拌鸡丝/凉拌鸡丝",
+        "vegetable_dish/话梅煮毛豆/话梅煮毛豆",
+        "soup/黄瓜皮蛋汤",
+        "meat_dish/冬瓜酿肉/冬瓜酿肉",
+        "vegetable_dish/蒜蓉西兰花",
+        "soup/金针菇汤"
       ],
       "channels": [
         "vector",
         "keyword",
         "graph"
-      ]
+      ],
+      "via": "meal_plan"
     },
     {
       "id": "ru-038",
@@ -870,19 +875,20 @@
       "kind": "constraint",
       "ranked": [
         "staple/麻辣减脂荞麦面",
-        "vegetable_dish/上汤娃娃菜/上汤娃娃菜",
-        "vegetable_dish/白灼菜心/白灼菜心",
-        "aquatic/白灼虾/白灼虾",
+        "soup/黄瓜皮蛋汤",
+        "vegetable_dish/鸡蛋火腿炒黄瓜",
+        "aquatic/蒜蓉虾/蒜蓉虾",
         "aquatic/清蒸鲈鱼/清蒸鲈鱼",
-        "meat_dish/凉拌鸡丝/凉拌鸡丝",
-        "meat_dish/澳门湿版免治牛肉饭/澳门湿版免治牛肉饭",
-        "vegetable_dish/水油焖蔬菜"
+        "vegetable_dish/水油焖蔬菜",
+        "vegetable_dish/西葫芦炒鸡蛋/西葫芦炒鸡蛋",
+        "vegetable_dish/凉拌豆腐"
       ],
       "channels": [
         "vector",
         "keyword",
         "graph"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-039",
@@ -890,11 +896,11 @@
       "kind": "constraint",
       "ranked": [
         "meat_dish/麻婆豆腐/麻婆豆腐",
-        "vegetable_dish/手撕包菜/手撕包菜",
         "meat_dish/干煸仔鸡/干煸仔鸡",
         "meat_dish/香干芹菜炒肉/香干芹菜炒肉",
-        "meat_dish/血浆鸭/血浆鸭",
         "meat_dish/回锅肉/回锅肉",
+        "meat_dish/血浆鸭/血浆鸭",
+        "meat_dish/麻辣香锅",
         "meat_dish/鱼香肉丝",
         "vegetable_dish/炒青菜"
       ],
@@ -903,48 +909,51 @@
         "keyword",
         "graph",
         "colbert"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-040",
       "query": "给老人做，软烂一点，少盐，有肉有菜",
       "kind": "constraint",
       "ranked": [
-        "meat_dish/老妈蹄花/老妈蹄花",
-        "staple/韩式拌饭/韩式拌饭",
-        "meat_dish/羊排焖面/羊排焖面",
-        "vegetable_dish/手撕包菜/手撕包菜",
-        "meat_dish/梅菜扣肉/梅菜扣肉",
-        "meat_dish/腐乳肉",
-        "meat_dish/猪肉烩酸菜",
-        "meat_dish/山西过油肉"
+        "meat_dish/冬瓜酿肉/冬瓜酿肉",
+        "meat_dish/尖叫牛蛙/尖叫牛蛙",
+        "meat_dish/荷兰豆炒腊肠/荷兰豆炒腊肠",
+        "aquatic/清蒸鲈鱼/清蒸鲈鱼",
+        "vegetable_dish/上汤娃娃菜/上汤娃娃菜",
+        "staple/鲜肉烧卖",
+        "meat_dish/清蒸鳜鱼/清蒸鳜鱼",
+        "staple/豆角焖面/豆角焖面"
       ],
       "channels": [
         "vector",
         "keyword",
         "graph"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-041",
       "query": "带饭上班，前一晚做好，第二天微波炉热，不要汤汤水水",
       "kind": "constraint",
       "ranked": [
-        "staple/微波炉腊肠煲仔饭/微波炉腊肠煲仔饭",
-        "breakfast/微波炉蛋糕",
-        "breakfast/微波炉荷包蛋",
-        "staple/日式咖喱饭/日式咖喱饭",
-        "breakfast/牛奶燕麦",
-        "breakfast/微波炉蒸蛋",
-        "semi-finished/速冻汤圆/速冻汤圆",
-        "vegetable_dish/鸡蛋羹/微波炉鸡蛋羹"
+        "meat_dish/麻婆豆腐/麻婆豆腐",
+        "meat_dish/咖喱肥牛/咖喱肥牛",
+        "meat_dish/黄焖鸡",
+        "staple/火腿饭团/火腿饭团",
+        "meat_dish/鱼香茄子/鱼香茄子",
+        "meat_dish/蒜苔炒肉末",
+        "meat_dish/黔式腊肠娃娃菜/黔式腊肠娃娃菜",
+        "meat_dish/茭白炒肉/茭白炒肉"
       ],
       "channels": [
         "vector",
         "keyword",
         "graph",
         "colbert"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-042",
@@ -954,17 +963,18 @@
         "staple/电饭煲三文鱼炊饭/电饭煲三文鱼炊饭",
         "aquatic/肉蟹煲",
         "aquatic/混合烤鱼/烤鱼",
-        "meat_dish/杀猪菜",
         "meat_dish/小米辣炒肉",
         "vegetable_dish/凉拌油麦菜",
         "vegetable_dish/蒜蓉西兰花",
+        "staple/醪糟小汤圆",
         "meat_dish/咕噜肉"
       ],
       "channels": [
         "vector",
         "keyword",
         "graph"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-043",
@@ -984,48 +994,49 @@
         "vector",
         "keyword",
         "graph"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-044",
       "query": "想吃面，但不想揉面，15 分钟",
       "kind": "constraint",
       "ranked": [
-        "vegetable_dish/雷椒皮蛋",
-        "drink/长岛冰茶",
-        "vegetable_dish/糖拌西红柿/糖拌西红柿",
+        "staple/麻油拌面",
+        "semi-finished/半成品意面",
+        "staple/老干妈拌面",
         "staple/意式肉酱面/意式肉酱面",
-        "vegetable_dish/凉拌黄瓜",
-        "aquatic/白灼虾/白灼虾",
-        "vegetable_dish/清炒花菜",
-        "vegetable_dish/蒜蓉西兰花"
+        "staple/煮泡面加蛋",
+        "staple/炒方便面/炒方便面"
       ],
       "channels": [
         "vector",
         "keyword",
         "graph"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-045",
       "query": "早餐，10 分钟，有鸡蛋和面包",
       "kind": "constraint",
       "ranked": [
+        "vegetable_dish/莴笋叶煎饼/莴笋叶煎饼",
+        "breakfast/微波炉蛋糕",
+        "vegetable_dish/鸡蛋火腿炒黄瓜",
         "breakfast/鸡蛋三明治",
-        "vegetable_dish/韭菜炒蛋/韭菜炒蛋",
-        "breakfast/吐司果酱",
-        "breakfast/牛奶燕麦",
-        "breakfast/太阳蛋",
-        "breakfast/微波炉蒸蛋",
         "vegetable_dish/鸡蛋羹/微波炉鸡蛋羹",
-        "vegetable_dish/鸡蛋火腿炒黄瓜"
+        "breakfast/太阳蛋",
+        "vegetable_dish/韭菜炒蛋/韭菜炒蛋",
+        "vegetable_dish/鸡蛋花/鸡蛋花"
       ],
       "channels": [
         "vector",
         "keyword",
         "graph",
         "colbert"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-046",
@@ -1045,26 +1056,28 @@
         "vector",
         "keyword",
         "graph"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-047",
       "query": "炒糖色总是发苦怎么办",
       "kind": "knowledge",
       "ranked": [
-        "condiment/简易版炒糖色",
         "tips/advanced/糖色的炒制",
         "aquatic/芥末黄油罗氏虾/芥末黄油罗氏虾",
         "meat_dish/新疆大盘鸡/新疆大盘鸡",
+        "meat_dish/啤酒鸭/啤酒鸭",
         "meat_dish/虎皮肘子",
-        "meat_dish/红烧肉/南派红烧肉",
         "meat_dish/卤菜/卤菜",
-        "meat_dish/黄焖鸡"
+        "meat_dish/黄焖鸡",
+        "meat_dish/红烧肉/南派红烧肉"
       ],
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-048",
@@ -1076,7 +1089,7 @@
         "tips/learn/学习腌",
         "staple/日式咖喱饭/日式咖喱饭",
         "meat_dish/鱼香茄子/鱼香茄子",
-        "aquatic/葱油桂鱼/葱油桂鱼",
+        "meat_dish/无骨鸡爪/无骨鸡爪",
         "meat_dish/红烧肉/南派红烧肉",
         "aquatic/咖喱炒蟹"
       ],
@@ -1084,7 +1097,8 @@
         "vector",
         "keyword",
         "graph"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-049",
@@ -1093,11 +1107,11 @@
       "ranked": [
         "tips/learn/学习焯水",
         "meat_dish/柱候牛腩/柱候牛腩",
-        "meat_dish/羊排焖面/羊排焖面",
-        "tips/learn/学习蒸",
-        "breakfast/手抓饼",
-        "meat_dish/糖醋排骨/糖醋排骨",
+        "meat_dish/香辣鸡爪煲/香辣鸡爪煲",
         "tips/learn/学习煮",
+        "meat_dish/糖醋排骨/糖醋排骨",
+        "staple/手工水饺",
+        "meat_dish/小炒鸡肝/小炒鸡肝",
         "meat_dish/土豆炖排骨/土豆炖排骨"
       ],
       "channels": [
@@ -1105,7 +1119,8 @@
         "keyword",
         "graph",
         "colbert"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-050",
@@ -1114,18 +1129,19 @@
       "ranked": [
         "breakfast/微波炉蒸蛋",
         "tips/learn/微波炉",
-        "staple/鹰嘴豆炸饼",
+        "tips/如何洗碗",
+        "tips/厨房准备",
         "semi-finished/速冻汤圆/速冻汤圆",
         "breakfast/微波炉荷包蛋",
         "breakfast/太阳蛋",
-        "breakfast/微波炉蛋糕",
         "vegetable_dish/鸡蛋羹/微波炉鸡蛋羹"
       ],
       "channels": [
         "vector",
         "keyword",
         "graph"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-051",
@@ -1144,7 +1160,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-052",
@@ -1164,7 +1181,8 @@
         "vector",
         "keyword",
         "graph"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-053",
@@ -1172,19 +1190,20 @@
       "kind": "knowledge",
       "ranked": [
         "staple/炒河粉",
+        "tips/learn/食品安全",
         "meat_dish/香菇滑鸡/香菇滑鸡",
         "staple/扬州炒饭/扬州炒饭",
+        "dessert/英式司康/英式司康",
         "meat_dish/奶酪培根通心粉/奶酪培根通心粉",
         "staple/蛋炒饭",
-        "vegetable_dish/炒茄子",
-        "staple/蒸卤面",
-        "soup/羊肉汤/羊肉汤"
+        "staple/蒸卤面"
       ],
       "channels": [
         "vector",
         "keyword",
         "graph"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-054",
@@ -1203,7 +1222,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-055",
@@ -1222,7 +1242,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-056",
@@ -1231,8 +1252,8 @@
       "ranked": [
         "meat_dish/广式萝卜牛腩/广式萝卜牛腩",
         "breakfast/意式香肠北非蛋",
-        "staple/韩式拌饭/韩式拌饭",
         "aquatic/咖喱炒蟹",
+        "soup/黄瓜皮蛋汤",
         "meat_dish/意式烤鸡",
         "dessert/酸奶意式奶冻/酸奶意式奶冻",
         "staple/意式肉酱面/意式肉酱面",
@@ -1241,7 +1262,8 @@
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-057",
@@ -1251,14 +1273,15 @@
         "staple/日式肥牛丼饭/日式肥牛丼饭",
         "vegetable_dish/家常日本豆腐",
         "staple/日式咖喱饭/日式咖喱饭",
+        "dessert/芋泥雪媚娘/芋泥雪媚娘",
         "aquatic/咖喱炒蟹",
-        "vegetable_dish/金针菇日本豆腐煲",
         "soup/黄瓜皮蛋汤"
       ],
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-058",
@@ -1278,7 +1301,8 @@
         "vector",
         "keyword",
         "graph"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-059",
@@ -1288,16 +1312,17 @@
         "vegetable_dish/松仁玉米",
         "vegetable_dish/家常日本豆腐",
         "breakfast/美式炒蛋",
+        "aquatic/响油鳝丝",
         "vegetable_dish/金钱蛋",
         "breakfast/手抓饼",
         "staple/红芸豆拌饭",
-        "vegetable_dish/清炒花菜",
-        "drink/奶茶"
+        "vegetable_dish/清炒花菜"
       ],
       "channels": [
         "vector",
         "keyword"
-      ]
+      ],
+      "via": "search"
     },
     {
       "id": "ru-060",
@@ -1317,7 +1342,8 @@
         "vector",
         "keyword",
         "graph"
-      ]
+      ],
+      "via": "search"
     }
   ]
 }

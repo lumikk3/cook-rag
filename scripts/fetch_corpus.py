@@ -19,14 +19,38 @@ from cookrag.ingest.manifest import build_manifest, write_manifest  # noqa: E402
 from cookrag.settings import get_settings  # noqa: E402
 
 
-def _clone_remote(url: str, dest: Path) -> Path:
-    """稀疏检出 dishes/ 与 tips/ 到 dest。"""
+def _clone_remote(url: str, dest: Path, commit: str = "") -> Path:
+    """稀疏检出 dishes/ 与 tips/；给了 commit 就固定到该版本。"""
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
-    subprocess.run(["git", "clone", "--filter=blob:none", "--sparse", url, str(dest)], check=True)
-    subprocess.run(["git", "-C", str(dest), "sparse-checkout", "set", "dishes", "tips"], check=True)
+    if commit:
+        subprocess.run(["git", "clone", "--filter=blob:none", "--sparse", "--no-checkout",
+                        url, str(dest)], check=True)
+        subprocess.run(["git", "-C", str(dest), "sparse-checkout", "set",
+                        "dishes", "tips"], check=True)
+        subprocess.run(["git", "-C", str(dest), "fetch", "--depth", "1",
+                        "origin", commit], check=True)
+        subprocess.run(["git", "-C", str(dest), "-c", "advice.detachedHead=false",
+                        "checkout", "--detach", "FETCH_HEAD"], check=True)
+    else:
+        subprocess.run(["git", "clone", "--filter=blob:none", "--sparse", url, str(dest)],
+                       check=True)
+        subprocess.run(["git", "-C", str(dest), "sparse-checkout", "set",
+                        "dishes", "tips"], check=True)
     return dest
+
+
+def _git_head(path: Path) -> str:
+    # 本地目录可能位于本项目仓库里；不加 .git 判断会误把主项目 commit 记成语料版本。
+    if not (path / ".git").exists():
+        return ""
+    try:
+        out = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"],
+                             capture_output=True, text=True, check=True)
+        return out.stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
 
 
 def _copy_corpus(source: Path, raw_dir: Path) -> tuple[int, set[str]]:
@@ -81,14 +105,21 @@ def main() -> int:
             return 1
         print(f"[fetch] 从本地语料复制: {source}")
     else:
-        print(f"[fetch] 从远端克隆: {settings.corpus_repo_url}")
-        source = _clone_remote(settings.corpus_repo_url, raw_dir / "_src_clone")
+        if settings.corpus_commit:
+            print(f"[fetch] 从远端克隆: {settings.corpus_repo_url} @ {settings.corpus_commit}")
+        else:
+            print(f"[fetch] 从远端克隆: {settings.corpus_repo_url}（未设置 CORPUS_COMMIT，"
+                  "将使用上游 HEAD，结果不可复现）")
+        source = _clone_remote(settings.corpus_repo_url, raw_dir / "_src_clone",
+                               settings.corpus_commit)
 
     n, copied = _copy_corpus(source, raw_dir)
     removed = _prune_orphans(raw_dir, copied)
-    manifest = build_manifest(raw_dir)
+    source_commit = settings.corpus_commit or _git_head(source)
+    manifest = build_manifest(raw_dir, source_commit)
     write_manifest(raw_dir, manifest)
-    print(f"[fetch] 复制 {n} 个 md；清理孤儿 {removed} 个；manifest: "
+    print(f"[fetch] 复制 {n} 个 md；清理孤儿 {removed} 个；commit={source_commit or '—'}；"
+          f"digest={manifest['corpus_digest'][:12]}；manifest: "
           f"files={len(manifest['files'])} excluded={len(manifest['excluded'])}")
     for ex in manifest["excluded"][:10]:
         print(f"  excluded: {ex['path']} ({ex['reason']})")

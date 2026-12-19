@@ -148,7 +148,7 @@ def main() -> int:
     print("=== 三库计数 ===")
     print(f"Milvus  chunks : {vec.count()}")
     print(f"ES      chunks : {kw.count() if kw else 'DEGRADED (ES 不可用)'}")
-    print(f"Neo4j   dishes : {graph.count()}")
+    print(f"Neo4j   dishes : {graph.counts()}")
     print(f"chunks.jsonl   : {total_chunks} (期望 2500-4500)")
     in_range = 2500 <= total_chunks <= 4500
     print(f"块数范围       : {'OK' if in_range else 'WARN'}")

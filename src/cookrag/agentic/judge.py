@@ -121,7 +121,9 @@ def dish_absent(term: str, names: list[str] | set[str]) -> bool:
     core = term[len(m.group(1)):].strip()
     if not core:
         return False
-    return not any(core in n or n in core or _lcs(core, n) >= 2 for n in real)
+    # 只有整道菜名（或带同菜系前缀的近名）才算有；「空气炸锅炸鸡」不能顶「韩式炸鸡」。
+    prefix = m.group(1)
+    return not any(term in n or n in term or (prefix in n and core in n) for n in real)
 
 
 @dataclass

@@ -354,6 +354,19 @@ def _relaxed_filters_from(results: list) -> list[str]:
     return labels
 
 
+def filter_used_citations(text: str, citations: list) -> list:
+    """只保留答案里真正提到的来源，避免把整页候选都挂成引用。
+
+    如果答案完全没点名菜（模型只写「这道菜」），过滤后为空会让前端误显示
+    「无出处」；这时保留原始引用，来源仍是真实检索到的原文。
+    """
+    if not text:
+        return citations
+    out = [c for c in citations
+           if getattr(c, "display_name", "") and c.display_name in text]
+    return out or citations
+
+
 def ensure_relax_label(text: str, labels: list[str]) -> str:
     """放宽检索的结果必须在答案开头说清楚，不能把建议说成完全满足条件。"""
     if not text or not labels:

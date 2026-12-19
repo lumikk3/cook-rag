@@ -61,6 +61,7 @@ class Settings(BaseSettings):
     # 语料来源（本地路径优先）
     corpus_local_path: str = ""
     corpus_repo_url: str = "https://github.com/Anduin2017/HowToCook.git"
+    corpus_commit: str = ""   # 留空 = 上游默认分支；生产/评测建议固定 commit
 
     # 模型
     # DECISION: 主/快模型允许来自不同厂商，各自独立 base/key（快模型两个字段留空即复用主模型）。

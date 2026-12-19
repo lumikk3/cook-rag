@@ -14,11 +14,29 @@ from ..common.models import Filters, Hit
 from ..llm.embed import EmbeddingProvider, get_embedder
 from ..settings import Settings, get_settings
 from .channels import KeywordRetriever, VectorRetriever
+from .constraints import derive_recipe_tags, knowledge_terms
 from .fusion import rrf_merge
-from .ingredient_family import has_ingredient, is_seasoning
+from .ingredient_family import canonicalize, has_ingredient, is_seasoning
 from .rerank import Reranker, get_reranker, rerank
 
 log = get_logger("pipeline")
+
+_MEAT_RE = re.compile(
+    r"(猪|牛|羊|鸡(?!蛋)|鸭|鹅|鱼|虾|蟹|贝|蛤|肉|排骨|培根|火腿|腊肠|香肠|内脏|肝|肚|鱿|墨鱼)")
+_VEG_RE = re.compile(
+    r"(菜|瓜|豆|菇|菌|笋|藕|茄|椒|萝卜|番茄|西红柿|土豆|山药|南瓜|玉米|西兰花|花菜"
+    r"|芹菜|菠菜|生菜|白菜|木耳|海带|豆腐|葱|姜|蒜)")
+_STAPLE_EGG_RE = re.compile(r"(面粉|淀粉|面包|米饭|面条|年糕|鸡蛋|蛋)")
+_NOUN_THEN_HEMIAN = re.compile(r"(?<![汤水油肉菜面粉米豆])和面")
+
+
+def _avoid_hit(text: str, term: str) -> bool:
+    """排除词命中。中文没有词边界，「汤和面分离」会被「和面」误伤。"""
+    if not term or not text:
+        return False
+    if term == "和面":
+        return _NOUN_THEN_HEMIAN.search(text) is not None
+    return term in text
 
 
 @dataclass
@@ -63,7 +81,11 @@ class RetrievalPipeline:
                        graph_mode: str = "local",
                        extra_terms: list[str] | None = None,
                        fast: bool = False,
-                       preference_terms: list[str] | None = None) -> RetrievalResult:
+                       preference_terms: list[str] | None = None,
+                       prefer_tags: list[str] | None = None,
+                       prefer_categories: list[str] | None = None,
+                       avoid_step_terms: list[str] | None = None,
+                       exclude_categories: list[str] | None = None) -> RetrievalResult:
         f = filters or Filters()
         cfg_channels = self.cfg.get("channels", [])
         enabled = {c["name"]: c for c in cfg_channels if c.get("enabled", True)}
@@ -114,8 +136,21 @@ class RetrievalPipeline:
         # 「牛肉/海鲜/一小时内」这类约束题的召回保底。
         notes: list[str] = []
         structured_hits = await asyncio.to_thread(
-            self._metadata_recall, f, include_knowledge, vegetarian)
+            self._metadata_recall, f, include_knowledge, vegetarian,
+            prefer_tags, avoid_step_terms, exclude_categories)
+        # 问句里出现完整菜名时，把这道菜保底放进候选与 pinned；
+        # 否则「洋葱炒鸡蛋要放多少盐」会被别的炒蛋菜挤掉。
+        exact_dish = self._exact_dish(query)
+        if exact_dish and exact_dish not in {h.dish_id for h in structured_hits}:
+            structured_hits.append(Hit(dish_id=exact_dish, channel="keyword",
+                                       score=0.0, reason="精确菜名"))
         structured_ids = list(dict.fromkeys(h.dish_id for h in structured_hits))
+
+        # 知识题词法召回：向量通道常把「生熟案板」判成菜谱操作，漏掉食品安全
+        # 这类知识文档。按原文术语重叠补一轮确定性候选，再交给锚定。
+        knowledge_hits = await asyncio.to_thread(
+            self._knowledge_lexical, query, include_knowledge)
+        knowledge_ids = {h.dish_id for h in knowledge_hits}
 
         # ---- 图通道（GraphRAG）：实体链接 → 局部/全局，产出候选并集 + 证据 ----
         # DECISION: 图不参与 RRF 打分（避免「图命中既进候选又抬分」的双重计权），
@@ -124,6 +159,8 @@ class RetrievalPipeline:
         graph_evidence: list[dict] = []
         graph_stats: dict = {}
         pinned: list[str] = []
+        if exact_dish:
+            pinned.append(exact_dish)
         used_graph_mode = "off"
         graph_pool: list[Hit] = []
         # 食材题已经有足够结构化命中时，图只是在重复回答「哪些菜含牛肉」；
@@ -191,10 +228,20 @@ class RetrievalPipeline:
             if added:
                 merged.extend(added)
             notes.append(f"结构化全量召回 {len(structured_ids)} 道（语义通道外补入 {len(added)}）")
+        if knowledge_hits:
+            seen_ids = {h.dish_id for h in merged}
+            added = [h for h in knowledge_hits if h.dish_id not in seen_ids]
+            if added:
+                merged.extend(added)
+            notes.append(f"知识词法召回 {len(knowledge_hits)} 条（补入 {len(added)}）")
+
+        if exact_dish and exact_dish not in pinned:
+            pinned.append(exact_dish)
 
         # ---- 结构化过滤后置：Milvus 集合里没有 category/time 字段，统一按语料元数据过滤 ----
         filtered, dropped = await asyncio.to_thread(
-            self._post_filter, merged, f, include_knowledge, vegetarian)
+            self._post_filter, merged, f, include_knowledge, vegetarian,
+            avoid_step_terms, exclude_categories)
         # 不在检索层自动放宽硬约束：时间/厨具/主食材/类目被丢掉后，答案会把
         # 150 分钟的肘子端给「30 分钟」的用户。没有满足条件的菜就返回空，
         # 由 judge/答案层如实说「凑不齐」；需要放宽时走显式的 relax_filters 并留 trace。
@@ -211,7 +258,8 @@ class RetrievalPipeline:
         # 食材族命中与「主料前 2 位」把真正的牛肉菜排到前面；图 pinned 继续保底。
         rerank_cfg = self.cfg.get("rerank", {})
         target_n = int(rerank_cfg.get("top_n", 8))
-        cheap = self._cheap_rank(pool, f, pinned, preference_terms)
+        cheap = self._cheap_rank(pool, f, pinned, preference_terms, prefer_tags,
+                                 prefer_categories)
         cross_n = int(rerank_cfg.get("candidates", 6))
         if include_knowledge:
             cross_n = max(cross_n, 8)
@@ -291,7 +339,7 @@ class RetrievalPipeline:
 
         # 知识实体锚定（仅知识通道）：query 明确点了设备/技法名却被菜谱语义压过时保底
         if include_knowledge:
-            final = self._anchor_knowledge(query, pool, final, pinned)
+            final = self._anchor_knowledge(query, pool, final, pinned, knowledge_ids)
 
         # 每个菜被哪些通道召回到（解释「为什么推荐它」时要如实说全，不能只报一个通道；
         # Hit 契约没有 channels 字段，随 evidence 一起带给 tool/trace 层）
@@ -478,23 +526,18 @@ class RetrievalPipeline:
                         "is_knowledge": is_knowledge,
                         "tools": list(r.get("tools") or []),
                         "ingredient_names": [str(i.get("name") or "") for i in ings],
+                        "tags": derive_recipe_tags(r),
                         "is_dish": (not is_knowledge)
                         and bool(r.get("steps") or r.get("ingredients")),
                     }
         self._meta_cache = out
         return out
 
-    _MEAT: re.Pattern[str] | None = None
-
     def _post_filter(self, hits: list[Hit], f: Filters, include_knowledge: bool,
-                     vegetarian: bool) -> tuple[list[Hit], int]:
+                     vegetarian: bool, avoid_step_terms: list[str] | None = None,
+                     exclude_categories: list[str] | None = None) -> tuple[list[Hit], int]:
         meta = self._meta()
-        if self._MEAT is None:
-            import re as _re
-            type(self)._MEAT = _re.compile(
-                r"(猪|牛|羊|鸡(?!蛋)|鸭|鹅|鱼|虾|蟹|贝|蛤|肉|排骨|培根|火腿|腊肠|香肠|内脏|肝|肚|鱿|墨鱼)")
-        meat_re = type(self)._MEAT
-        assert meat_re is not None  # 上面 if 分支保证已编译
+        meat_re = _MEAT_RE
         out: list[Hit] = []
         dropped = 0
         seen: set[str] = set()
@@ -511,6 +554,16 @@ class RetrievalPipeline:
             if vegetarian and meat_re.search(m["ingredients"] + " " + m["steps"]):
                 dropped += 1
                 continue
+            if exclude_categories and (set(exclude_categories) & set(m["category"])):
+                dropped += 1
+                continue
+            if avoid_step_terms:
+                avoid_text = " ".join(
+                    [m.get("intro") or ""] + list(m.get("step_texts") or [])
+                    + list(m.get("tip_texts") or []))
+                if any(_avoid_hit(avoid_text, term) for term in avoid_step_terms):
+                    dropped += 1
+                    continue
             if f.category and not (set(f.category) & set(m["category"])):
                 dropped += 1
                 continue
@@ -541,9 +594,13 @@ class RetrievalPipeline:
                     dropped += 1
                     continue
             if f.include_ingredients and not any(
-                    ing and has_ingredient(
+                    ing and (has_ingredient(
                         m["ingredient_names"], str(ing),
                         include_seasoning=is_seasoning(str(ing)))
+                        # 少数半成品/复合菜谱的用料行没有独立名词（「2 人 1 顿 520g」），
+                        # 但菜名末尾就是主食材：半成品意面、炒方便面。只认末尾，
+                        # 避免「鱼香茄子」被「鱼」误判成含鱼。
+                        or str(m.get("name") or "").endswith(str(ing)))
                     for ing in f.include_ingredients):
                 dropped += 1
                 continue
@@ -551,8 +608,73 @@ class RetrievalPipeline:
             out.append(h)
         return out, dropped
 
+    def _exact_dish(self, query: str) -> str | None:
+        """问句里出现完整菜名时返回该 dish_id；只认真菜，不认 tips 文档和工具词。"""
+        q = query or ""
+        best = ""
+        exact = None
+        for did, m in self._meta().items():
+            name = str(m.get("name") or "")
+            if m.get("is_dish") and len(name) >= 2 and name in q and len(name) > len(best):
+                best = name
+                exact = did
+        if exact:
+            return exact
+        # 菜名被上下文拆开时：用户说「只有一个电饭煲，蒸米饭水放多少」，
+        # 库里同时有「电饭煲蒸米饭」「煮锅蒸米饭」。只认名字前缀的厨具
+        # 也在问句里出现的那一道，避免拿到另一个厨具的版本。
+        best = ""
+        for did, m in self._meta().items():
+            name = str(m.get("name") or "")
+            if not m.get("is_dish"):
+                continue
+            for tool in m.get("tools") or []:
+                tool = str(tool or "")
+                if not tool or tool not in q or not name.startswith(tool):
+                    continue
+                core = name[len(tool):]
+                if len(core) >= 2 and core in q and len(name) > len(best):
+                    best = name
+                    exact = did
+        if exact:
+            return exact
+        # 字面没命中时按别名归一后再比一次（番茄炒蛋 ≈ 西红柿炒鸡蛋）。
+        cq = canonicalize(q)
+        cbest = ""
+        for did, m in self._meta().items():
+            name = str(m.get("name") or "")
+            cname = canonicalize(name)
+            if m.get("is_dish") and len(cname) >= 2 and cname in cq and len(cname) > len(cbest):
+                cbest = cname
+                exact = did
+        return exact
+
+    def _knowledge_lexical(self, query: str, include_knowledge: bool) -> list[Hit]:
+        """按知识文档原文的术语重叠补候选，避免只靠语义通道漏掉安全/原理文档。"""
+        if not include_knowledge:
+            return []
+        terms = knowledge_terms(query)
+        if not terms:
+            return []
+        out: list[Hit] = []
+        for did, m in self._meta().items():
+            if not m.get("is_knowledge"):
+                continue
+            text = " ".join([str(m.get("name") or ""), str(m.get("intro") or ""),
+                             str(m.get("knowledge") or "")])
+            name = str(m.get("name") or "")
+            matched = [t for t in terms if t in text]
+            title_hit = any(t in name for t in matched)
+            if len(matched) >= 2 or title_hit:
+                out.append(Hit(dish_id=did, channel="keyword",
+                               score=1.0 if title_hit else 0.5,
+                               reason="知识词法召回"))
+        return out
+
     def _metadata_recall(self, f: Filters, include_knowledge: bool,
-                         vegetarian: bool) -> list[Hit]:
+                         vegetarian: bool, prefer_tags: list[str] | None = None,
+                         avoid_step_terms: list[str] | None = None,
+                         exclude_categories: list[str] | None = None) -> list[Hit]:
         """硬条件全量召回：直接扫语料元数据，不依赖向量/BM25。
 
         只在有硬条件时启用；没有条件的泛推荐仍走语义召回，避免把 374 道菜
@@ -560,7 +682,7 @@ class RetrievalPipeline:
         """
         hard = bool(f.include_ingredients or f.category or f.max_time_minutes
                     or f.max_difficulty or f.tools)
-        if not hard:
+        if not hard and not prefer_tags:
             return []
         meta = self._meta()
         hits = [
@@ -569,12 +691,18 @@ class RetrievalPipeline:
             for did, m in meta.items()
             if include_knowledge or m["is_dish"]
         ]
-        out, _ = self._post_filter(hits, f, include_knowledge, vegetarian)
+        out, _ = self._post_filter(hits, f, include_knowledge, vegetarian,
+                                    avoid_step_terms, exclude_categories)
+        if prefer_tags:
+            wanted = set(prefer_tags)
+            out = [h for h in out if wanted & set(meta.get(h.dish_id, {}).get("tags") or ())]
         return out
 
     def _cheap_rank(self, hits: list[Hit], f: Filters,
                     pinned: list[str],
-                    preference_terms: list[str] | None = None) -> list[Hit]:
+                    preference_terms: list[str] | None = None,
+                    prefer_tags: list[str] | None = None,
+                    prefer_categories: list[str] | None = None) -> list[Hit]:
         """确定性预排：融合分 + 食材命中 + 主料命中 + 画像偏好。"""
         meta = self._meta()
         terms = [str(t) for t in (f.include_ingredients or [])]
@@ -601,6 +729,32 @@ class RetrievalPipeline:
                         score += 0.3
                     # 多个食材时优先覆盖更全的菜（牛肉+土豆 > 只有土豆）
                     score += 0.2 * len(matched_terms) / len(terms)
+            if prefer_tags:
+                matched_tags = [t for t in prefer_tags if t in set(m.get("tags") or ())]
+                if matched_tags:
+                    score += min(0.75, 0.25 * len(matched_tags))
+            if prefer_categories:
+                # 带饭场景优先「菜」而不是饭/面成品；只是排序偏好，不做硬排除。
+                if set(prefer_categories) & set(m.get("category") or ()):
+                    score += 0.2
+                # 前一晚备餐：45 分钟内能做完的优先，超过 1 小时的靠后。
+                t = m.get("time")
+                if isinstance(t, int) and t <= 45:
+                    score += 0.1
+                elif isinstance(t, int) and t > 60:
+                    score -= 0.1
+            if f.category:
+                cats = set(m.get("category") or ())
+                meat = _MEAT_RE.search(" ".join(names))
+                if "vegetable_dish" in cats and not meat:
+                    score += 0.1
+                    vegs = [n for n in names if _VEG_RE.search(n) and not is_seasoning(n)]
+                    if vegs:
+                        score += 0.05
+                    if not _STAPLE_EGG_RE.search(" ".join(names)):
+                        score += 0.05
+                elif "meat_dish" in cats and _MEAT_RE.search(" ".join(names[:1])):
+                    score += 0.1
             if prefs:
                 # 画像只做小幅加权：主食材/时间/厨具仍是硬约束，偏好不能把它们顶掉。
                 hay = " ".join(str(m.get(k) or "") for k in
@@ -685,7 +839,8 @@ class RetrievalPipeline:
         return n
 
     def _anchor_knowledge(self, query: str, pool: list[Hit],
-                          final: list[Hit], pinned: list[str]) -> list[Hit]:
+                          final: list[Hit], pinned: list[str],
+                          lexical_ids: set[str] | None = None) -> list[Hit]:
         """知识实体锚定：query 明确出现「微波炉/焯水/油温」等设备或技法名时，
         即使 cross-encoder 把语义分给了菜谱（如「加热」→蒸/煮），也把对应知识文档
         保底进前 5。只在知识通道开启时调用；最多补 1 条，且不替换图硬约束 pinned 菜。
@@ -699,25 +854,34 @@ class RetrievalPipeline:
             if not m or not m.get("is_knowledge"):
                 continue
             core = self._knowledge_core_name(m.get("name") or "")
-            if len(core) >= 2 and core in query:
+            if (len(core) >= 2 and core in query) \
+                    or (lexical_ids and h.dish_id in lexical_ids):
                 hit_hits.append(h)
         if not hit_hits:
             return final
 
         pinned_set = set(pinned or [])
+        # 标题命中优先于「正文里偶然出现术语」的文档；词法召回优先于语义候选。
+        # 注意标题命中可能是词法召回后合并进语义 pool 的 Hit，score 已被 RRF 覆盖，
+        # 不能只看 Hit.score 排序。
+        terms = set(knowledge_terms(query))
+
+        def _priority(h: Hit) -> tuple[int, int, float]:
+            name = str((meta.get(h.dish_id) or {}).get("name") or "")
+            title_hit = any(t in name for t in terms)
+            lex_hit = bool(lexical_ids and h.dish_id in lexical_ids)
+            return (0 if title_hit else 1, 0 if lex_hit else 1, -float(h.score or 0))
+
+        hit_hits.sort(key=_priority)
         for h in hit_hits:
             # 已在 final 但排在第 5 之后：也要前移。cross-encoder 常把知识文档
             # 压到菜谱后面（「微波炉」的概述不如菜谱步骤像答案），只补缺会漏掉它。
             if h.dish_id in {x.dish_id for x in final}:
                 pos = next(i for i, x in enumerate(final) if x.dish_id == h.dish_id)
-                if pos < 5:
+                # 知识题里标题精确命中的文档应该排到前面；它可能已在第 3-4 位，
+                # 但前面仍是语义碰巧相似的菜谱，不能因为「已在前 5」就不动。
+                if pos <= 1:
                     break
-                target = next((i for i in range(4, -1, -1)
-                               if final[i].dish_id not in pinned_set), None)
-                if target is None:
-                    break
-                final[target], final[pos] = final[pos], final[target]
-                pos = target
             else:
                 if len(final) >= 5:
                     target = next((i for i in range(4, -1, -1)
@@ -729,9 +893,12 @@ class RetrievalPipeline:
                 else:
                     final.append(h)
                     pos = len(final) - 1
-            # 锚定文档放到第 2 位（第 1 位保留 rerank 最高分），便于 judge 优先采用
-            if pos > 1:
-                final.insert(1, final.pop(pos))
+            # 标题精确命中的知识文档放到第 1 位；正文偶然命中的放到第 2 位，
+            # 第 1 位留给 rerank 最高分的菜谱。否则「如何洗碗」这类泛知识会压过
+            # 用户明确点名的「微波炉」。
+            target_idx = 0 if _priority(h)[0] == 0 else 1
+            if pos > target_idx:
+                final.insert(target_idx, final.pop(pos))
             break  # 最多补 1 条，避免知识文档挤掉过多菜谱
 
         return final

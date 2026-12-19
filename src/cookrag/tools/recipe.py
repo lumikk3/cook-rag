@@ -69,18 +69,38 @@ class SearchRecipesTool(Tool):
                   extra_terms: list[str] | None = None,
                   fast: bool = False,
                   preference_terms: list[str] | None = None) -> ToolResult:
+        from ..retrieval.constraints import expand_query, soft_constraints
         from ..retrieval.pipeline import get_pipeline
         if isinstance(filters, dict):
             filters = Filters.model_validate(filters)
+        soft = soft_constraints(query)
+        search_query = soft.normalized_query or query
+        search_query = expand_query(search_query, soft.prefer_tags)
+        exclude_categories = list(soft.exclude_categories)
+        # 用户要一道菜时，酱料/底料不是菜。除非问句点名了某款酱料菜，
+        # 或明确在问酱料怎么做，否则不把 condiment 混进推荐结果。
+        if "condiment" not in exclude_categories and not re.search(
+                r"(酱|调料|底料|蘸料|辣椒油|红油)", query):
+            condiment_names = {
+                str(r.get("display_name") or r.get("name") or "")
+                for r in _load_recipes().values()
+                if "condiment" in (r.get("category") or [])
+            }
+            if not any(n and n in query for n in condiment_names):
+                exclude_categories.append("condiment")
         pipe = get_pipeline()
-        result = await pipe.retrieve(query, filters or Filters(), channels=channels,
+        result = await pipe.retrieve(search_query, filters or Filters(), channels=channels,
                                      include_knowledge=include_knowledge,
                                      vegetarian=vegetarian,
-                                     rerank_query=rerank_query,
+                                     rerank_query=rerank_query or search_query,
                                      graph_mode=graph_mode,
                                      extra_terms=extra_terms,
                                      fast=fast,
-                                     preference_terms=preference_terms)
+                                     preference_terms=preference_terms,
+                                     prefer_tags=list(soft.prefer_tags),
+                                     prefer_categories=list(soft.prefer_categories),
+                                     avoid_step_terms=list(soft.avoid_step_terms),
+                                     exclude_categories=exclude_categories)
         recipes = _load_recipes()
         data = []
         citations: list[Citation] = []
@@ -118,6 +138,7 @@ class SearchRecipesTool(Tool):
             "degraded": result.degraded,
             "notes": getattr(result, "notes", []),
             "filters": filters.model_dump() if filters else {},
+            "soft_constraints": soft.to_trace(),
             "preference_terms": list(preference_terms or []),
             "graph_mode": result.graph_mode,
             "graph_stats": result.graph_stats,

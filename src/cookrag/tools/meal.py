@@ -6,6 +6,7 @@ import re
 
 from ..common.models import Citation, Filters, ToolResult
 from ..plan.dag import MealPlanner
+from ..retrieval.constraints import derive_recipe_tags
 from .registry import Tool
 
 
@@ -78,15 +79,32 @@ class MealPlanTool(Tool):
         for slot, cands in zip(slots, fetched, strict=True):
             if isinstance(cands, BaseException):
                 cands = []
-            pick = next((d for d in cands if d.get("name") not in used), None)
+            available = [d for d in cands if d.get("name") not in used]
+            pick = available[0] if available else None
+            # 汤槽位：头名要炖一小时、第二名 20 分钟能好时，换第二名。
+            # 只换「头名不快手、第二名快手」的近距离候选，不牺牲相关性。
+            if pick and "汤" in str(slot.get("goal") or "") and len(available) > 1:
+                first = derive_recipe_tags(recipes.get(str(pick.get("dish_id"))) or {})
+                second = derive_recipe_tags(
+                    recipes.get(str(available[1].get("dish_id"))) or {})
+                if "快手" not in first and "快手" in second:
+                    pick = available[1]
+            alternatives: list[dict] = []
             if pick:
                 used.add(str(pick.get("name")))
                 r = recipes.get(str(pick.get("dish_id"))) or {}
                 citations.append(Citation(dish_id=str(pick.get("dish_id")),
                                           display_name=str(pick.get("name")),
                                           source_path=str(r.get("source_path") or "")))
+                alternatives = [
+                    {"dish_id": str(d.get("dish_id")), "name": str(d.get("name"))}
+                    for d in cands
+                    if d.get("dish_id") != pick.get("dish_id")
+                    and d.get("name") not in used
+                ][:3]
             plan.append({"slot": f"s{len(plan)}", "goal": str(slot.get("goal") or ""),
-                         "dish": pick, "status": "done" if pick else "failed"})
+                         "dish": pick, "status": "done" if pick else "failed",
+                         "alternatives": alternatives})
         filled = sum(1 for p in plan if p["status"] == "done")
         return ToolResult(ok=True, citations=citations,
                           data={"plan": plan, "filled": filled, "total": len(plan),

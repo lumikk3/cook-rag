@@ -43,8 +43,8 @@ def list_markdown(source_root: Path) -> list[tuple[str, Path]]:
     return found
 
 
-def build_manifest(raw_dir: Path) -> dict[str, Any]:
-    """扫描 data/raw 生成 manifest 结构：{files, excluded}。"""
+def build_manifest(raw_dir: Path, source_commit: str = "") -> dict[str, Any]:
+    """扫描 data/raw 生成 manifest：files/excluded + 可追溯的内容摘要。"""
     files: list[dict[str, Any]] = []
     excluded: list[dict[str, str]] = []
     for rel, abspath in list_markdown(raw_dir):
@@ -57,7 +57,15 @@ def build_manifest(raw_dir: Path) -> dict[str, Any]:
             "sha256": sha256_file(abspath),
             "size": abspath.stat().st_size,
         })
-    return {"files": files, "excluded": excluded}
+    digest = hashlib.sha256()
+    for row in files:
+        digest.update(f"{row['path']}:{row['sha256']}\n".encode())
+    return {
+        "source_commit": source_commit,
+        "corpus_digest": digest.hexdigest(),
+        "files": files,
+        "excluded": excluded,
+    }
 
 
 def write_manifest(raw_dir: Path, manifest: dict[str, Any]) -> Path:

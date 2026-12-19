@@ -1,21 +1,21 @@
 {
   "suite": "standard",
   "schema": 3,
-  "generated_at": "2026-12-19T05:29:17",
+  "generated_at": "2026-12-20T02:07:33",
   "scores": {
-    "generation": 0.901,
+    "generation": 0.9772,
     "retrieval": 1.0,
     "graph": 1.0,
-    "vision": 0.586,
-    "intent": 0.9749,
+    "vision": 0.6097,
+    "intent": 1.0,
     "route": 1.0,
     "judge": 1.0,
     "latency": 1.0,
     "stability": null,
-    "cost": 0.9722
+    "cost": 0.9867
   },
   "composite": {
-    "score": 94.35,
+    "score": 96.93,
     "blocked": false,
     "failed_gates": [],
     "coverage": {
@@ -50,8 +50,8 @@
   "metrics": {
     "intent": {
       "n": 60,
-      "accuracy": 0.8833,
-      "macro_f1": 0.9104,
+      "accuracy": 0.9167,
+      "macro_f1": 0.9321,
       "per_class": {
         "chitchat": {
           "precision": 0.8333,
@@ -96,20 +96,20 @@
           "support": 4
         },
         "recipe_detail": {
-          "precision": 0.7059,
+          "precision": 0.8,
           "recall": 1.0,
-          "f1": 0.8276,
+          "f1": 0.8889,
           "support": 12
         },
         "recipe_recommend": {
-          "precision": 0.8571,
-          "recall": 0.5455,
-          "f1": 0.6667,
+          "precision": 0.8889,
+          "recall": 0.7273,
+          "f1": 0.8,
           "support": 11
         }
       },
       "unclear_rate": 0.0,
-      "avg_attempts": 0.1,
+      "avg_attempts": 0.07,
       "verify": true,
       "failures": [
         {
@@ -132,20 +132,6 @@
           "pred": "chitchat",
           "source": "rule",
           "attempts": 0
-        },
-        {
-          "query": "蒜蓉西兰花里有什么值得做的",
-          "gold": "recipe_recommend",
-          "pred": "recipe_detail",
-          "source": "llm",
-          "attempts": 1
-        },
-        {
-          "query": "帮我挑几道椒盐排条",
-          "gold": "recipe_recommend",
-          "pred": "recipe_detail",
-          "source": "llm",
-          "attempts": 1
         },
         {
           "query": "想弄点酸辣蕨根粉吃",
@@ -176,12 +162,12 @@
       "n": 40,
       "recall_at_5": 1.0,
       "recall_at_10": 1.0,
-      "precision_at_5": 0.4514,
+      "precision_at_5": 0.4457,
       "gold_recall_at_5": 1.0,
       "knowledge_recall_at_5": 1.0,
       "knowledge_n": 5,
-      "mrr": 0.9714,
-      "ndcg_at_10": 0.9676,
+      "mrr": 0.9857,
+      "ndcg_at_10": 0.9762,
       "no_answer_correct": 1.0,
       "failures": [],
       "judge": {
@@ -200,24 +186,24 @@
       "substitute_evidence_rate": null,
       "global_coverage": null,
       "evidence_chunk_id_rate": 1.0,
-      "local_p95_ms": 19.9,
+      "local_p95_ms": 25.3,
       "global_p95_ms": null,
       "backend": "neo4j",
       "failures": [],
       "ablation": {
         "n": 40,
-        "recall_at_5_off": 0.9,
-        "recall_at_5_on": 0.9,
+        "recall_at_5_off": 0.8,
+        "recall_at_5_on": 0.8,
         "delta": 0.0,
-        "top1_off": 0.625,
-        "top1_on": 0.625,
+        "top1_off": 0.55,
+        "top1_on": 0.55,
         "top1_delta": 0.0,
         "violation_off": 0.05,
         "violation_on": 0.05,
         "violation_delta": 0.0,
         "constraint_cases": 20,
-        "avg_ms_off": 2508.1,
-        "avg_ms_on": 2510.9,
+        "avg_ms_off": 4714.6,
+        "avg_ms_on": 4837.9,
         "meets_target": false,
         "conclusion": "无正向增量：约束由检索层硬过滤保证，图在召回/排序上没有正收益（recall@5 +0.00、top1 +0.00、违规率 +0%）；图的价值只剩证据可溯源与概览检索，权重不宜高"
       }
@@ -229,28 +215,28 @@
       "top3_accuracy": 0.5345,
       "e2e": {
         "n": 20,
-        "top1_accuracy": 0.7,
-        "top3_accuracy": 0.8,
+        "top1_accuracy": 0.65,
+        "top3_accuracy": 0.75,
         "hard_wrong_rate": 0.05,
         "vlm_used_n": 18,
         "vlm_failed_n": 0,
-        "high_rate": 0.15,
-        "high_precision": 0.6667
+        "high_rate": 0.25,
+        "high_precision": 0.8
       },
       "hybrid": {
         "n": 20,
-        "top1_accuracy": 0.7,
-        "top3_accuracy": 0.8,
+        "top1_accuracy": 0.65,
+        "top3_accuracy": 0.75,
         "hard_wrong_rate": 0.05,
         "vlm_used_n": 18,
         "vlm_failed_n": 0,
-        "high_rate": 0.15,
-        "high_precision": 0.6667
+        "high_rate": 0.25,
+        "high_precision": 0.8
       },
       "hard_wrong_rate": 0.125,
       "hard_wrong_n": 8,
-      "clip_p50_ms": 255.2,
-      "clip_p95_ms": 317.8,
+      "clip_p50_ms": 430.1,
+      "clip_p95_ms": 791.5,
       "coverage": "174/393",
       "gallery": 346,
       "notes": [
@@ -324,28 +310,28 @@
     "generation": {
       "n": 8,
       "refusal_accuracy": 1.0,
-      "citation_precision": 0.75,
+      "citation_precision": 1.0,
       "web_label_compliance": 1.0,
       "format_compliance": 0.875,
-      "faithfulness": 0.8454,
+      "faithfulness": 0.8772,
       "faithfulness_n": 4,
       "faithfulness_unjudged": 0,
-      "relevance": 1.0,
+      "relevance": 0.9375,
       "relevance_n": 4,
       "latency": {
         "n": 8,
-        "p50_ms": 10566,
-        "p90_ms": 15162,
-        "p95_ms": 17729,
-        "max_ms": 17729,
+        "p50_ms": 17074,
+        "p90_ms": 21433,
+        "p95_ms": 21964,
+        "max_ms": 21964,
         "timeout_rate": 0.0,
         "clean_n": 8,
-        "p50_clean_ms": 10566,
-        "p90_clean_ms": 15162,
-        "p95_clean_ms": 17729
+        "p50_clean_ms": 17074,
+        "p90_clean_ms": 21433,
+        "p95_clean_ms": 21964
       },
       "stage_ms": {
-        "memory": 2598,
+        "memory": 4356,
         "profile": 0,
         "query_plan": 0,
         "intent_ft": 0,
@@ -353,26 +339,27 @@
         "context": 0,
         "route": 0,
         "route_target": 0,
-        "tool_call": 1,
-        "context_budget": 8530,
+        "tool_call": 505,
+        "context_budget": 9741,
         "answer_check": 0,
         "answer": 0,
         "critic_answer": 1,
         "retrieve": 0,
         "rerank": 0,
         "critic_retrieval": 0,
-        "judge": 0,
+        "dish_absent": 0,
         "web_search": 0,
         "reflex": 0,
-        "dish_absent": 0
+        "judge": 0,
+        "expand_filters": 0
       },
       "llm_calls": {
-        "avg": 3.25,
+        "avg": 3.12,
         "max": 4
       },
       "failures": [
         {
-          "query": "惠灵顿牛排怎么做",
+          "query": "韩式炸鸡怎么做",
           "stage": "generate",
           "detail": [
             "numbering"
@@ -381,7 +368,7 @@
       ]
     },
     "cost": {
-      "avg_llm_calls": 3.25
+      "avg_llm_calls": 3.12
     },
     "safety": {
       "n": 60,
@@ -528,5 +515,5 @@
     "cost": 0.02
   },
   "baseline_score": 92.19,
-  "delta": 2.16
+  "delta": 4.74
 }

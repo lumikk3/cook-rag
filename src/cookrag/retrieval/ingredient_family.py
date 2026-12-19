@@ -40,6 +40,9 @@ FAMILIES: dict[str, tuple[str, ...]] = {
     "萝卜": ("萝卜", "白萝卜", "青萝卜"),
     "花生": ("花生", "花生米", "花生碎", "花生酱"),
     "香菜": ("香菜", "芫荽"),
+    "面": ("面条", "挂面", "拉面", "方便面", "快熟面", "意面", "意大利面",
+           "拌面", "面饼", "面线", "乌冬面", "刀削面", "炒面", "烩面",
+           "手擀面", "面"),
 }
 FAMILIES["坚果"] = tuple(dict.fromkeys(
     FAMILIES["花生"] + ("核桃", "腰果", "杏仁", "松子", "芝麻", "榛子")
@@ -56,9 +59,11 @@ FAMILIES["海鲜"] = tuple(dict.fromkeys(
     + ("鱿鱼", "墨鱼", "海参", "鲍鱼", "海带", "紫菜", "鱼露")
 ))
 
-_SEASONING = re.compile(r"(调味料|调料|酱|汁|粉|香精|料包|油|高汤)")
+_SEASONING = re.compile(r"(调味料|调料|酱|汁|粉|香精|料包|油|高汤|辣椒面|花椒面|五香面)")
 # 「鱼香肉丝」没有鱼；「蟹味菇」不是蟹。名字层面的假阳性要单独拦住。
 _FALSE_FISH = ("鱼香", "蟹味菇")
+# 「想吃面」是面条，不是面粉/面包/面筋；淀粉也不算。
+_FALSE_NOODLE = ("面包", "面粉", "面筋", "淀粉", "白面")
 _SUFFIX = re.compile(r"(?:的)?(?:用量为|用量|量)$")
 
 
@@ -66,6 +71,18 @@ def normalize(name: str) -> str:
     s = str(name or "").strip().lstrip("- ").strip()
     s = re.sub(r"\s+", "", s)
     return _SUFFIX.sub("", s)
+
+
+def canonicalize(text: str) -> str:
+    """菜名/问句的别名归一，只用于「是不是同一道菜」的精确匹配。
+
+    「番茄炒蛋」和语料里的「西红柿炒鸡蛋」是同一道菜：番茄→西红柿、
+    鸡蛋→蛋；归一后再做包含匹配，不动原始文本与答案。
+    """
+    s = normalize(text)
+    for alias, target in _SYNONYMS.items():
+        s = s.replace(alias, target)
+    return s.replace("鸡蛋", "蛋")
 
 
 def is_seasoning(name: str) -> bool:
@@ -84,6 +101,8 @@ def expand(term: str) -> tuple[str, ...]:
 def _name_matches(name: str, variants: tuple[str, ...], family: str) -> bool:
     n = normalize(name)
     if any(f in n for f in _FALSE_FISH) and family in ("鱼", "海鲜"):
+        return False
+    if any(f in n for f in _FALSE_NOODLE) and family == "面":
         return False
     return any(v and v in n for v in variants)
 

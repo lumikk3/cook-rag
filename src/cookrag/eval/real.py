@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from ..agentic.checks import style_checks
@@ -18,7 +19,9 @@ from ..common.models import Filters
 from ..intent.classifier import _extract_entities, _load_dish_names, classify_rule
 from ..intent.fasttext_model import predict
 from ..intent.lexicon import infer_categories
+from ..tools.meal import MealPlanTool
 from ..tools.recipe import SearchRecipesTool, _load_recipes
+from ..tools.registry import make_filters
 from . import metrics
 from .harness import run_case
 from .suites import _evidence_of, _faithfulness
@@ -75,10 +78,29 @@ def _violates(row: dict, ranked: list[str], meta: dict[str, dict], k: int = 5) -
     return False
 
 
-def _row_filters(row: dict) -> Filters:
-    return Filters(max_time_minutes=row.get("max_time"),
-                   exclude_ingredients=list(row.get("exclusions") or []),
-                   tools=list(row.get("tools") or []))
+def _row_filters(row: dict, ent: Any | None = None) -> Filters:
+    """把用户约束和意图实体合并成检索过滤。
+
+    旧实现只读评测集里手写的 max_time/exclusions/tools，完全忽略分类器抽到的
+    「面」「牛肉」等 include_ingredients，导致「想吃面」被当成无条件泛推荐。
+    """
+    base = make_filters(ent) if ent is not None else Filters()
+    update: dict[str, Any] = {}
+    row_time = row.get("max_time")
+    if row_time is not None:
+        current = base.max_time_minutes
+        update["max_time_minutes"] = row_time if current is None else min(current, row_time)
+    row_ex = list(row.get("exclusions") or [])
+    if row_ex:
+        update["exclude_ingredients"] = list(dict.fromkeys(
+            [*(base.exclude_ingredients or []), *row_ex]))
+    row_tools = list(row.get("tools") or [])
+    # 评测集里的 tools 标注有时只是「第二天用微波炉热」这类做法，不是「只有微波炉」。
+    # 只有「只有/仅用」这类排他表述才当硬过滤；否则会把带饭 gold（未标微波炉）全排掉。
+    if row_tools and re.search(r"(只有|仅用|只用|光用|手头只有|家里只有|厨房只有)",
+                               row.get("query") or ""):
+        update["tools"] = list(dict.fromkeys([*(base.tools or []), *row_tools]))
+    return base.model_copy(update=update)
 
 
 def _plan(query: str, row: dict) -> Any:
@@ -110,14 +132,46 @@ async def run_real(data_dir, *, gen_limit: int = 20, llm_judge: bool = True,
     failures: list[dict] = []
     records: list[dict] = []
 
+    meal_tool = MealPlanTool()
     for row in rows if do_retrieval else []:
+        names = _load_dish_names()
+        ent = _extract_entities(row["query"], names)
         plan = _plan(row["query"], row)
-        res = await tool.run(row["query"], filters=_row_filters(row), top_k=10,
-                             include_knowledge=(row.get("intent") == "knowledge_query"),
-                             channels=plan.channels)
-        ranked = [d["dish_id"] for d in (res.data or [])]
+        filters = _row_filters(row, ent)
+        via = "search"
+        ranked: list[str] = []
+        from ..orchestrator.orchestrator import parse_course_slots
+
+        slots = parse_course_slots(row["query"])
+        if slots:
+            meal = await meal_tool.run(filters=filters, slots=slots,
+                                       query=row["query"])
+            plan_rows = (meal.data or {}).get("plan") if isinstance(meal.data, dict) else []
+            if not isinstance(plan_rows, list):
+                plan_rows = []
+            ranked = [str((p.get("dish") or {}).get("dish_id") or "")
+                      for p in plan_rows if (p.get("dish") or {}).get("dish_id")]
+            # Recall@5 看的是「配餐工具实际考虑过的候选」，不只是最终每槽落一道。
+            # 先排已选菜，再按槽位轮转补备选，避免 2 道菜的席面天然少 3 个名额。
+            alternatives = [
+                [str(a.get("dish_id") or "") for a in (p.get("alternatives") or [])]
+                for p in plan_rows
+            ]
+            seen: set[str] = set(ranked)
+            for i in range(max((len(a) for a in alternatives), default=0)):
+                for slot_alts in alternatives:
+                    did = slot_alts[i] if i < len(slot_alts) else ""
+                    if did and did not in seen:
+                        seen.add(did)
+                        ranked.append(did)
+            via = "meal_plan"
+        if not ranked:
+            res = await tool.run(row["query"], filters=filters, top_k=10,
+                                 include_knowledge=(row.get("intent") == "knowledge_query"),
+                                 channels=plan.channels)
+            ranked = [d["dish_id"] for d in (res.data or [])]
         records.append({"id": row["id"], "query": row["query"], "kind": row["kind"],
-                        "ranked": ranked, "channels": plan.channels})
+                        "ranked": ranked, "channels": plan.channels, "via": via})
 
         if row["answerable"]:
             gold = set(row.get("gold_ids") or [])
@@ -178,6 +232,7 @@ async def run_real(data_dir, *, gen_limit: int = 20, llm_judge: bool = True,
                 faiths.append(f)
 
     lat = metrics.aggregate_latency(gen_records)
+    await _close_clients()
     return {
         "dataset": DATA,
         "source": "author_written_realistic",
@@ -205,6 +260,22 @@ async def run_real(data_dir, *, gen_limit: int = 20, llm_judge: bool = True,
         "failures": failures[:20],
         "records": records,
     }
+
+
+async def _close_clients() -> None:
+    """评测脚本是独立进程：显式关掉 HTTP/向量连接，避免 aiohttp 未关闭告警。"""
+    try:
+        from ..llm.client import get_llm
+
+        await get_llm().aclose()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from ..retrieval.pipeline import get_pipeline
+
+        await get_pipeline().aclose()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _by_kind(rows: list[dict], records: list[dict]) -> dict:

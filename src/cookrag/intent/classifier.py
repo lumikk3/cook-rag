@@ -334,7 +334,8 @@ def _extract_entities(query: str, dish_names: set[str]) -> Entities:
         n = _cn_number(m.group(1)) if m else None
         if m and n:
             ent.time_limit = n * 60 if m.group(2) in ("小时", "钟头") else n
-    for m in re.finditer(r"(?:不要|不放|不吃|忌)([一-龥]{1,6})", query):
+    # 「要不要焯水」是正反问，不是忌口；「要不要」里的「不要」不能抽成 exclude。
+    for m in re.finditer(r"(?<!要)(?:不要|不放|不吃|忌)([一-龥]{1,6})", query):
         word = _clean_exclusion(m.group(1))
         if word:
             ent.exclusions.append(word)
