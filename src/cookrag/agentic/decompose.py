@@ -21,7 +21,9 @@ def decompose(query: str) -> list[dict]:
         subs = [
             {"sub": "推荐一道荤菜", "parallel": True},
             {"sub": "推荐一道素菜", "parallel": True},
-            {"sub": "推荐一道半荤菜", "parallel": True},
+            # 原文没有「半荤菜」这个分类，按字面拆会让答案误称「原文没写」；
+            # 改写成结构诉求，检索侧用「有肉有菜」标签找荤素搭配的家常菜。
+            {"sub": "推荐一道有肉有菜的家常菜", "parallel": True},
             {"sub": "推荐一道汤", "parallel": True},
         ]
     elif re.search(r"(一日三餐|三餐)", query):
