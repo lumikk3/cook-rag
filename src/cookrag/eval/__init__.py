@@ -8,6 +8,6 @@
 历史遗留的 `intent.py / routing.py / security.py / mealplan.py /
 graph.py / rewrite.py / reflex.py / retrieval.py` 是旧版独立脚本，
 已被 `suites.py` 取代，保留仅为对照旧口径，不再参与任何报告计算；
-它们的数据入口已从 `data/eval/legacy/` 改回现行 `golden_*.jsonl`
+它们的数据入口已从已弃用的 legacy 数据集改回现行 `golden_*.jsonl`
 （死链修复），`security.py` 另按 `golden_safety.jsonl` 重写了判据。
 """

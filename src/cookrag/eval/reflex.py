@@ -29,7 +29,7 @@ async def _answer(query: str) -> tuple[str, list[Citation]]:
 
 async def run(suite: str, limit: int = 30) -> dict:
     s = get_settings()
-    # DECISION: legacy 的 queries_150.json 已挪走，改读现行 golden_retrieval.jsonl
+    # DECISION: legacy 的 queries_150.json 已弃用，改读现行 golden_retrieval.jsonl
     # （只需 query 字段，字段结构兼容）；本入口为独立冒烟脚本，不进报告计算。
     cases = [json.loads(line) for line in
              (s.data_dir / "eval" / "golden_retrieval.jsonl").open(encoding="utf-8")

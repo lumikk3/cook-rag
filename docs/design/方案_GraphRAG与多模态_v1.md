@@ -786,7 +786,7 @@ vision:
 
 - 更新 `使用说明.md`（第 8 章原理、第 9 章新增图与视觉）、`README.md`、`reports/指标口径.md`；
 - 出 3 条演示脚本（图识菜 / 图食材推荐 / 集合约束）与 6 张链路截图；
-- 更新 `reports/implementation_record.md` 的 T15–T21 记录与验收数字。
+- 更新 `docs/records/implementation_record.md` 的 T15–T21 记录与验收数字。
 
 **总工期约 7 天（可与 M2 并行压缩到 6 天）。** 若只有 4–5 天：只做 M0/M1/M2 + M3 的 CLIP 路径，把社区全局与 VLM 标注为「下一版」。
 
@@ -828,7 +828,7 @@ vision:
 | 修改 | `retrieval/channels.py`、`retrieval/pipeline.py`、`agentic/router.py`、`orchestrator/orchestrator.py`、`orchestrator/answer.py`、`agentic/checks.py` |
 | 修改 | `tools/substitute.py`、`api/app.py`、`web/src/{App.tsx,api.ts,types.ts}` |
 | 修改 | `settings.py`、`config/retrieval.yaml`、`pyproject.toml`、`.env.example` |
-| 修改 | `eval/suites.py`、`scripts/run_eval.py`、`reports/{指标口径.md,eval_latest.md}`、`使用说明.md`、`README.md`、`reports/implementation_record.md` |
+| 修改 | `eval/suites.py`、`scripts/run_eval.py`、`reports/{指标口径.md,eval_latest.md}`、`使用说明.md`、`README.md`、`docs/records/implementation_record.md` |
 
 ### B. 数据结构增量
 

@@ -27,7 +27,7 @@ _QUERIES = [
 
 
 def _load_eval_queries() -> list[str]:
-    path = Path(__file__).resolve().parents[2] / "data" / "eval" / "queries_150.json"
+    path = Path(__file__).resolve().parents[2] / "data" / "eval" / "golden_retrieval.jsonl"
     if not path.exists():
         return _QUERIES
     try:

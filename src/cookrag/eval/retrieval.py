@@ -2,7 +2,7 @@
 
 DECISION: 评估集从 legacy 的 `queries_150.json`（JSON 数组、单 gold 字段
 `gold_dish_id`）换成现行 `golden_retrieval.jsonl`（JSONL、多 gold 列表
-`gold_ids`、带 `answerable` 负样本）。原文件只被挪到 `data/eval/legacy/`，
+`gold_ids`、带 `answerable` 负样本）。原文件已弃用（2026-12 移除），不入库。
 这里不再读它——本入口是独立冒烟脚本（suites.run_retrieval 才是正式口径）。
 负样本没有 gold，只计入空结果率，不进召回/MRR 分母，否则会被稀释成假高分。
 """

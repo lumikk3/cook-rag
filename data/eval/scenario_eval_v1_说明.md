@@ -4,8 +4,6 @@
 >
 > 配套文件：
 > - `scenario_eval_v1.jsonl`：机器可读主文件（200 行，一行一个情景）
-> - `scenario_eval_v1.csv`：审阅用表格（UTF-8 BOM，Excel 可直接打开）
-> - `scenario_eval_v1.md`：按用户群体分组的可读版
 > - `scripts/check_scenario_eval.py`：结构 / 枚举 / 菜名 / 配图校验脚本
 
 ## 1. 为什么这样设计

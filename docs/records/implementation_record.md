@@ -462,7 +462,7 @@ cd ..;  $env:PYTHONPATH="src"; python -m uvicorn cookrag.main:app --host 127.0.0
 
 **阈值校准（重要）：** 初版按文档设 0.86/0.70，实测同域美食图余弦集中在 0.77–0.89，结果全部判高档、错误硬答率 0.5；改为 `0.92 / 0.84 / margin 0.05` 后错误硬答率降到 0.125。
 
-**索引结果：** 扫描 355 张 → 有效 346 张（small 7 / dup 2）、覆盖 174 道菜；Milvus 346 条、ES 346 条；耗时 129–186s。报告 `reports/vision_build_2026-12-15_043302.json`。
+**索引结果：** 扫描 355 张 → 有效 346 张（small 7 / dup 2）、覆盖 174 道菜；Milvus 346 条、ES 346 条；耗时 129–186s。构建报告由 `scripts/build_vision_index.py` 落盘为 `reports/vision_build_<ts>.json`（跑批明细不入库）。
 
 ## T27 评测接入图与多模态（M4，2026-12-15）
 

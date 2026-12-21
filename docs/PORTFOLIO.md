@@ -16,7 +16,7 @@ bootstrap 置信区间；图通道做完后消融没有正向增量，我把它�
 ## 3 条简历 bullet（数字取自 `reports/summary.md`）
 
 - 设计并实现四路混合检索（Milvus + BM25 + Neo4j + ColBERT 晚交互），RRF 融合 +
-  bge-reranker + MMR；真实问法 Recall@5 0.8679（n=53，95% CI 0.774–0.943；
+  bge-reranker + MMR；真实问法 Recall@5 0.9811（n=53，95% CI 0.9434–1.0000；
   模板集 n=40 为 1.0，说明模板偏乐观）。
 - 实现 judge→纠正→重答闭环与预算护栏（换通道/放宽/改写/分解各 1 次），
   图通道消融增量 -0.05（recall/top1，无正向增量），据此降权至 6%，只保留证据溯源。
