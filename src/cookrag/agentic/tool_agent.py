@@ -132,9 +132,15 @@ def _observe(name: str, res: ToolResult, args: dict) -> dict:
     return {"ok": True, "data": res.data, "message": res.message}
 
 
-def _tool_args(name: str, args: dict, user_id: str, query: str) -> dict:
+def _tool_args(name: str, args: dict, user_id: str, query: str,
+               avoid_terms: list[str] | None = None) -> dict:
     if name == "search_recipes":
         f = Filters.model_validate(args.get("filters") or {})
+        # 「别再提」：开放推荐时把叫停的词排除出去，池子空了由 orchestrator 放宽
+        if avoid_terms:
+            f = f.model_copy(update={
+                "exclude_ingredients": list(dict.fromkeys(
+                    list(f.exclude_ingredients) + list(avoid_terms)))})
         f = apply_tenant(f, resolve_tenant(user_id))
         return {"query": str(args.get("query") or query)[:200],
                 "filters": f,
@@ -181,6 +187,7 @@ def _add_citations(store: list[Citation], seen: set, cits: list[Citation]) -> No
 
 async def run_agent(query: str, intent: IntentResult | None = None, *,
                     user_id: str = "anon", session_id: str | None = None,
+                    avoid_terms: list[str] | None = None,
                     max_steps: int | None = None,
                     max_tool_calls: int | None = None) -> AgentOutcome:
     s = get_settings()
@@ -250,7 +257,8 @@ async def run_agent(query: str, intent: IntentResult | None = None, *,
                                  message=f"工具未开放：{name}")
             else:
                 try:
-                    res = await reg.call(name, **_tool_args(name, args, user_id, query))
+                    res = await reg.call(
+                        name, **_tool_args(name, args, user_id, query, avoid_terms))
                 except Exception as exc:  # noqa: BLE001
                     res = ToolResult(ok=False, error_type="E_TOOL_FAILED",
                                      message=str(exc)[:160])

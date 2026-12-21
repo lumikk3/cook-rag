@@ -17,6 +17,14 @@ export interface ClarifyOption {
 
 export type ProfileKind = 'dislike' | 'allergy' | 'like' | 'diet' | 'cuisine'
 
+/** 叫停后又被提到够多次、等待用户决定是否解除的条目（对话内确认卡用） */
+export interface UnbanItem {
+  id: number
+  value: string
+  kind: string
+  mute_hits: number
+}
+
 export interface ProfileItem {
   id: number
   user_id: string
@@ -32,6 +40,10 @@ export interface ProfileItem {
   origin?: 'manual' | 'inferred'
   /** active=生效中，pending=等你点头，rejected=你否掉了，muted=别再提 */
   status?: 'active' | 'pending' | 'rejected' | 'muted'
+  /** 「别再提」的到期时间；到期后该条自动回到待确认 */
+  muted_until?: string | null
+  /** 叫停之后又被提到的次数；达到阈值会出「要解除吗」的确认卡 */
+  mute_hits?: number
   decided_at?: string | null
   created_at: string
   last_seen_at: string
@@ -43,7 +55,18 @@ export interface TasteZone {
   items: ProfileItem[]
   manual: ProfileItem[]
   inferred: ProfileItem[]
-  stats: { manual: number; inferred: number; pending: number }
+  /** 用户否掉 / 叫停的条目：只留档，不再进「待你确认」 */
+  rejected?: ProfileItem[]
+  muted?: ProfileItem[]
+  /** 叫停后又被提到够多次、等用户确认是否解除的条目 */
+  unban_suggestions?: ProfileItem[]
+  stats: {
+    manual: number
+    inferred: number
+    pending: number
+    rejected?: number
+    muted?: number
+  }
 }
 
 // ---- 今天吃什么 ----
@@ -66,6 +89,10 @@ export interface SpinResult {
   opening: string
   dishes: SpinDish[]
   excluded: string[]
+  /** 因「别再提」避开、且这次真的生效的词 */
+  muted_excluded?: string[]
+  /** 叫停的菜太常见导致池子不够，这次放宽了 */
+  mute_relaxed?: boolean
   relaxed: string[]
   avoided_previous?: boolean
   repeat_relaxed?: boolean

@@ -1,12 +1,12 @@
-import { useCallback } from 'react'
-import { streamChat, streamVision } from '../api'
+import { useCallback, useState } from 'react'
+import { decideTaste, streamChat, streamVision } from '../api'
 import { obs, INTENT_LABEL } from '../obs/store'
 import type { AuditLevel } from '../obs/store'
 import { sessions, useSessionMessages, nextMessageId } from '../sessions/store'
 import type { ChatMessage } from '../sessions/store'
 import { runtime, useRunningIds, MAX_CONCURRENT } from '../sessions/runtime'
 import { getUserId } from '../lib/user'
-import type { ClarifyOption, ErrorBody } from '../types'
+import type { ClarifyOption, ErrorBody, UnbanItem } from '../types'
 
 export type { ChatMessage } from '../sessions/store'
 
@@ -37,6 +37,8 @@ export function useChat(sessionId: string) {
   const messages = useSessionMessages(sessionId)
   const runningIds = useRunningIds()
   const running = runningIds.includes(sessionId)
+  // 叫停后又提到够多次：服务端会在对话流里推一张「要解除吗」的卡
+  const [unban, setUnban] = useState<UnbanItem[]>([])
 
   const patch = useCallback(
     (msgId: string, fn: (m: ChatMessage) => ChatMessage) => {
@@ -131,6 +133,16 @@ export function useChat(sessionId: string) {
             onEvent: (raw) => {
               if (raw.event === 'error') return // error 事件统一由 onError 记录，避免重复
               obs.recordEvent(traceId, raw.event, raw.data, raw.trace_id, raw.ts_ms)
+              if (raw.event === 'unban') {
+                const d = raw.data as { items?: UnbanItem[] }
+                if (d?.items?.length) {
+                  const incoming = d.items
+                  setUnban((prev) => {
+                    const seen = new Set(prev.map((x) => x.id))
+                    return [...prev, ...incoming.filter((x) => !seen.has(x.id))]
+                  })
+                }
+              }
               if (raw.event === 'intent') {
                 const d = raw.data as { type?: string; confidence?: number }
                 if (d?.type) {
@@ -273,6 +285,15 @@ export function useChat(sessionId: string) {
     runtime.abort(sessionId)
   }, [sessionId])
 
+  /** 解除确认卡上的三个选择：解除并记住 / 只是这次想吃 / 继续叫停 */
+  const resolveUnban = useCallback(
+    async (id: number, action: 'unban' | 'dismiss_unban' | 'keep_mute') => {
+      await decideTaste(id, action)
+      setUnban((prev) => prev.filter((u) => u.id !== id))
+    },
+    [],
+  )
+
   /** 发图：与文字同一条流，只是入口换成 multipart；识别结果挂在用户气泡上 */
   const sendImage = useCallback(
     async (file: File, text: string) => {
@@ -412,5 +433,5 @@ export function useChat(sessionId: string) {
     [patch, sessionId],
   )
 
-  return { messages, running, send, sendImage, stop }
+  return { messages, running, send, sendImage, stop, unban, resolveUnban }
 }

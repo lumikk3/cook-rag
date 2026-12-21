@@ -254,6 +254,14 @@ export function SpinPage({ onBack, sessionId }: { onBack: () => void; sessionId?
                 {result.excluded.length > 0 && (
                   <span className="paper-answer excluded">已避开：{result.excluded.join('、')}</span>
                 )}
+                {result.muted_excluded && result.muted_excluded.length > 0 && (
+                  <span className="paper-answer excluded">
+                    已避开你叫停的：{result.muted_excluded.join('、')}
+                  </span>
+                )}
+                {result.mute_relaxed && (
+                  <span className="paper-answer repeat">叫停的菜太常见，这次放宽了</span>
+                )}
                 {result.avoided_previous && (
                   <span className="paper-answer avoided">已避开上一把的菜</span>
                 )}

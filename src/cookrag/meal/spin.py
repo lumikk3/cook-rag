@@ -232,6 +232,57 @@ def _score(r: dict, answers: dict[str, str]) -> tuple[float, list[dict[str, str]
     return max(0.15, score), why
 
 
+def _is_expired(until: object) -> bool:
+    if not until:
+        return False
+    if isinstance(until, (int, float)):
+        return float(until) < time.time()
+    try:
+        from datetime import UTC, datetime
+        return datetime.fromisoformat(str(until)) < datetime.now(UTC)
+    except ValueError:
+        return False
+
+
+def _split_exclusions(profile_items: list[dict] | None) -> tuple[list[str], list[str]]:
+    """画像 → (硬排除, 叫停避开)。
+
+    硬排除=active 的过敏/忌口，直接踢出候选池；
+    叫停避开=muted 的词，默认也踢出，但池子不够三道时会放宽（见 spin）。
+    """
+    hard: list[str] = []
+    muted: list[str] = []
+    for i in profile_items or []:
+        status = i.get("status") or "active"
+        if status not in ("active", "muted"):
+            continue
+        value = str(i.get("value") or i.get("norm") or "")
+        if not value:
+            continue
+        if status == "muted":
+            if _is_expired(i.get("muted_until")):
+                continue
+            if value not in muted:
+                muted.append(value)
+        elif i.get("kind") in ("allergy", "dislike") and value not in hard:
+            hard.append(value)
+    return hard, muted
+
+
+def _drop_terms(pool: list[dict], terms: list[str]) -> list[dict]:
+    if not terms:
+        return pool
+    from ..memory.candidate import muted_match
+
+    kept: list[dict] = []
+    for r in pool:
+        name, ings, _s = _text_of(r)
+        if muted_match(name, f"{name} {ings}", terms):
+            continue
+        kept.append(r)
+    return kept
+
+
 def _profile_adjust(r: dict, profile_items: list[dict]) -> tuple[float, list[str]]:
     """口味画像只做加减权：确认的喜好加分，确认的忌口/过敏在筛选阶段已经排除。"""
     name, ings, _ = _text_of(r)
@@ -341,19 +392,19 @@ async def spin(
     seed = _seed(session_id, answers, prev_ids) if session_id else _RNG.getrandbits(64)
     rng = random.Random(seed)
 
-    # 过敏 / 确认过的忌口：直接从池子里去掉
-    excludes = [str(i.get("value")) for i in (profile_items or [])
-                if (i.get("status") or "active") == "active"
-                and i.get("kind") in ("allergy", "dislike") and i.get("value")]
+    # 过敏 / 确认过的忌口：直接踢出池子；「别再提」的词也避开，但池子不够三道就放宽
+    excludes, muted_terms = _split_exclusions(profile_items)
     if excludes:
-        kept = []
-        for r in pool:
-            name, ings, _s = _text_of(r)
-            blob = f"{name} {ings}"
-            if any(e in blob for e in excludes):
-                continue
-            kept.append(r)
-        pool = kept
+        pool = _drop_terms(pool, excludes)
+    mute_relaxed = False
+    blocked_by_mute = 0
+    if muted_terms:
+        softened = _drop_terms(pool, muted_terms)
+        blocked_by_mute = len(pool) - len(softened)
+        if len(softened) >= k:
+            pool = softened
+        else:
+            mute_relaxed = True
 
     # 「再掷一把」时避开上一批已经端过的菜；候选不够凑齐 k 道时不硬避，
     # 否则会把用户逼到无菜可抽，此时放宽为允许重复并在前端明示。
@@ -404,6 +455,9 @@ async def spin(
         "opening": host["opening"],
         "dishes": dishes,
         "excluded": excludes,
+        "muted_excluded": [] if mute_relaxed else muted_terms,
+        "mute_relaxed": mute_relaxed,
+        "blocked_by_mute": blocked_by_mute,
         "relaxed": relaxed,
         "avoided_previous": avoided_previous,
         "repeat_relaxed": repeat_relaxed,

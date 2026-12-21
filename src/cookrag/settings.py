@@ -125,6 +125,7 @@ class Settings(BaseSettings):
     history_max_turns: int = 12          # 送进答案生成的历史条数上限
     history_summary_trigger: int = 8      # 超过多少条开始滚动摘要
     profile_ttl_days: int = 120           # 低置信度偏好的自然过期天数
+    profile_mute_ttl_days: int = 90       # 「别再提」的天数：到期自动解除，口味会变
     profile_auto_extract: bool = True     # 每轮自动抽取偏好
 
     # 联网检索（知识库不足时兜底）
@@ -135,6 +136,9 @@ class Settings(BaseSettings):
     web_search_max_results: int = 5
     web_search_cache_ttl_s: int = 86400
     web_search_daily_quota: int = 200     # 每天总调用上限，0 = 不限制（防配额被跑爆）
+
+    # 开放推荐/配餐的候选池随机化；关闭后恢复固定排序，供评测与问题复现使用
+    recommend_shuffle_enabled: bool = True
 
     # 运行期加载的 YAML 配置
     app_cfg: dict[str, Any] = {}

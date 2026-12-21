@@ -38,7 +38,9 @@ async def do_spin(body: SpinIn, request: Request, user: dict = Depends(current_u
                if k in spin_service.question_ids()}
     exclude_ids = [str(x)[:120] for x in (body.exclude_ids or []) if x][:20]
     session_id = (body.session_id or "").strip()[:80]
-    prof = await get_profile_store().list_items(user["uid"])
+    store = get_profile_store()
+    await store.expire_mutes(user["uid"])
+    prof = await store.list_items(user["uid"])
     out = await spin_service.spin(answers, prof, exclude_ids=exclude_ids,
                                   session_id=session_id)
     await get_audit_service().record(

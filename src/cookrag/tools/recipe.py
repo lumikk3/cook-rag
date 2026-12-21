@@ -68,7 +68,8 @@ class SearchRecipesTool(Tool):
                   graph_mode: str = "local",
                   extra_terms: list[str] | None = None,
                   fast: bool = False,
-                  preference_terms: list[str] | None = None) -> ToolResult:
+                  preference_terms: list[str] | None = None,
+                  shuffle: bool = False) -> ToolResult:
         from ..retrieval.constraints import expand_query, soft_constraints
         from ..retrieval.pipeline import get_pipeline
         if isinstance(filters, dict):
@@ -102,9 +103,13 @@ class SearchRecipesTool(Tool):
                                      avoid_step_terms=list(soft.avoid_step_terms),
                                      exclude_categories=exclude_categories)
         recipes = _load_recipes()
+        hits = list(result.hits)
+        if shuffle:
+            from ..retrieval.diversify import shuffle_pool
+            hits = shuffle_pool(hits)
         data = []
         citations: list[Citation] = []
-        for h in result.hits:
+        for h in hits:
             r = recipes.get(h.dish_id)
             if not r:
                 continue
@@ -178,7 +183,7 @@ class PoolRecipesTool(Tool):
                   exclude: list[str] | None = None,
                   vegetarian: bool = False,
                   max_time: int | None = None,
-                  seed: str = "") -> ToolResult:
+                  seed: str = "", shuffle: bool = False) -> ToolResult:
         recipes = _load_recipes()
         exclude = [e for e in (exclude or []) if e]
         pool: list[dict] = []
@@ -212,7 +217,11 @@ class PoolRecipesTool(Tool):
             return (t * 0.6 + d * 8, tie)
 
         pool.sort(key=rank)
-        picked = pool[: limit * 2]
+        if shuffle:
+            from ..retrieval.diversify import shuffle_pool
+            picked = shuffle_pool(pool, window=limit * 4)[: limit * 2]
+        else:
+            picked = pool[: limit * 2]
         # 同一个菜系/主料不重复太多：按主料去重
         seen_main: set[str] = set()
         chosen: list[dict] = []

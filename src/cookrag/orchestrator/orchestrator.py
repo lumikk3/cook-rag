@@ -36,6 +36,7 @@ from ..common.logging import get_logger, new_trace_id, set_trace_id
 from ..common.models import Citation, Filters, Hit, IntentResult, IntentType, ToolResult
 from ..intent.classifier import IntentRouter, classify_rule
 from ..intent.lexicon import infer_categories
+from ..memory.candidate import blocked_by_mute, mute_variants, valid_candidate
 from ..memory.context import (
     ContextBudget,
     estimate_tokens,
@@ -45,7 +46,7 @@ from ..memory.context import (
     trim_to_tokens,
 )
 from ..memory.decision import last_snapshot, save_snapshot
-from ..memory.profile import get_profile_store, hard_exclusions, profile_prompt
+from ..memory.profile import get_profile_store, hard_exclusions, mute_expired, profile_prompt
 from ..retrieval.ingredient_family import dish_satisfies, has_ingredient
 from ..retrieval.preference import preference_terms as profile_preference_terms
 from ..security.tenant import apply_tenant, resolve_tenant
@@ -484,11 +485,33 @@ class Orchestrator:
                 return
 
             # ---- 长期画像 ----
-            profile_items = await get_profile_store().list_items(uid)
+            store_profile = get_profile_store()
             try:
-                await get_profile_store().decay(uid)
+                # 「别再提」到期自动放回待确认，口味会变，禁令不该永久
+                await store_profile.expire_mutes(uid)
             except Exception:  # noqa: BLE001
                 pass
+            profile_items = await store_profile.list_items(uid)
+            try:
+                await store_profile.decay(uid)
+            except Exception:  # noqa: BLE001
+                pass
+            unban_items: list[dict] = []
+            try:
+                # 叫停之后又提到它几次？够次数就在对话里直接弹「要解除吗」确认卡
+                unban_items = await store_profile.note_muted_mentions(uid, query)
+                if unban_items and out is not None:
+                    out.append(self._trace("unban_suggestion",
+                                           terms=[str(u.get("value")) for u in unban_items]))
+            except Exception:  # noqa: BLE001
+                unban_items = []
+            if unban_items:
+                yield {"event": "unban",
+                       "data": {"items": [
+                           {"id": int(u["id"]), "value": u.get("value"),
+                            "kind": u.get("kind"),
+                            "mute_hits": int(u.get("mute_hits") or 0)}
+                           for u in unban_items]}}
             # 画像偏好只用于排序加权，不进入硬过滤；未确认的推测项不会到这里。
             pref_terms = profile_preference_terms(profile_items)
             if out is not None:
@@ -747,6 +770,12 @@ class Orchestrator:
                 if e not in merged:
                     merged.append(e)
             intent.entities.exclusions = merged
+            # 忌口里哪些是「口味偏好」（可因用户明确点名而放宽），哪些是过敏（永不放宽）
+            allergy_terms = {str(i.get("value")) for i in profile_items
+                             if i.get("kind") == "allergy"
+                             and (i.get("status") or "active") == "active"}
+            soft_terms = [e for e in hard_exclusions(profile_items) if e not in allergy_terms]
+            conflict_note = ""
             if group_flex and out is not None:
                 out.append(self._trace("exclusion_adjust", dropped=group_flex,
                                        reason="混合口味聚餐，不当成全桌忌口"))
@@ -780,6 +809,28 @@ class Orchestrator:
             # 租户标记随过滤器下沉（tenant_mode=off 时恒为 default，不影响单租户）
             filters = apply_tenant(make_filters(intent.entities, categories),
                                    resolve_tenant(uid))
+            # DECISION: 用户明确点名某道菜/某个主食材时，「口味类」忌口只作提示、
+            # 不再当硬过滤——否则「我想吃鸭肉」会因忌口「蒜」把 4 道鸭菜全滤掉，
+            # 表面看就是「本地没有这道菜」，然后静默改走联网。过敏永远不放开。
+            relaxed_soft: list[str] = []
+            if ((intent.entities.dish_name or intent.entities.ingredients) and soft_terms
+                    and intent.type in (IntentType.RECIPE_RECOMMEND, IntentType.MEAL_PLAN)):
+                relaxed_soft = list(soft_terms)
+                filters = filters.model_copy(update={
+                    "exclude_ingredients": [e for e in filters.exclude_ingredients
+                                            if e not in soft_terms]})
+                if out is not None:
+                    out.append(self._trace("preference_relax", terms=soft_terms,
+                                           asked=intent.entities.dish_name
+                                           or intent.entities.ingredients))
+            # 「别再提」：开放推荐时把叫停的词也排除掉；点名菜/指定主食材不拦
+            muted_terms = _muted_for_recommend(intent, filters, profile_items, query)
+            if muted_terms:
+                filters = filters.model_copy(update={
+                    "exclude_ingredients": list(dict.fromkeys(
+                        list(filters.exclude_ingredients) + muted_terms))})
+                if out is not None:
+                    out.append(self._trace("mute_exclude", terms=muted_terms))
             plan, c_score, c_why = self._build_plan(intent, resolved, filters)
             if out is not None:
                 # 复杂度在 plan 之前已经算完；这里只发一个合并后的路由事件，
@@ -803,7 +854,8 @@ class Orchestrator:
                 try:
                     from ..agentic.tool_agent import run_agent
                     outcome = await run_agent(query, intent, user_id=uid,
-                                              session_id=session_id)
+                                              session_id=session_id,
+                                              avoid_terms=muted_terms)
                 except Exception as exc:  # noqa: BLE001
                     log.warning("agent_path_failed", error=str(exc)[:160])
                     outcome = None
@@ -852,6 +904,50 @@ class Orchestrator:
                     intent, retrieval_query, out, uid, filters=filters, plan=plan,
                     rerank_query=resolved, session_id=session_id,
                     context_dish=ctx_for_search, preference_terms=pref_terms)
+                if not results and muted_terms:
+                    # 排除叫停词后一道都不剩：宁可放宽，也不能因为「别再提」答不上来
+                    relaxed_filters = filters.model_copy(update={
+                        "exclude_ingredients": [e for e in filters.exclude_ingredients
+                                                if e not in muted_terms]})
+                    results, citations, verdict = await self._dispatch(
+                        intent, retrieval_query, out, uid, filters=relaxed_filters, plan=plan,
+                        rerank_query=resolved, session_id=session_id,
+                        context_dish=ctx_for_search, preference_terms=pref_terms)
+                    if out is not None:
+                        out.append(self._trace("mute_relaxed", terms=muted_terms))
+                if (not results and soft_terms
+                        and (intent.entities.dish_name or intent.entities.ingredients)):
+                    # 兜底：明确点名却仍召回为空时再放宽一次口味忌口（过敏不动）
+                    retry_filters = filters.model_copy(update={
+                        "exclude_ingredients": [e for e in filters.exclude_ingredients
+                                                if e not in soft_terms]})
+                    results, citations, verdict = await self._dispatch(
+                        intent, retrieval_query, out, uid, filters=retry_filters, plan=plan,
+                        rerank_query=resolved, session_id=session_id,
+                        context_dish=ctx_for_search, preference_terms=pref_terms)
+                    if results:
+                        relaxed_soft = list(soft_terms)
+                if relaxed_soft and results:
+                    # 放宽是为了「能看见」本地菜，不是让答案无视忌口：
+                    # 优先只保留不含该料的候选，一道都不剩时才按原文给出并提示
+                    keep_ids = []
+                    for c in self._candidates(results):
+                        blob = str(c.get("name") or "") + " " + " ".join(
+                            str(x) for x in (c.get("ingredients") or []))
+                        if not any(t in blob for t in relaxed_soft):
+                            keep_ids.append(c["id"])
+                    asked = intent.entities.dish_name or "、".join(intent.entities.ingredients)
+                    if keep_ids:
+                        results, citations = self._keep(results, citations, set(keep_ids))
+                        conflict_note = (
+                            "；注意：用户忌口「" + "、".join(relaxed_soft) + "」，"
+                            "上面候选已剔除含该料的菜。只用这些菜回答；若用户点名的菜被剔除，"
+                            "用一句话说明「原文含该料」，不要改说本地没有。")
+                    else:
+                        conflict_note = (
+                            "；注意：用户本次明确点名「" + str(asked) + "」，但本地原文全部含他的忌口「"
+                            + "、".join(relaxed_soft) + "」。必须按原文给做法，"
+                            "并用一句话提醒用户这一点、让他自行取舍；不要改说本地没有。")
             # 用户明确点名了菜，先记下来；推荐题的「在聊哪道菜」要等答案生成后再定，
 # 因为候选列表的第一位不一定是答案真正推荐的那道（可能被明确否掉）。
             if intent.entities.dish_name and _resolve_dish_ids(intent.entities.dish_name):
@@ -1033,6 +1129,53 @@ class Orchestrator:
                     results, citations = relaxed
                     give_up = False
                     source = "kb"
+            if relaxed_soft and results:
+                # judge / 兜底可能又把含忌口的菜带回来：交付前再按忌口过滤一次，
+                # 保证「放宽只是为了看见本地菜」，答案本身仍不推荐冲突菜。
+                final_ids = []
+                recipes_all = _load_recipes()
+                for c in self._candidates(results):
+                    rec = recipes_all.get(c["id"]) or {}
+                    blob = str(rec.get("display_name") or c.get("name") or "")
+                    blob += " " + " ".join(
+                        str(i.get("name") or "") for i in (rec.get("ingredients") or []))
+                    blob += " " + " ".join(
+                        str(s.get("action") or "") for s in (rec.get("steps") or []))
+                    if not any(t in blob for t in relaxed_soft):
+                        final_ids.append(c["id"])
+                if final_ids:
+                    results, citations = self._keep(results, citations, set(final_ids))
+                    conflict_note = (
+                        "；注意：用户忌口「" + "、".join(relaxed_soft) + "」，"
+                        "候选已剔除含该料的菜。只用这些菜回答；若点名的菜被剔除，"
+                        "用一句话说明「原文含该料」，不要改说本地没有。")
+                else:
+                    # 本地确实有这道菜的菜谱，但全部与口味忌口冲突：直接说清楚，
+                    # 不要一句「本地没有」把用户推去联网。过敏类忌口不走这里（已硬拦）。
+                    if out:
+                        for ev in out:
+                            yield ev
+                        out = []
+                    dish_names: list[str] = []
+                    for c in self._candidates(results):
+                        n = str(c.get("name") or "")
+                        if n and n not in dish_names:
+                            dish_names.append(n)
+                    terms = "、".join(relaxed_soft)
+                    dish_text = "、".join(dish_names[:4]) or "这几道菜"
+                    text = (
+                        f"本地菜谱库里有{dish_text}。不过这几道的原文都用 {terms}，"
+                        f"和你「不吃{terms}」的忌口冲突，所以我没有直接把它们当推荐给出。"
+                        f"想按原文做的话，{terms}可以按自己口味省略；"
+                        f"也可以换几道不含{terms}的菜，你说一声我帮你挑。")
+                    yield {"event": "citation",
+                           "data": {"citations": [c.model_dump() for c in citations],
+                                    "source": "kb"}}
+                    yield {"event": "delta", "data": {"text": text}}
+                    yield {"event": "done",
+                           "data": {"degraded": self._offline, "source": "kb",
+                                    "elapsed_ms": int((time.perf_counter() - t_run) * 1000)}}
+                    return
             if out:
                 for ev in out:
                     yield ev
@@ -1047,6 +1190,9 @@ class Orchestrator:
 
             # ---- 答案生成 + 偏好抽取（并发）----
             profile_text = profile_prompt(profile_items)
+            if conflict_note:
+                note = conflict_note.lstrip("；")
+                profile_text = f"{profile_text}；{note}" if profile_text else note
             # 统一上下文预算：历史/记忆按 app.yaml budget 裁剪，超阈值打标 need_compress
             cb = ContextBudget()
             memory_all = "\n".join(x for x in (summary, profile_text) if x)
@@ -1618,7 +1764,8 @@ class Orchestrator:
         """
         res = await self._call("pool_recipes", out, categories=filters.category,
                                limit=5, exclude=exclusions,
-                               max_time=filters.max_time_minutes)
+                               max_time=filters.max_time_minutes,
+                               shuffle=True)
         t = res.trace or {}
         if out is not None:
             out.append(self._trace("pool", categories=filters.category,
@@ -2121,7 +2268,10 @@ class Orchestrator:
                                channels=channels, rerank_query=rq,
                                graph_mode=(plan.graph_mode if plan else "off"),
                                extra_terms=extra,
-                               preference_terms=preference_terms)
+                               preference_terms=preference_terms,
+                               # 开放推荐每次在合格候选窗口内换样；点名菜/做法题不随机
+                               shuffle=(intent.type == IntentType.RECIPE_RECOMMEND
+                                        and not ent.dish_name))
         v = self._append_retrieval_trace(search_q, res, out, rerank_query=rq)
         # 正在聊的那道菜的原文必须进证据：追问「要不要放糖」时，检索可能召不回
         # 它，但原文就在库里（糖 0-2g 可选）。少了这一条，答案只能给「查不到」。
@@ -2338,6 +2488,30 @@ def _history_text(history: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def _muted_for_recommend(intent: IntentResult, filters: Filters,
+                         profile_items: list[dict] | None, query: str = "") -> list[str]:
+    """「别再提」在推荐路径生效；点名菜/指定主食材/用户这轮明说要它时不拦。"""
+    if intent.type not in (IntentType.RECIPE_RECOMMEND, IntentType.MEAL_PLAN):
+        return []
+    if intent.entities.dish_name:
+        return []
+    if filters.include_ingredients:
+        return []
+    said = re.sub(r"\s+", "", query or "")
+    out: list[str] = []
+    for it in profile_items or []:
+        if it.get("status") != "muted" or mute_expired(it):
+            continue
+        term = str(it.get("norm") or it.get("value") or "")
+        # 用户这句里自己提到了它（「我想吃鸭肉」）→ 这是显式请求，不叫停
+        if said and any(v and v in said for v in mute_variants(term)):
+            continue
+        for variant in mute_variants(term):
+            if variant and variant not in out:
+                out.append(variant)
+    return out
+
+
 async def _extract_and_store(user_id: str, query: str, session_id: str | None) -> list[dict]:
     """P4：从这轮用户话里抽偏好，带原句证据写入画像（LLM 判定，失败静默）。"""
     from ..llm.client import get_llm
@@ -2355,17 +2529,28 @@ async def _extract_and_store(user_id: str, query: str, session_id: str | None) -
     if not data:
         return []
     items = []
+    # 「别再提」= 词级黑名单：叫停过的词不再从新对话里被收成候选
+    muted = await get_profile_store().muted_terms(user_id)
     for kind in ("dislike", "allergy", "like", "diet", "cuisine"):
         for v in (data.get(kind) or [])[:6]:
-            if isinstance(v, str) and v.strip():
-                items.append({"kind": kind, "value": v.strip(), "confidence": 0.8})
+            value = str(v or "").strip()
+            if not value or not valid_candidate(kind, value) or blocked_by_mute(value, muted):
+                continue
+            items.append({
+                "kind": kind,
+                "value": value,
+                "confidence": 0.8,
+                "evidence": query[:160],
+                # DECISION: 过敏越级生效（安全优先），其余等用户点头。原先整批按
+                # 「这一句里含过敏」一刀切成 active，会顺带把同句里的喜好也变成硬生效。
+                "status": "active" if kind == "allergy" else "pending",
+            })
     if not items:
         return []
     rows = await get_profile_store().upsert_items(
         user_id, items, source=(session_id or "chat"), evidence=query[:160],
         # 从对话里现抽的东西一律进「猜猜是什么」，等用户在页面上确认后才真正参与过滤
-        origin="inferred",
-        status="active" if any(i["kind"] == "allergy" for i in items) else "pending",
+        origin="inferred", status="pending",
     )
     return [{"kind": r.get("kind"), "value": r.get("value")} for r in rows]
 

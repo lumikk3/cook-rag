@@ -24,6 +24,11 @@ retrieval:
     max_length: 128     # cross-encoder token 截断
   mmr:
     lambda: 0.7
+  # 开放推荐/配餐：在合格候选的相关度窗口内打乱，避免同一问题每次都推同样几道；
+  # 硬约束（类目/忌口/时间）已在检索侧过滤，随机只发生在窗口内。
+  recommendation:
+    shuffle: true
+    window: 8          # 只在相关度最高的 N 条内打乱，窗口外保持原序
   guard:
     empty_result_retry: 1
     min_rerank_score: 0.25

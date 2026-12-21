@@ -35,7 +35,8 @@ _BASE_OPTIONS: list[ClarifyOption] = [
 def build_options(profile_items: list[dict] | None = None) -> list[ClarifyOption]:
     """按画像微调第一个选项：有减脂/低盐约束时优先给低负担方向。"""
     opts = [ClarifyOption(**o.model_dump()) for o in _BASE_OPTIONS]
-    diets = [it.get("value", "") for it in (profile_items or []) if it.get("kind") == "diet"]
+    diets = [it.get("value", "") for it in (profile_items or [])
+             if it.get("kind") == "diet" and (it.get("status") or "active") == "active"]
     if any(re.search(r"(减脂|低脂|低盐|低糖|控糖|健身)", d) for d in diets):
         opts[2] = ClarifyOption(label="低脂清淡", value="想吃低脂清淡的，少油少盐")
     return opts

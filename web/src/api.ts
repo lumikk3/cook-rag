@@ -191,7 +191,10 @@ export async function addManualTaste(kind: string, value: string): Promise<Taste
   return getTasteZones()
 }
 
-export async function decideTaste(itemId: number, action: 'accept' | 'reject' | 'mute'): Promise<TasteZone | null> {
+export async function decideTaste(
+  itemId: number,
+  action: 'accept' | 'reject' | 'mute' | 'revive' | 'unban' | 'dismiss_unban' | 'keep_mute',
+): Promise<TasteZone | null> {
   try {
     await sendJSON('/v1/profile/decide', { item_id: itemId, action })
   } catch {

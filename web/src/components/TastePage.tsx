@@ -52,13 +52,25 @@ export function TastePage({ onBack }: { onBack: () => void }) {
   const manual = zone?.manual ?? []
   const inferred = zone?.inferred ?? []
   const pending = useMemo(
-    () => inferred.filter((i) => (i.status ?? 'active') !== 'active'),
+    () => inferred.filter((i) => (i.status ?? 'pending') === 'pending'),
     [inferred],
   )
   const accepted = useMemo(
-    () => inferred.filter((i) => (i.status ?? 'active') === 'active'),
+    () => inferred.filter((i) => i.status === 'active'),
     [inferred],
   )
+  // 否掉 / 叫停的条目只作为记录存在，不再占「待你确认」的位置
+  // 才不是=这条判断错了（可撤回）；别再提=这个词以后别再出现（不可撤回）
+  const rejected = useMemo(
+    () => inferred.filter((i) => i.status === 'rejected'),
+    [inferred],
+  )
+  const muted = useMemo(
+    () => inferred.filter((i) => i.status === 'muted'),
+    [inferred],
+  )
+  // 叫停之后又被提到够多次：给一张确认卡，不自动恢复
+  const unban = zone?.unban_suggestions ?? []
 
   const grouped = KIND_ORDER.map((k) => ({
     kind: k,
@@ -247,7 +259,7 @@ export function TastePage({ onBack }: { onBack: () => void }) {
               </h2>
               <p>我从你们聊过的话里归纳出来的。标了「待确认」的只做软提醒，不会真的过滤菜谱。</p>
             </div>
-            <span className="duo-count">{inferred.length}</span>
+            <span className="duo-count">{pending.length + accepted.length}</span>
           </header>
 
           <div className="duo-guess-bar">
@@ -262,10 +274,48 @@ export function TastePage({ onBack }: { onBack: () => void }) {
 
           <div className="duo-body">
             {!loaded && <p className="duo-empty">读取中…</p>}
-            {loaded && inferred.length === 0 && (
+            {loaded && pending.length + accepted.length + rejected.length + muted.length === 0 && (
               <p className="duo-empty">
                 还没有可猜的东西。先在对话里聊几顿想吃的，再回来点「再猜一次」。
               </p>
+            )}
+
+            {unban.length > 0 && (
+              <div className="duo-unban">
+                {unban.map((it) => (
+                  <div className="duo-unban-card" key={it.id}>
+                    <p>
+                      你叫停过「{it.value}」，最近又提到 {it.mute_hits ?? 2} 次。要解除吗？
+                    </p>
+                    <div className="duo-unban-actions">
+                      <button
+                        type="button"
+                        className="duo-yes"
+                        onClick={async () => setZone(await decideTaste(it.id, 'unban'))}
+                        title="解除叫停，并按「喜欢」记住它"
+                      >
+                        解除并记住
+                      </button>
+                      <button
+                        type="button"
+                        className="duo-mute"
+                        onClick={async () => setZone(await decideTaste(it.id, 'dismiss_unban'))}
+                        title="只这一顿想吃，长期记忆不动，叫停继续有效"
+                      >
+                        只是这次想吃
+                      </button>
+                      <button
+                        type="button"
+                        className="duo-ghost"
+                        onClick={async () => setZone(await decideTaste(it.id, 'keep_mute'))}
+                        title="继续叫停，并把到期时间再顺延 90 天"
+                      >
+                        继续叫停
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
             )}
 
             {pending.length > 0 && (
@@ -289,7 +339,7 @@ export function TastePage({ onBack }: { onBack: () => void }) {
                       )}
                       <div className="duo-guess-meta">
                         {sourceText(it)}
-                        {it.hits > 1 ? ` · 出现 ${it.hits} 次` : ''}
+                        {it.hits > 1 ? ` · 提到 ${it.hits} 次` : ''}
                       </div>
                       <div className="duo-guess-actions">
                         <button
@@ -303,6 +353,7 @@ export function TastePage({ onBack }: { onBack: () => void }) {
                           type="button"
                           className="duo-no"
                           onClick={async () => setZone(await decideTaste(it.id, 'reject'))}
+                          title="这条猜错了；以后你换了说法再提到，它会重新来问"
                         >
                           才不是
                         </button>
@@ -310,7 +361,7 @@ export function TastePage({ onBack }: { onBack: () => void }) {
                           type="button"
                           className="duo-mute"
                           onClick={async () => setZone(await decideTaste(it.id, 'mute'))}
-                          title="这条以后别再提"
+                          title="这个词以后别再提：猜测和开放推荐都避开，90 天后自动解除（手填照常生效）"
                         >
                           别再提
                         </button>
@@ -333,11 +384,11 @@ export function TastePage({ onBack }: { onBack: () => void }) {
                       <span className="duo-chip-text">{it.value}</span>
                       <button
                         type="button"
-                        onClick={async () => setZone(await decideTaste(it.id, 'reject'))}
+                        onClick={async () => setZone(await decideTaste(it.id, 'revive'))}
                         aria-label={`撤回 ${it.value}`}
-                        title="改主意了，撤回这条"
+                        title="改主意了，退回待确认"
                       >
-                        <TrashIcon width={12} height={12} />
+                        <ArrowLeftIcon width={12} height={12} />
                       </button>
                     </li>
                   ))}
@@ -345,8 +396,54 @@ export function TastePage({ onBack }: { onBack: () => void }) {
               </>
             )}
 
-            {inferred.length > 0 && pending.length === 0 && accepted.length === 0 && (
-              <p className="duo-empty">猜过的条目都被你否掉了。换点新话题，我再试着猜。</p>
+            {rejected.length > 0 && (
+              <>
+                <div className="duo-group-title">
+                  已否掉
+                  <em>{rejected.length}</em>
+                </div>
+                <ul className="duo-chips">
+                  {rejected.map((it) => (
+                    <li key={it.id} className={`duo-chip ${it.kind} rejected`}>
+                      <span className="duo-chip-text">{it.value}</span>
+                      <button
+                        type="button"
+                        onClick={async () => setZone(await decideTaste(it.id, 'revive'))}
+                        aria-label={`把 ${it.value} 放回待确认`}
+                        title="撤回：放回待确认，下次换说法还会重新猜"
+                      >
+                        <ArrowLeftIcon width={12} height={12} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+
+            {muted.length > 0 && (
+              <>
+                <div className="duo-group-title">
+                  已叫停
+                  <em>{muted.length}</em>
+                </div>
+                <ul className="duo-chips">
+                  {muted.map((it) => (
+                    <li key={it.id} className={`duo-chip ${it.kind} muted`}>
+                      <span className="duo-chip-text">{it.value}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="duo-guess-dismissed">
+                  叫停的词不再进猜测，也不在开放推荐里出现；点名菜、搜菜谱不受影响。90 天后自动解除。
+                </p>
+              </>
+            )}
+
+            {pending.length === 0 && accepted.length === 0
+              && rejected.length + muted.length > 0 && (
+              <p className="duo-empty">
+                猜过的条目都被你否掉或叫停了。换点新话题，我再试着猜。
+              </p>
             )}
           </div>
 

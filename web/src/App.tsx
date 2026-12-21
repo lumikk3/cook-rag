@@ -40,7 +40,7 @@ export default function App() {
   const route = useHashRoute()
   const { sessions: sessionList, currentId } = useSessions()
   const runningIds = useRunningIds()
-  const { messages, running, send, sendImage, stop } = useChat(currentId)
+  const { messages, running, send, sendImage, stop, unban, resolveUnban } = useChat(currentId)
   const authState = useAuth()
   const loggedIn = Boolean(authState.token && authState.user)
   const [info, setInfo] = useState<AdminInfo | null>(null)
@@ -299,6 +299,44 @@ export default function App() {
             </div>
           )}
         </div>
+
+        {unban.length > 0 && (
+          <div className="unban-bar">
+            {unban.map((u) => (
+              <div className="unban-item" key={u.id}>
+                <span>
+                  你叫停过「{u.value}」，最近又提到 {u.mute_hits} 次。要解除吗？
+                </span>
+                <div className="unban-actions">
+                  <button
+                    type="button"
+                    className="unban-yes"
+                    onClick={() => void resolveUnban(u.id, 'unban')}
+                    title="解除叫停，并按「喜欢」记住它"
+                  >
+                    解除并记住
+                  </button>
+                  <button
+                    type="button"
+                    className="unban-soft"
+                    onClick={() => void resolveUnban(u.id, 'dismiss_unban')}
+                    title="只这一顿想吃，长期记忆不动，叫停继续有效"
+                  >
+                    只是这次想吃
+                  </button>
+                  <button
+                    type="button"
+                    className="unban-ghost"
+                    onClick={() => void resolveUnban(u.id, 'keep_mute')}
+                    title="继续叫停，并把到期时间再顺延 90 天"
+                  >
+                    继续叫停
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         <Composer sending={running} onSend={send} onSendImage={sendImage} onStop={stop} />
       </main>

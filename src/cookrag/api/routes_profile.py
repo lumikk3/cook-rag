@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from ..common.logging import get_logger, get_trace_id
 from ..common.models import Envelope, ErrorBody
 from ..memory.consolidate import consolidate
-from ..memory.profile import get_profile_store
+from ..memory.profile import UNBAN_HITS, get_profile_store, mute_expired
 from ..security.guard import rate_limit_check
 from .deps import current_user
 
@@ -33,7 +33,10 @@ class ProfileSaveIn(BaseModel):
 
 class DecideIn(BaseModel):
     item_id: int
-    action: str = Field(pattern="^(accept|reject|mute)$")
+    # revive = 撤回上一次表态（否掉的回到待确认、采信的退回待确认）
+    # unban = 解除叫停并采信；dismiss_unban = 只是这次想吃；keep_mute = 继续叫停
+    action: str = Field(
+        pattern="^(accept|reject|mute|revive|unban|dismiss_unban|keep_mute)$")
 
 
 @router.get("/profile")
@@ -44,7 +47,14 @@ async def get_profile(view: str = Query(default="all", pattern="^(all|manual|inf
     items = await store.list_items(uid, view=None if view == "all" else view)
     manual = [i for i in items if (i.get("origin") or "manual") == "manual"]
     inferred = [i for i in items if i.get("origin") == "inferred"]
-    pending = [i for i in inferred if (i.get("status") or "active") != "active"]
+    # DECISION: pending 只认 status='pending'。原先写成 status != 'active'，把
+    # rejected/muted 也算进「待你确认」，用户点「才不是」后卡片还留在原地。
+    pending = [i for i in inferred if (i.get("status") or "pending") == "pending"]
+    rejected = [i for i in inferred if i.get("status") == "rejected"]
+    muted = [i for i in inferred if i.get("status") == "muted"]
+    # 叫停之后又被提到够多次：给一张「要解除吗」的确认卡，不自动恢复
+    unban = [i for i in muted
+             if int(i.get("mute_hits") or 0) >= UNBAN_HITS and not mute_expired(i)]
     return Envelope(ok=True, trace_id=get_trace_id(), data={
         "uid": uid,
         "user_id": uid,
@@ -53,7 +63,11 @@ async def get_profile(view: str = Query(default="all", pattern="^(all|manual|inf
         "count": len(items),
         "manual": manual,
         "inferred": inferred,
-        "stats": {"manual": len(manual), "inferred": len(inferred), "pending": len(pending)},
+        "rejected": rejected,
+        "muted": muted,
+        "unban_suggestions": unban,
+        "stats": {"manual": len(manual), "inferred": len(inferred), "pending": len(pending),
+                  "rejected": len(rejected), "muted": len(muted), "unban": len(unban)},
     })
 
 

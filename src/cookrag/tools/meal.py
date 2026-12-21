@@ -28,7 +28,7 @@ class MealPlanTool(Tool):
         async def search_fn(**kwargs):
             # 配餐的每个餐次只需要「按类目和约束拿到候选」，不需要为 3-6 个
             # 餐次各跑一次 CPU cross-encoder；快速预排可把整条工具压进 12s 超时。
-            res = await reg.call("search_recipes", fast=True, **kwargs)
+            res = await reg.call("search_recipes", fast=True, shuffle=True, **kwargs)
             for c in getattr(res, "citations", None) or []:
                 collected.append(c)
             return res
@@ -53,7 +53,8 @@ class MealPlanTool(Tool):
         f = base.model_copy(update={"category": cats or base.category})
         # 槽位只需要候选，不需要图通道；图链接在 fast=True 下仍是主要慢点。
         res = await reg.call("search_recipes", query=query or str(slot.get("goal") or ""),
-                             filters=f, top_k=5, fast=True, graph_mode="off")
+                             filters=f, top_k=5, fast=True, graph_mode="off",
+                             shuffle=True)
         cands = list(res.data or [])
         if no_soup:
             dry = [d for d in cands

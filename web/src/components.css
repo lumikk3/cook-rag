@@ -769,3 +769,52 @@
 .answer .md-link.doc:hover {
   color: var(--accent);
 }
+
+/* 对话内「叫停解除」确认卡：叫停后又提到够多次才出现，不自动解除 */
+.unban-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 16px 8px;
+}
+
+.unban-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e6d5a8;
+  border-radius: 12px;
+  background: #fdf6e3;
+  font-size: 13px;
+  color: #5b4a33;
+}
+
+.unban-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.unban-actions button {
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.unban-yes {
+  color: #3f6b3a;
+  border-color: #b9d3ad;
+}
+
+.unban-soft {
+  color: #6b5a42;
+}
+
+.unban-ghost {
+  color: #8a7a66;
+}

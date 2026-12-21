@@ -288,9 +288,13 @@ def build_user_prompt(*, query: str, intent: IntentResult, results: list,
         head += ("\n这是一个复合问题，检索时已拆成以下子问题并分别取证：\n"
                  + "\n".join(f"{i}. {q}" for i, q in enumerate(sub_questions, 1))
                  + "\n请逐个回应，最后用统一编号或分段给出汇总答案；不要只答第一个子问题。"
+                 + "\n每个子问题优先采用它事实里的第 1 道菜，多个子问题之间不要重复用同一道。"
                  + "\n子问题里的「半荤菜/有肉有菜」指有荤有素的家常菜："
                    "按事实里主料既有肉又有蔬菜的菜来推荐，"
                    "不要以语料没有「半荤菜」这个分类名为由说「原文没写」。")
+    if intent.type == IntentType.RECIPE_RECOMMEND and not intent.entities.dish_name:
+        head += ("\n这是开放推荐：事实里给出的多道菜都满足条件，"
+                 "按给出的先后顺序优先推荐第 1 道，不要每次都挑同一道。")
     if note:
         head += f"\n重写要求：{note}"
     if re.search(r"(版本|该看哪|选哪个)", query or ""):
