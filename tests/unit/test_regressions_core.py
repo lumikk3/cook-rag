@@ -56,7 +56,8 @@ def test_alias_edge_chunk_id_is_string_not_dict() -> None:
 
 
 @pytest.mark.skipif(
-    not (get_settings().processed_dir / "recipes.jsonl").exists(),
+    not (get_settings().processed_dir / "recipes.jsonl").exists()
+    or not (get_settings().processed_dir / "chunks.jsonl").exists(),
     reason="需要先构建 data/processed（python scripts/build_index.py）",
 )
 def test_alias_edges_have_string_chunk_id() -> None:
