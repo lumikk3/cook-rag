@@ -29,6 +29,12 @@ jobs:
         run: python -m ruff check src tests scripts
       - name: Mypy
         run: python -m mypy src/cookrag
+      # 干净检出没有 data/processed，意图别名/同名多版本等用例会直接失败；
+      # 先按 recall-gate 同样的方式拉语料并解析，保证单测跑在真实语料上。
+      - name: Fetch corpus
+        run: python scripts/fetch_corpus.py
+      - name: Parse corpus
+        run: python -m cookrag.ingest.parser --check
       - name: Unit tests
         run: python -m pytest tests/unit -q
 

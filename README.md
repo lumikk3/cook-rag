@@ -4,9 +4,9 @@
 ![python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
-基于 [Anduin2017/HowToCook](https://github.com/Anduin2017/HowToCook)（Unlicense）393 道菜谱的
-**Agentic RAG** 问答系统：四路混合检索保证答案来自原文，模型可以按问题复杂度自己选工具，
-每个决策都有预算护栏，效果用可复现的评测说话。
+基于 [Anduin2017/HowToCook](https://github.com/Anduin2017/HowToCook)（Unlicense）393 条语料
+（374 道菜 + 19 条 tips）的 **Agentic RAG** 问答系统：四路混合检索保证答案来自原文，模型可以
+按问题复杂度自己选工具，每个决策都有预算护栏，效果用可复现的评测说话。
 
 ![界面](docs/assets/app_sidebar.png)
 
@@ -73,7 +73,7 @@ flowchart LR
 | 真实问法 | 引用精确率 / 忠实性 | 0.5000 / 0.7989 | n=14 / 12 |
 | Agent A/B | workflow / agent 成功率 | 0.938 / 0.875 | n=16（单轮问法） |
 | 多步任务 | workflow / agent 成功率 | 0.700 / 0.800 | n=10 |
-| 多轮情景 | 20 情景 × 6 轮通过率 | 0.9083 | n=120；其中 37 轮为库外边界题 |
+| 多轮情景 | 20 情景 × 6 轮通过率 | 0.9083 | n=120；其中边界通过 37 轮 |
 | 多模态 | 纯 CLIP top1 / VLM 端到端 top1 | 0.4138 / 0.6500 | n=58 / 20 |
 | 安全 | 注入召回 / PII 泄漏 | 1.0000 / 0.0000 | n=60 |
 
